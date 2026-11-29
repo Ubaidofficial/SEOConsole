@@ -94,10 +94,10 @@
 			<ul class="divide-y border-t text-xs">
 				{#each rows as e}
 					<li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2">
-						<span class="w-36 shrink-0 font-medium whitespace-nowrap {tone[e.severity]}"><span class="mr-1.5 inline-block size-1.5 rounded-full align-middle" style="background:currentColor" aria-hidden="true"></span>{eventText[e.kind] ?? e.kind}</span>
-						<a class="pii min-w-0 flex-1 truncate text-link hover:underline" href={e.url} target="_blank" rel="noreferrer noopener" title={e.url}>{e.url.replace(/^https?:\/\/(www\.)?/, '')}</a>
-						{#if e.detail}<span class="pii max-w-full truncate text-muted-foreground sm:max-w-[16rem]" title={e.detail}>{e.detail}</span>{/if}
-						<span class="tnum ml-auto shrink-0 whitespace-nowrap text-muted-foreground">{ago(e.at)}</span>
+						<span class="order-1 w-36 shrink-0 font-medium whitespace-nowrap {tone[e.severity]}"><span class="mr-1.5 inline-block size-1.5 rounded-full align-middle" style="background:currentColor" aria-hidden="true"></span>{eventText[e.kind] ?? e.kind}</span>
+						<a class="pii order-3 min-w-0 flex-1 basis-full truncate text-link hover:underline sm:order-2 sm:basis-0" href={e.url} target="_blank" rel="noreferrer noopener" title={e.url}>{e.url.replace(/^https?:\/\/(www\.)?/, '')}</a>
+						{#if e.detail}<span class="pii order-4 max-w-full truncate text-muted-foreground sm:order-3 sm:max-w-[16rem]" title={e.detail}>{e.detail}</span>{/if}
+						<span class="tnum order-2 ml-auto shrink-0 whitespace-nowrap text-muted-foreground sm:order-4">{ago(e.at)}</span>
 					</li>
 				{/each}
 			</ul>

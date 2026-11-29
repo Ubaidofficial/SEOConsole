@@ -240,20 +240,20 @@
 	</div>
 	{#if rows.length > PAGE}<button type="button" class="btn btn-sm mt-3" onclick={() => (showAll = !showAll)}>{#if showAll}<ChevronUp class="size-3.5" aria-hidden="true" />Show fewer{:else}<ChevronDown class="size-3.5" aria-hidden="true" />Show all {rows.length}{/if}</button>{/if}
 {:else}
-	<EmptyState icon={Target} tone="blue" title="No searches tracked yet." text="Add some below, or pick from the suggestions.">
+	<div class="card"><EmptyState compact icon={Target} tone="blue" title="No searches tracked yet." text="Add some below, or pick from the suggestions.">
 		<a class="btn btn-primary btn-sm" href="#rank-add"><Plus class="size-3.5" aria-hidden="true" />Track searches</a>
-	</EmptyState>
+	</EmptyState></div>
 {/if}
 
-<div class="mt-5 grid gap-4 lg:grid-cols-2">
-	<form method="POST" action="?/add" use:enhance class="card p-4">
+<div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+	<form method="POST" action="?/add" use:enhance class="card min-w-0 p-4">
 		<label class="flex items-center gap-2 text-sm font-medium" for="rank-add"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><ListPlus class="size-3.5" /></span>Track searches</label>
 		<p class="mb-2 text-xs text-muted-foreground">One per line, up to {data.max.atOnce} at a time. Written as people search; case does not matter.</p>
 		<textarea id="rank-add" name="queries" rows="4" class="input w-full font-mono text-xs" placeholder={'running shoes\nbest trail running shoes'}></textarea>
 		<button class="btn btn-primary mt-2"><Plus class="size-3.5" aria-hidden="true" />Track</button>
 	</form>
 	{#if data.suggestions.length}
-		<form method="POST" action="?/add" use:enhance class="card p-4">
+		<form method="POST" action="?/add" use:enhance class="card min-w-0 p-4">
 			<div class="flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Lightbulb class="size-3.5" /></span>Suggestions</div>
 			<p class="mb-2 text-xs text-muted-foreground">Your biggest searches on page one or two in the last 28 days, not tracked yet.</p>
 			<ul class="max-h-56 space-y-1 overflow-y-auto text-sm">

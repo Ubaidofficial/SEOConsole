@@ -13,6 +13,8 @@
 	import Donut from '$lib/components/viz/Donut.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
+	import { privacy } from '$lib/privacy.svelte';
 	let { data, form } = $props();
 	let suggesting = $state(false);
 	const isAdmin = $derived(page.data.user?.role === 'owner' || page.data.user?.role === 'admin');
@@ -80,7 +82,7 @@
 					<div class="min-w-0 {kind === 'bucket' ? 'lg:col-span-2' : ''}">
 						<h4 class="mb-1.5 text-sm font-medium">{label} <span class="tnum font-normal text-muted-foreground">· {list.length}</span></h4>
 						{#if list.length}
-							<ul class="grid gap-x-4 gap-y-1.5 {kind === 'bucket' ? 'sm:grid-cols-2' : ''}">
+							<ul class="grid grid-cols-1 gap-x-4 gap-y-1.5 {kind === 'bucket' ? 'sm:grid-cols-2' : ''}">
 								{#each list as x}
 									<li><label class="flex items-start gap-2 text-sm"><input type="checkbox" name="pick" value={JSON.stringify({ kind, name: x.name, set: x.set })} checked class="mt-1" /><span class="min-w-0 flex-1"><b class="font-medium">{x.name}</b> <span class="tnum text-xs text-muted-foreground">· {x.matches} {unit}, {x.clicks.toLocaleString('en-US')} clicks</span><span class="pii block truncate text-xs text-muted-foreground">{x.examples.join(' · ')}</span></span></label></li>
 								{/each}
@@ -100,7 +102,7 @@
 		{@const maxMove = Math.max(0.01, ...moves.map((r) => Math.min(1, Math.abs(r.deltaPct ?? 0))))}
 		{@const tracked = data.mine.groups.filter((g) => g.track).length}
 		<!-- At a glance: how many, what sits in none, and which ones grow or shrink. -->
-		<div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+		<div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-4">
 			<section class="card flex items-center gap-4 p-4" aria-labelledby="mine-h">
 				<span class="ibadge ibadge-lg tone-blue" aria-hidden="true">{#if bucket}<Tags class="size-5" />{:else}<FolderTree class="size-5" />{/if}</span>
 				<div class="min-w-0 text-sm">
@@ -109,11 +111,11 @@
 					{#if none}<div class="tnum mt-0.5 text-xs text-muted-foreground">{bucket ? 'In no bucket' : 'In no group'}: {none.members.toLocaleString('en-US')} {bucket ? 'searches' : 'pages'}, {none.clicks.toLocaleString('en-US')} clicks.</div>{/if}
 				</div>
 			</section>
-			<section class="card min-w-0 p-4 md:col-span-2" aria-labelledby="moves-h">
+			<section class="card min-w-0 p-4 md:col-span-2 xl:col-span-3" aria-labelledby="moves-h">
 				<h3 id="moves-h" class="mb-2 text-sm font-medium">Clicks against the previous {data.days} days</h3>
 				{#if !data.mine.comparable}<p class="text-xs text-warn">Change against the previous period is hidden: that period is not downloaded yet.</p>
 				{:else if moves.length}
-					<ul class="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 text-xs">
+					<ul class="grid grid-cols-1 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 2xl:grid-cols-3">
 						{#each moves as r (r.id)}
 							{@const d = r.deltaPct ?? 0}
 							<li class="grid grid-cols-[minmax(0,7rem)_1fr_3.5rem] items-center gap-2" title="{r.name}: {fmtInt(r.prevClicks)} → {fmtInt(r.clicks)} clicks">
@@ -136,7 +138,7 @@
 			</div>
 		{/if}
 		<h3 class="mt-6 mb-2 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true">{#if bucket}<Tags class="size-3.5" />{:else}<FolderTree class="size-3.5" />{/if}</span>{bucket ? 'Your buckets' : 'Your page groups'}</h3>
-		<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+		<ul class="grid grid-flow-row-dense grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 			{#each data.mine.groups as g (g.id)}
 				<li class="card min-w-0 px-3 py-2.5 {editing === g.id ? 'sm:col-span-2 lg:col-span-3 xl:col-span-4' : ''}">
 					<div class="flex min-w-0 items-baseline gap-2 text-sm">
@@ -156,9 +158,9 @@
 			{/each}
 		</ul>
 	{:else if editing !== 'new'}
-		<EmptyState icon={bucket ? Tags : FolderTree} tone="blue" title={bucket ? 'No keyword buckets yet.' : 'No page groups yet.'} text={bucket ? 'A bucket gathers searches about one topic, such as everything containing “shoe” but not “repair”.' : 'A group gathers a section of the site, such as every path starting with /blog/.'}>
+		<div class="card"><EmptyState compact icon={bucket ? Tags : FolderTree} tone="blue" title={bucket ? 'No keyword buckets yet.' : 'No page groups yet.'} text={bucket ? 'A bucket gathers searches about one topic, such as everything containing “shoe” but not “repair”.' : 'A group gathers a section of the site, such as every path starting with /blog/.'}>
 			{#if canEdit}<button class="btn btn-primary btn-sm" onclick={() => (editing = 'new')}><Plus class="size-3.5" />{bucket ? 'New bucket' : 'New page group'}</button>{/if}
-		</EmptyState>
+		</EmptyState></div>
 	{/if}
 {:else if data.view === 'folders' && data.groups}
 	<Explainer lead="Pages grouped by the folder they live in, compared with the previous {data.days} days.">
@@ -167,9 +169,15 @@
 	{#if data.comparable === false}<p class="mb-2 text-xs text-warn">Change against the previous period is hidden: {data.reason}</p>{/if}
 	<div class="grid grid-cols-1 gap-4 {data.groups.length ? 'lg:grid-cols-[18rem_minmax(0,1fr)]' : ''}">
 		{#if data.groups.length}
+			{@const parts = top5(data.groups, (g) => g.key, (g) => g.clicks)}
+			{@const sumClicks = data.groups.reduce((a, g) => a + g.clicks, 0)}
 			<section class="card min-w-0 self-start p-4" aria-labelledby="fold-h">
-				<h3 id="fold-h" class="mb-3 text-sm font-medium">Clicks by folder</h3>
-				<Donut size={104} capitalize={false} center={fmtCompactInt(data.groups.reduce((a, g) => a + g.clicks, 0))} sub="clicks" parts={top5(data.groups, (g) => g.key, (g) => g.clicks)} />
+				<h3 id="fold-h" class="mb-3 text-sm font-medium">Clicks by folder <span class="tnum font-normal text-muted-foreground">· {fmtCompactInt(sumClicks)}</span></h3>
+				<!-- folder paths are blurred in privacy mode, so the bar's own hover names stand in for them there -->
+				<SegBar title="Clicks by folder" legend={false} parts={parts.map((x, i) => ({ ...x, label: privacy.on ? `Folder ${i + 1}` : x.label }))} />
+				<ul class="mt-3 space-y-1.5 text-sm">
+					{#each parts as x (x.label)}<li class="flex items-baseline gap-2"><span class="size-2.5 shrink-0 rounded-sm" style="background:{x.color}" aria-hidden="true"></span><span class="min-w-0 truncate {x.label === 'Other' ? '' : 'pii'}" title={x.label}>{x.label}</span><span class="tnum ml-auto font-semibold">{sumClicks ? Math.round((x.value / sumClicks) * 100) : 0}%</span></li>{/each}
+				</ul>
 			</section>
 		{/if}
 		<div class="min-w-0"><DataTable rows={data.groups} pageSize={15} cols={[{ key: 'key', label: 'Folder', type: 'text', pii: true }, { key: 'pages', label: 'Pages', type: 'int' }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'deltaPct', label: 'Δ clicks', type: 'delta' }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'position', label: 'Position', type: 'pos' }]} sortKey="clicks" /></div>
@@ -184,7 +192,7 @@
 			<section class="card min-w-0 self-start p-4" aria-labelledby="topic-h">
 				<div class="mb-4 flex items-center gap-3">
 					<ScoreRing value={(1 - data.topics.unclusteredShare) * 100} size={56} color="var(--chart-1)" label="{((1 - data.topics.unclusteredShare) * 100).toFixed(0)}%" title="{((1 - data.topics.unclusteredShare) * 100).toFixed(0)}% of impressions in a cluster" />
-					<div class="text-xs text-muted-foreground"><b class="text-foreground">of impressions</b> sit in a cluster; {(data.topics.unclusteredShare * 100).toFixed(0)}% outside any</div>
+					<div class="text-xs text-muted-foreground">of impressions are in a cluster, {(data.topics.unclusteredShare * 100).toFixed(0)}% outside any</div>
 				</div>
 				<h3 id="topic-h" class="mb-3 text-sm font-medium">Clicks by topic</h3>
 				<Donut size={104} capitalize={false} center={fmtCompactInt(data.topics.clusters.reduce((a, c) => a + c.clicks, 0))} sub="clicks" parts={top5(data.topics.clusters, (c) => c.topic, (c) => c.clicks)} />
