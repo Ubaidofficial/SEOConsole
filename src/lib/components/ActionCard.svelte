@@ -2,7 +2,8 @@
 	import { enhance } from '$app/forms';
 	import { NAMES_TARGETS, type ActionItem } from '$lib/actions';
 	import { Tip } from '$lib/components/ui/tooltip';
-	import { AlarmClock, ArrowUpRight, Check, CircleAlert, Gem, Link, ListChecks, RotateCcw, Search, ShieldAlert, Sparkles, TrendingDown, TrendingUp, Wrench, Zap } from '@lucide/svelte';
+	import { AlarmClock, ArrowUpRight, Check, RotateCcw } from '@lucide/svelte';
+	import { familyOf } from '$lib/actionfamily';
 	import { BLOCKING_EXPLAIN, BUTTON_EXPLAIN, CONFIDENCE_EXPLAIN, EFFORT_EXPLAIN, IMPACT_EXPLAIN, NO_IMPACT_EXPLAIN, TYPE_EXPLAIN, TYPE_LABEL } from '$lib/explain';
 	/**
 	 * One finding. The controls sit on the first line so a card is three short lines, not five. `sameAs` is the rank of an earlier card in
@@ -11,17 +12,7 @@
 	let { a, rank, site = null, siteHref = null, hideControls = false, restore = false, sameAs = null }: { a: ActionItem & { score?: number; site?: string }; rank: number; site?: string | null; siteHref?: string | null; hideControls?: boolean; restore?: boolean; sameAs?: number | null } = $props();
 	const names = $derived(NAMES_TARGETS.has(a.type));
 	const conf = { high: 'text-good', medium: 'text-muted-foreground', low: 'text-warn' } as const;
-	/**
-	 * A colour and icon per kind of finding, so the list can be scanned by kind: red for things that are broken, amber for losses,
-	 * blue for growth, green for quick fixes, grey for the rest.
-	 */
-	const FAMILY: Record<string, [string, typeof Zap]> = {
-		connection: ['red', ShieldAlert], tracking: ['red', ShieldAlert], blocked: ['red', ShieldAlert], robots: ['red', ShieldAlert], deindexed: ['red', CircleAlert], dead: ['red', CircleAlert], 'not-indexed': ['red', CircleAlert], 'broken-links': ['red', Link], reclaim: ['amber', Link],
-		sitewide: ['amber', TrendingDown], anomaly: ['amber', TrendingDown], decay: ['amber', TrendingDown], 'lost-query': ['amber', TrendingDown], update: ['amber', CircleAlert], cannibalization: ['amber', Search],
-		striking: ['blue', TrendingUp], rising: ['blue', TrendingUp], 'page-edge': ['blue', TrendingUp], gem: ['blue', Gem], questions: ['blue', Sparkles],
-		'ctr-gap': ['green', Zap], onpage: ['green', Wrench], 'internal-link': ['green', Link], lastmod: ['green', Wrench], sitemap: ['green', Wrench]
-	};
-	const fam = $derived(FAMILY[a.type] ?? ['gray', ListChecks]);
+	const fam = $derived(familyOf(a.type));
 	const FamIcon = $derived(fam[1]);
 </script>
 

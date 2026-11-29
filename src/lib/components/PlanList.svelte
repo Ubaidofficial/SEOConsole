@@ -32,14 +32,14 @@
 				</button>
 			</form>
 			<div class="min-w-0 flex-1">
-				<div class="flex flex-wrap items-baseline gap-x-2">
-					<span class="tnum text-xs text-muted-foreground">{start + i}.</span>
-					<a href={a.href} class="font-medium hover:underline" class:pii={names}>{a.title}</a>
+				<div class="flex items-baseline gap-x-2">
+					<span class="tnum shrink-0 text-xs text-muted-foreground">{start + i}.</span>
+					<a href={a.href} class="min-w-0 font-medium hover:underline" class:pii={names}>{a.title}</a>
 				</div>
-				<p class="mt-0.5 text-sm text-muted-foreground" class:pii={names}>{sameAs[i] ? `Same fix as #${sameAs[i]}.` : firstStep(a.how)}</p>
+				<p class="mt-0.5 line-clamp-2 text-sm text-muted-foreground" class:pii={names}>{sameAs[i] ? `Same fix as #${sameAs[i]}.` : firstStep(a.how)}</p>
 			</div>
 			<div class="shrink-0 text-right text-xs">
-				{#if a.impact != null}<div class="tnum font-semibold whitespace-nowrap text-foreground" title="Estimated extra clicks per 28 days, from this site's own click curve">≈ {fmtInt(Math.round(a.impact))} clicks / 28d</div>
+				{#if a.impact != null}<div class="tnum font-semibold whitespace-nowrap text-foreground" title="Estimated extra clicks per 28 days, from this site's own click curve">≈ {fmtInt(Math.round(a.impact))}<span class="ml-1 font-normal text-muted-foreground">clicks / 28d</span></div>
 				{#if max}<div class="mt-1 ml-auto h-1.5 w-24 rounded-full bg-muted" aria-hidden="true"><div class="ml-auto h-1.5 rounded-full" style="width:{Math.max(4, (a.impact / max) * 100)}%; background:var(--chart-1)"></div></div>{/if}
 				{:else}<div class="text-muted-foreground">{TYPE_LABEL[a.type]}</div>{/if}
 				<div class="mt-0.5 text-muted-foreground">{effortWord[a.effort]}</div>
