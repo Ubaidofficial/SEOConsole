@@ -7,6 +7,10 @@
 	import Chart from '$lib/components/Chart.svelte';
 	import SectionTabs from '$lib/components/SectionTabs.svelte';
 	import SavedViews from '$lib/components/SavedViews.svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
+	import { POSITION_BUCKETS } from '$lib/plan';
+	import { fmtCompact } from '$lib/format';
 	import { goto } from '$app/navigation';
 	let { data } = $props();
 	let open = $state<string | null>(null);
@@ -99,6 +103,20 @@
 		}
 	});
 	const sortFor = $derived(view === 'google' ? 'gClicks' : view === 'bing' ? 'bClicks' : view === 'ai' ? 'aiSessions' : view === 'clarity' ? 'cSessions' : data.sources.views.hasData ? 'tViews' : 'gClicks');
+	/** The summary row reads the same rows as the table: how concentrated Google's clicks are, where the pages rank, and what is moving. */
+	const gRows = $derived(data.rows.filter((r) => r.gClicks != null));
+	const gClicks = $derived(gRows.reduce((s, r) => s + (r.gClicks ?? 0), 0));
+	const byClicks = $derived([...gRows].sort((a, b) => (b.gClicks ?? 0) - (a.gClicks ?? 0)));
+	const topShare = $derived(gClicks ? Math.round(((byClicks[0]?.gClicks ?? 0) / gClicks) * 100) : 0);
+	const top3Share = $derived(gClicks ? Math.round((byClicks.slice(0, 3).reduce((s, r) => s + (r.gClicks ?? 0), 0) / gClicks) * 100) : 0);
+	const totalViews = $derived(data.rows.reduce((s, r) => s + (r.tViews ?? 0), 0));
+	const bands = $derived(POSITION_BUCKETS.map((b, i) => ({ label: b.label, color: `var(--ord-${i + 1})`, ink: `var(--ord-ink-${i + 1})`, value: gRows.filter((r) => r.gPos != null && r.gPos > (POSITION_BUCKETS[i - 1]?.max ?? 0) && r.gPos <= b.max).length })));
+	const moves = $derived([
+		{ label: 'Rising', value: gRows.filter((r) => r.gClicksD != null && r.gClicksD > 0).length, color: 'var(--good)' },
+		{ label: 'Flat', value: gRows.filter((r) => r.gClicksD === 0).length, color: 'var(--muted-foreground)' },
+		{ label: 'Falling', value: gRows.filter((r) => r.gClicksD != null && r.gClicksD < 0).length, color: 'var(--bad)' },
+		{ label: 'No change shown', value: gRows.filter((r) => r.gClicksD == null).length, color: 'var(--link)' }
+	]);
 	const notes = $derived(
 		[
 			!data.sources.google.comparable ? 'Google: the previous period is still downloading, so no changes are shown.' : '',
@@ -120,21 +138,39 @@
 		<a class="btn btn-primary btn-sm" href="/sites/{page.params.id}/export?dim=page&days={page.url.searchParams.get('days') ?? 28}"><Download class="size-3.5" aria-hidden="true" />Export CSV</a>
 	{/snippet}
 </PageHeader>
-{#if notes.length}
-	<details class="mb-3 text-xs text-muted-foreground">
-		<summary class="cursor-pointer select-none hover:text-foreground">Date ranges and data notes ({notes.length})</summary>
-		{#each notes as n}<p class="mt-1">{n}</p>{/each}
-	</details>
-{/if}
-{#if data.pageGroups.length || data.views.length}
-	<div class="mb-2 flex flex-wrap items-center gap-2">
-		{#if data.pageGroups.length}<select class="input" aria-label="Page group" value={data.group ? String(data.group) : ''} onchange={(e) => { const u = new URL(page.url); const v = e.currentTarget.value; v ? u.searchParams.set('group', v) : u.searchParams.delete('group'); goto(u.pathname + u.search, { keepFocus: true, noScroll: true }); }}><option value="">All pages</option>{#each data.pageGroups as g}<option value={String(g.id)}>{g.name}</option>{/each}</select>{/if}
-		{#if data.groupMissing}<StatusPill tone="bad">That page group no longer exists.</StatusPill>{/if}
+{#if gRows.length}
+	<div class="stagger mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+		<section class="card flex items-center gap-4 p-4 sm:col-span-2 lg:col-span-1" aria-label="Clicks">
+			<ScoreRing value={top3Share} size={68} color="var(--chart-1)" label="{top3Share}%" sub="top 3" title="The 3 biggest pages bring {top3Share}% of Google's clicks" />
+			<div class="min-w-0 text-xs text-muted-foreground">
+				<div class="text-sm text-foreground"><b class="tnum">{data.rows.length.toLocaleString('en-US')}</b> pages · <b class="tnum">{fmtCompact(gClicks)}</b> Google clicks</div>
+				{#if totalViews}<div class="tnum mt-0.5">{fmtCompact(totalViews)} GA4 views</div>{/if}
+				<div class="mt-1 truncate">Biggest page <span class="pii text-foreground">{byClicks[0]?.path}</span> brings {topShare}%</div>
+			</div>
+		</section>
+		<section class="card p-4" aria-labelledby="pg-pos-h">
+			<h2 id="pg-pos-h" class="mb-2 text-sm font-medium">Where the pages rank <span class="font-normal text-muted-foreground">· Google</span></h2>
+			<SegBar tall={false} title="Pages by average Google position" format={(v) => `${v} page${v === 1 ? '' : 's'}`} parts={bands} />
+		</section>
+		<section class="card p-4" aria-labelledby="pg-move-h">
+			<h2 id="pg-move-h" class="mb-2 text-sm font-medium">Google clicks against the previous period</h2>
+			<SegBar tall={false} title="Pages by change in Google clicks" format={(v) => `${v} page${v === 1 ? '' : 's'}`} parts={moves} />
+		</section>
 	</div>
 {/if}
-<SavedViews views={data.views} canSave={page.data.user?.role !== 'viewer'} />
-<SectionTabs bind:value={view} label="Columns" tabs={views} />
-{#key view}<DataTable rows={data.rows} {cols} sortKey={sortFor} onRowClick={toggle} empty="No page data yet." />{/key}
+<div class="mb-2 flex flex-wrap items-center gap-2">
+	<div class="[&>div]:mb-0"><SectionTabs bind:value={view} label="Columns" tabs={views} /></div>
+	{#if data.pageGroups.length}<select class="input" aria-label="Page group" value={data.group ? String(data.group) : ''} onchange={(e) => { const u = new URL(page.url); const v = e.currentTarget.value; v ? u.searchParams.set('group', v) : u.searchParams.delete('group'); goto(u.pathname + u.search, { keepFocus: true, noScroll: true }); }}><option value="">All pages</option>{#each data.pageGroups as g}<option value={String(g.id)}>{g.name}</option>{/each}</select>{/if}
+	{#if data.groupMissing}<StatusPill tone="bad">That page group no longer exists.</StatusPill>{/if}
+	{#if notes.length}
+		<details class="text-xs text-muted-foreground open:order-last open:basis-full">
+			<summary class="cursor-pointer select-none hover:text-foreground">Date ranges and data notes ({notes.length})</summary>
+			{#each notes as n}<p class="mt-1">{n}</p>{/each}
+		</details>
+	{/if}
+	<div class="min-w-0 sm:ml-auto [&>div]:mb-0"><SavedViews views={data.views} canSave={page.data.user?.role !== 'viewer'} /></div>
+</div>
+{#key view}<DataTable rows={data.rows} {cols} sortKey={sortFor} onRowClick={toggle} pageSize={20} name="pages" empty="No page data yet." />{/key}
 {#if open}
 	<div class="card mt-3 p-4">
 		<div class="pii mb-2 truncate font-medium">{open}</div>

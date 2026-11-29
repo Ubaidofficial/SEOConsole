@@ -5,13 +5,15 @@
 	import Chart from '$lib/components/Chart.svelte';
 	import { POSITION_BUCKETS } from '$lib/plan';
 	import BarList from '$lib/components/viz/BarList.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SavedViews from '$lib/components/SavedViews.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { Download, Funnel, Trash2, X } from '@lucide/svelte';
 	import { TEXT_OPS, describePattern, textFilter, type TextOp } from '$lib/textfilter';
 
 	import { enhance } from '$app/forms';
-	import { ago } from '$lib/format';
+	import { ago, fmtCompact } from '$lib/format';
 	let { data, form } = $props();
 	let fetching = $state(false);
 	let open = $state<string | null>(null);
@@ -67,6 +69,19 @@
 		goto(u.pathname + u.search, { keepFocus: true, noScroll: true });
 	}
 	let detail: HTMLElement | undefined = $state();
+	/** The summary row reads the rows the table shows (after every filter): how concentrated the clicks are, where they rank, what is moving. */
+	const totals = $derived(data.rows.reduce((t, r) => ((t.clicks += r.clicks), (t.impressions += r.impressions), (t.brand += r.branded ? r.clicks : 0), t), { clicks: 0, impressions: 0, brand: 0 }));
+	const top10 = $derived([...data.rows].sort((a, b) => b.clicks - a.clicks).slice(0, 10).reduce((s, r) => s + r.clicks, 0));
+	const top10Share = $derived(totals.clicks ? Math.round((top10 / totals.clicks) * 100) : 0);
+	const bands = $derived(POSITION_BUCKETS.map((b, i) => ({ key: b.key, label: b.label, color: `var(--ord-${i + 1})`, ink: `var(--ord-ink-${i + 1})`, value: data.rows.filter((r) => r.position > (POSITION_BUCKETS[i - 1]?.max ?? 0) && r.position <= b.max).length })));
+	const moves = $derived([
+		{ label: 'Rising', value: data.rows.filter((r) => r.clicksDelta != null && r.clicksDelta > 0).length, color: 'var(--good)' },
+		{ label: 'Flat', value: data.rows.filter((r) => r.clicksDelta === 0).length, color: 'var(--muted-foreground)' },
+		{ label: 'Falling', value: data.rows.filter((r) => r.clicksDelta != null && r.clicksDelta < 0).length, color: 'var(--bad)' },
+		// clicksDelta is null when the period before had no clicks: split searches that gained their first clicks from ones with none in either period
+		{ label: 'New clicks', value: data.rows.filter((r) => r.clicksDelta == null && r.clicks > 0).length, color: 'var(--link)' },
+		{ label: 'No clicks yet', value: data.rows.filter((r) => r.clicksDelta == null && r.clicks === 0).length, color: 'color-mix(in oklab, var(--muted-foreground) 35%, transparent)' }
+	]);
 	const cols = $derived([
 		{ key: 'query', label: 'Query', type: 'text' as const, pii: (r: { branded: boolean }) => r.branded },
 		{ key: 'clicks', label: 'Clicks', type: 'int' as const, bar: true },
@@ -115,6 +130,7 @@
 			<option value="">All buckets</option>{#each data.buckets as b}<option value={String(b.id)}>{b.name}</option>{/each}
 		</select>
 	{/if}
+	<div class="min-w-0 sm:ml-auto [&>div]:mb-0"><SavedViews views={data.views} canSave={canEdit} /></div>
 </div>
 {#if chips.length}
 	<div class="mb-2 flex flex-wrap items-center gap-1.5" aria-label="Filters on">
@@ -130,9 +146,7 @@
 <nav class="mb-2 flex flex-wrap items-center gap-1.5" aria-label="Quick filters">
 	{#each data.quickFilters as f}<button type="button" class="chip {data.qf === f.key ? 'chip-on' : ''}" title={f.hint} aria-pressed={data.qf === f.key} onclick={() => { const u = new URL(page.url); u.searchParams.delete('q'); data.qf === f.key ? u.searchParams.delete('qf') : u.searchParams.set('qf', f.key); goto(u.pathname + u.search, { keepFocus: true, noScroll: true }); }}>{f.label}</button>{/each}
 </nav>
-<SavedViews views={data.views} canSave={canEdit} />
 {#if data.bucketMissing}<p class="mb-2 text-xs text-bad">That keyword bucket no longer exists.</p>{/if}
-<p class="mb-2 text-xs text-muted-foreground"><b class="text-foreground">{data.rows.length.toLocaleString('en-US')}</b> searches. Branded = contains <span class="pii">{data.brandTerms.length ? data.brandTerms.join(', ') : '(no brand terms — set them in Settings)'}</span>. Click a row for its full-history chart.</p>
 
 {#if data.openseo}
 	<form method="POST" action="?/oseoVolumes" use:enhance={() => { fetching = true; return async ({ update }) => { await update(); fetching = false; }; }} class="mb-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -141,7 +155,32 @@
 	</form>
 	{#if form?.ok}<p class="mb-2 text-xs text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-2 text-xs text-bad">{form.error}</p>{/if}
 {/if}
-<DataTable rows={data.rows} {cols} sortKey="clicks" onRowClick={toggle} pageSize={25} />
+{#if data.rows.length}
+	<div class="stagger mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+		<section class="card flex items-center gap-4 p-4 sm:col-span-2 lg:col-span-1" aria-label="Clicks">
+			<ScoreRing value={top10} max={totals.clicks || 1} size={68} color="var(--chart-1)" label="{top10Share}%" sub="top 10" title="The 10 biggest searches bring {top10Share}% of the clicks" />
+			<div class="min-w-0 text-xs text-muted-foreground">
+				<div class="text-sm text-foreground"><b class="tnum">{data.rows.length.toLocaleString('en-US')}</b> searches · <b class="tnum">{fmtCompact(totals.clicks)}</b> clicks</div>
+				<div class="tnum mt-0.5">{fmtCompact(totals.impressions)} impressions · CTR {totals.impressions ? ((totals.clicks / totals.impressions) * 100).toFixed(1) : '0.0'}%</div>
+				<div class="mt-1"><b class="tnum text-foreground">{totals.clicks ? Math.round((totals.brand / totals.clicks) * 100) : 0}%</b> of clicks branded (contains <span class="pii">{data.brandTerms.length ? data.brandTerms.join(', ') : '(no brand terms — set them in Settings)'}</span>)</div>
+			</div>
+		</section>
+		<section class="card p-4" aria-labelledby="q-pos-h">
+			<div class="mb-2 flex items-baseline gap-2"><h2 id="q-pos-h" class="text-sm font-medium">Where they rank</h2><span class="text-xs text-muted-foreground">click to filter</span></div>
+			<SegBar tall={false} legend={false} title="Searches by position" format={(v) => `${v} search${v === 1 ? '' : 'es'}`} parts={bands} />
+			<div class="mt-2 flex flex-wrap gap-1">
+				{#each bands as b (b.key)}<button type="button" class="chip gap-1.5 {data.pos === b.key ? 'chip-on' : ''}" aria-pressed={data.pos === b.key} onclick={() => setParam('pos', data.pos === b.key ? '' : b.key)}><span class="size-2 rounded-sm" style="background:{b.color}" aria-hidden="true"></span>{b.label.replace('Positions ', '')} <span class="tnum text-muted-foreground">{b.value}</span></button>{/each}
+			</div>
+		</section>
+		<section class="card p-4" aria-labelledby="q-move-h">
+			<h2 id="q-move-h" class="mb-2 text-sm font-medium">Clicks against the previous period</h2>
+			<SegBar tall={false} title="Searches by change in clicks" format={(v) => `${v} search${v === 1 ? '' : 'es'}`} parts={moves} />
+		</section>
+	</div>
+{:else}
+	<p class="mb-2 text-xs text-muted-foreground"><b class="text-foreground">0</b> searches. Branded = contains <span class="pii">{data.brandTerms.length ? data.brandTerms.join(', ') : '(no brand terms — set them in Settings)'}</span>.</p>
+{/if}
+<DataTable rows={data.rows} {cols} sortKey="clicks" onRowClick={toggle} pageSize={20} name="queries" />
 
 {#if open}
 	<div class="card mt-3 scroll-mt-4 p-4" bind:this={detail}>
