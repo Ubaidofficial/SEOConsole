@@ -2,8 +2,10 @@ import type { ActionItem } from './actions';
 
 /**
  * The plan a site report opens on: what to do in the next two weeks, picked from the ranked action queue (nothing new is computed).
- * Blocking problems first, then the best low-effort items (quick wins), then the best bigger opportunities that carry a click estimate.
- * The queue is already ranked by estimated clicks times confidence, so each list keeps that order.
+ * Blocking problems first, then the best low-effort items (quick SEO wins, the low-hanging fruit), then the best bigger opportunities that
+ * carry a click estimate. The queue is already ranked by estimated clicks times confidence, so each list keeps that order, with one
+ * adjustment: at most PLAN_PER_TYPE items of one kind in a list while other kinds are waiting, so four title rewrites do not crowd out
+ * an internal link or a question to answer. When nothing else is waiting the list is filled up with more of the same kind.
  */
 export interface Plan {
 	blocking: ActionItem[];
@@ -16,13 +18,31 @@ export interface Plan {
 }
 
 export const PLAN_SIZES = { blocking: 3, quick: 4, bigger: 3 } as const;
+/** How many items of one finding type a plan list takes before it gives the other types a turn. */
+export const PLAN_PER_TYPE = 2;
+
+/** The first `n` of a ranked list, at most PLAN_PER_TYPE of a type while other types remain, then topped up; queue order is kept. */
+export function pickVaried<T extends { type: string }>(items: T[], n: number, perType = PLAN_PER_TYPE): T[] {
+	const seen = new Map<string, number>();
+	const chosen = new Set<number>();
+	items.forEach((a, i) => {
+		if (chosen.size >= n) return;
+		const c = seen.get(a.type) ?? 0;
+		if (c < perType) {
+			seen.set(a.type, c + 1);
+			chosen.add(i);
+		}
+	});
+	for (let i = 0; i < items.length && chosen.size < n; i++) chosen.add(i);
+	return items.filter((_, i) => chosen.has(i));
+}
 
 export function planFrom(q: { open: ActionItem[]; hidden: { status: string }[] }): Plan {
 	const rest = q.open.filter((a) => !a.blocking);
 	return {
 		blocking: q.open.filter((a) => a.blocking).slice(0, PLAN_SIZES.blocking),
-		quick: rest.filter((a) => a.effort === 'low').slice(0, PLAN_SIZES.quick),
-		bigger: rest.filter((a) => a.effort !== 'low' && a.impact != null).slice(0, PLAN_SIZES.bigger),
+		quick: pickVaried(rest.filter((a) => a.effort === 'low'), PLAN_SIZES.quick),
+		bigger: pickVaried(rest.filter((a) => a.effort !== 'low' && a.impact != null), PLAN_SIZES.bigger),
 		total: q.open.length,
 		done: q.hidden.filter((h) => h.status === 'done').length
 	};

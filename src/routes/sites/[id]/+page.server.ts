@@ -12,7 +12,7 @@ import { db, audit } from '$lib/server/db';
 import { updatesBetween } from '$lib/server/gupdates';
 import { enqueueGa4Pages } from '$lib/server/jobs';
 import { createTest, evaluateTestCached, mainResult, suggestControlMatched, testsByAnnotation } from '$lib/server/seotests';
-import { queueFor } from '$lib/server/actions';
+import { actionsComputedAt, queueFor, PLAN_REFRESH_MS } from '$lib/server/actions';
 import { planFrom, positionBuckets } from '$lib/plan';
 import { hourlyReport } from '$lib/server/hourly';
 import { aiVisits, brandByDay, bucketPanel, countries, devices, movers, newAndLost } from '$lib/server/overview';
@@ -74,6 +74,9 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		hourly: hourlyReport(site.id),
 		changelogAuto: !!site.changelog_auto,
 		plan: planFrom(queueFor(site, days)),
+		// when the plan was last worked out, so the page can say how fresh it is (it is redone at least every PLAN_REFRESH_MS)
+		planAt: actionsComputedAt(site.id, days),
+		planRefreshHours: PLAN_REFRESH_MS / 3600_000,
 		health: healthScore(queueFor(site).open),
 		brand: brandSplit(site, period),
 		// where the site's searches rank now, and in the period before (only when that period is really stored)

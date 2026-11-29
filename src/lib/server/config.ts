@@ -79,6 +79,10 @@ export const config = {
 	get indexMonitorUrls() {
 		return Math.min(200, Math.max(1, Number(env('INDEX_MONITOR_URLS', '40')) || 40));
 	},
+	/** Searches the monthly OpenSEO volume and difficulty refresh asks for per site per run (each one spends OpenSEO credits). */
+	get volumeAutoLimit() {
+		return Math.min(700, Math.max(1, Number(env('VOLUME_AUTO_LIMIT', '200')) || 200));
+	},
 	/** Pages the internal-link crawl fetches per site (the ones with the most impressions in 90 days). */
 	get linkCrawlPages() {
 		return Math.min(500, Math.max(1, Number(env('LINK_CRAWL_PAGES', '60')) || 60));

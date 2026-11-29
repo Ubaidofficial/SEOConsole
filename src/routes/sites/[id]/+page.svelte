@@ -5,7 +5,7 @@
 	import Chart from '$lib/components/Chart.svelte';
 	import SourceSpark, { type SparkSeries } from '$lib/components/SourceSpark.svelte';
 	import { ConfirmButton } from '$lib/components/ui/confirm';
-	import { fmtInt, fmtPct, fmtPos, fmtSigned } from '$lib/format';
+	import { ago, fmtInt, fmtPct, fmtPos, fmtSigned } from '$lib/format';
 	import PlanList from '$lib/components/PlanList.svelte';
 	import HourlyCard from '$lib/components/HourlyCard.svelte';
 	import SectionTabs from '$lib/components/SectionTabs.svelte';
@@ -81,6 +81,7 @@
 		<div>
 			<h2 id="plan-h" class="text-lg font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-blue mr-1.5 align-[-6px]" aria-hidden="true"><CalendarCheck class="size-3.5" /></span>Your next two weeks</h2>
 			<p class="text-sm text-muted-foreground">The most valuable things to do on this site now, picked from {data.plan.total} open findings. Tick one off when it is done.</p>
+			{#if data.planAt}<p class="text-xs text-muted-foreground" title="Worked out again after every sync that brings new data, and at least every {data.planRefreshHours} hours (00:00 and 12:00 UTC) even when none arrives.">Updated {ago(data.planAt)} · refreshed at least twice a day</p>{/if}
 		</div>
 		<div class="ml-auto flex items-center gap-2 text-sm">
 			<details class="relative">
@@ -91,7 +92,7 @@
 					{:else}<p>No open technical findings.</p>{/if}
 				</div>
 			</details>
-			<a class="btn btn-sm" href="/sites/{page.params.id}/quickwins">All quick wins</a>
+			<a class="btn btn-sm" href="/sites/{page.params.id}/quickwins">All quick SEO wins</a>
 			<a class="btn btn-sm" href="/sites/{page.params.id}/actions">All {data.plan.total} findings →</a>
 		</div>
 	</div>
@@ -103,7 +104,7 @@
 				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold text-bad">Fix first</h3><span class="text-xs text-muted-foreground">These stop the site earning, or stop you measuring it.</span></div><PlanList items={data.plan.blocking} tone="bad" max={planMax} /></div>
 			{/if}
 			{#if data.plan.quick.length}
-				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold">Quick wins</h3><span class="text-xs text-muted-foreground">Small edits, usually minutes each.</span></div><PlanList items={data.plan.quick} start={data.plan.blocking.length + 1} max={planMax} /></div>
+				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold">Quick SEO wins</h3><span class="text-xs text-muted-foreground">The low-hanging fruit: small edits, usually minutes each.</span></div><PlanList items={data.plan.quick} start={data.plan.blocking.length + 1} max={planMax} /></div>
 			{/if}
 			{#if data.plan.bigger.length}
 				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold">Bigger opportunities</h3><span class="text-xs text-muted-foreground">More work each, for more clicks.</span></div><PlanList items={data.plan.bigger} start={data.plan.blocking.length + data.plan.quick.length + 1} max={planMax} /></div>

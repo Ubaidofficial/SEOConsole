@@ -492,7 +492,7 @@ describe('automation over MCP (get_automation, set_automation)', () => {
 
 	it('a read key sees every switch with the sites on and off, and cannot change any', async () => {
 		const r = await call(reader, 'get_automation');
-		expect(r.data.switches.map((s: { key: string }) => s.key)).toEqual(['indexMonitor', 'requestAuto', 'sitemapAuto', 'bingAuto', 'detectedChanges']);
+		expect(r.data.switches.map((s: { key: string }) => s.key)).toEqual(['indexMonitor', 'requestAuto', 'sitemapAuto', 'bingAuto', 'volumeAuto', 'detectedChanges']);
 		const bing = r.data.switches.find((s: { key: string }) => s.key === 'bingAuto');
 		expect(bing).toMatchObject({ canTurnOn: true, newSitesStartWithIt: false, on: [] });
 		expect(bing.off.length).toBeGreaterThan(1);

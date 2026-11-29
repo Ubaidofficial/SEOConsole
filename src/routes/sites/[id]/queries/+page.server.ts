@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { config } from '$lib/server/config';
+import { audit, db } from '$lib/server/db';
 import { fetchVolumes, openSeoFor, volumeCandidates, volumeOf, volumesFetchedAt, volumesFor, VOLUME_BATCH } from '$lib/server/openseolink';
 import { getSite } from '$lib/server/clients';
 import { breakdown, brandTerms, periodFor, topQueries } from '$lib/server/queries';
@@ -81,7 +82,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		countries: breakdown(site.id, p.start, p.end, 'country').map((c) => c.key),
 		devices: breakdown(site.id, p.start, p.end, 'device').map((c) => c.key),
 		brandTerms: terms,
-		openseo: openSeoFor(site.id) ? { fetchedAt: volumesFetchedAt(site.id), known: vol.size, pending: Math.min(VOLUME_BATCH, volumeCandidates(site).length), batch: VOLUME_BATCH } : null
+		openseo: openSeoFor(site.id) ? { fetchedAt: volumesFetchedAt(site.id), known: vol.size, pending: Math.min(VOLUME_BATCH, volumeCandidates(site).length), batch: VOLUME_BATCH, auto: !!site.oseo_volume_auto, autoLimit: config.volumeAutoLimit, readOnly: config.readOnly } : null
 	};
 };
 
@@ -100,6 +101,14 @@ export const actions: Actions = {
 	track: async ({ params, request }) => {
 		const r = trackQueries(Number(params.id), [String((await request.formData()).get('query') ?? '')]);
 		return r.error ? fail(400, { error: r.error }) : { ok: r.added ? 'Tracked: see the Rank tracking tab.' : 'Already tracked.' };
+	},
+	/** Switch the monthly volume and difficulty refresh on or off for this site (the volumeAuto automation; it spends OpenSEO credits). */
+	oseoVolumesAuto: async ({ params, request }) => {
+		const on = (await request.formData()).get('on') === '1';
+		if (on && config.readOnly) return fail(403, { error: 'READ_ONLY=1: the monthly refresh spends OpenSEO credits, so it cannot be switched on.' });
+		db().prepare('UPDATE sites SET oseo_volume_auto = ? WHERE id = ?').run(on ? 1 : 0, Number(params.id));
+		audit('automation.site', { siteId: Number(params.id), detail: `Monthly keyword volume and difficulty: ${on ? 'on' : 'off'}` });
+		return { ok: on ? `Volume and keyword difficulty will be fetched every 30 days for up to ${config.volumeAutoLimit} searches without a recent figure. The first run starts within 15 minutes.` : 'Monthly volume and difficulty refresh switched off.' };
 	},
 	/** Ask OpenSEO for the search volume of up to 700 queries not asked in the last 30 days. Spends OpenSEO credits. */
 	oseoVolumes: async ({ params }) => {

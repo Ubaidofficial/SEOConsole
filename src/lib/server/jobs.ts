@@ -16,7 +16,7 @@ import { ensureGa4TestData } from './ga4tests';
 import { runMonthlyReport, runUrgentAlerts, runWeeklyDigest } from './digest';
 import { runAlertRules } from './alerts';
 import { deleteExpiredSites } from './duplicates';
-import { actionsFor, evaluateAllOutcomes } from './actions';
+import { actionsComputedAt, actionsFor, evaluateAllOutcomes, planStale } from './actions';
 import { runContractChecks } from './contracts';
 import { checkUrls, staleNoindexPages } from './onpage';
 import { getSite } from './clients';
@@ -27,7 +27,7 @@ import { autoSubmit } from './indexnow';
 import { crawlLinks, RECRAWL_MS } from './internallinks';
 import { robotsCheckDue, runRobotsCheck } from './robotswatch';
 import { aiVisDue, runDue as runAiVis } from './aivis';
-import { auditDue, syncAudit } from './openseolink';
+import { auditDue, runVolumeAuto, syncAudit, volumeAutoDue } from './openseolink';
 import { linksFor as siteLinks } from './links';
 import { backupDue, runBackup } from './backup';
 import { ahrefsIntegration, drAnyDue, syncDrAll } from './ahrefs';
@@ -274,6 +274,15 @@ export function schedulerTick() {
 			if (!cs || Date.now() - cs.checked_at > 24 * 3600_000) enqueueClarityScan(s.id);
 			// OpenSEO's latest site audit, read once a day for a linked site (free: it reads OpenSEO's stored results, it runs no audit).
 			if (siteLinks(s.id).openseo && auditDue(s.id)) enqueue(`oseo-audit:${s.id}`, () => syncAudit(s.id));
+			// Search volume and keyword difficulty for the top searches, once every 30 days, for sites that switched it on (it spends
+			// OpenSEO credits, so it is opt-in, capped by VOLUME_AUTO_LIMIT, and skipped in READ_ONLY mode).
+			if (!config.readOnly) {
+				const site = getSite(s.id);
+				if (site && volumeAutoDue(site)) enqueue(`oseo-volumes:${s.id}`, () => runVolumeAuto(s.id, config.volumeAutoLimit));
+			}
+			// The plan ("Your next two weeks") and the queue, worked out again in each half-day slot (00:00 and 12:00 UTC) even when no
+			// new data arrived, so the first visit, the digest and MCP never read a list from an earlier slot. Stored data only, no API calls.
+			if (planStale(actionsComputedAt(s.id)) && !jobPending(`site:${s.id}`)) enqueue(`plan:${s.id}`, async () => { const site = getSite(s.id); if (site) actionsFor(site); });
 			// Pages whose last on-page check said noindex, checked again once a day after three days: a lifted block clears by itself.
 			const stale = staleNoindexPages(s.id);
 			if (stale.length && kvOlderThan(`noindex_recheck:${s.id}`, 20 * 3600_000)) enqueue(`noindex-recheck:${s.id}`, () => checkUrls(s.id, stale));

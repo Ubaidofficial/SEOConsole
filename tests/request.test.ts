@@ -657,7 +657,7 @@ describe('the Actions pages', () => {
 		const s = readFileSync('src/routes/sites/[id]/actions/+page.svelte', 'utf8');
 		for (const t of [g, s]) {
 			expect(t).toMatch(/TYPE_LABEL\[/);
-			expect(t).toMatch(/Quick wins/);
+			expect(t).toMatch(/Quick SEO wins/);
 			expect(t).toMatch(/Blocking \(/);
 			expect(t).toMatch(/Clear them/);
 		}

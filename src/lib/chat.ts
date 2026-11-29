@@ -55,7 +55,7 @@ export function validateChart(input: unknown): { chart: ChartSpec } | { error: s
 }
 
 const SPECIAL: Record<string, string> = {
-	list_sites: 'Listed your sites', get_action_queue: 'Read the to-do list', get_quick_wins: 'Found quick wins', get_opportunities: 'Looked for opportunities',
+	list_sites: 'Listed your sites', get_action_queue: 'Read the to-do list', get_quick_wins: 'Found quick SEO wins', get_opportunities: 'Looked for opportunities',
 	get_portfolio: 'Compared all sites', get_overview: 'Read the overview', get_performance: 'Queried search performance', get_trends: 'Checked trends',
 	get_history: 'Read the history', get_page_insights: 'Joined page data', inspect_url: 'Inspected a URL with Google', show_chart: 'Drew a chart',
 	get_ai_visibility: 'Read AI answers', get_drop_diagnosis: 'Diagnosed a traffic change', get_publishing_health: 'Checked what publishing achieved', get_niche_fit: 'Checked niche fit', get_link_health: 'Checked internal links', get_research_findings: 'Read stored OpenSEO research', get_ai_traffic: 'Read AI assistant traffic', get_bing_performance: 'Read Bing data'
@@ -78,7 +78,7 @@ export const STARTERS: { title: string; prompt: string }[] = [
 	{ title: 'What should I fix first?', prompt: 'What should I fix first across my sites? Give me the top 5 with the reason for each.' },
 	{ title: 'Why did clicks change?', prompt: 'Did clicks drop or grow on any of my sites in the last 28 days? Find the cause: which pages and queries moved.' },
 	{ title: 'Month by month', prompt: 'Chart my clicks month by month and tell me the biggest winners and losers of the last month.' },
-	{ title: 'Quick wins this week', prompt: 'Which quick wins could I ship this week? Prioritise by estimated extra clicks.' },
+	{ title: 'Quick SEO wins this week', prompt: 'Which quick SEO wins (low-hanging fruit) could I ship this week? Prioritise by estimated extra clicks.' },
 	{ title: 'Rewrite weak titles', prompt: 'Find pages with a low CTR for their position and suggest better title tags, using the queries they rank for.' },
 	{ title: 'AI assistants', prompt: 'How much traffic do AI assistants send me, and what do they say about my brand?' }
 ];

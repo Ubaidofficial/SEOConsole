@@ -142,7 +142,7 @@ const readTools: Tool[] = [
 	},
 	{
 		name: 'get_automation',
-		description: 'Per-site automations (indexMonitor, requestAuto, sitemapAuto, bingAuto, detectedChanges): what each does and costs, whether sites found later start with it, and which sites have it on or off.',
+		description: 'Per-site automations (indexMonitor, requestAuto, sitemapAuto, bingAuto, volumeAuto, detectedChanges): what each does and costs, whether sites found later start with it, and which sites have it on or off.',
 		schema: {},
 		run: (_a, sites) => {
 			const ids = sites.map((x) => x.id);

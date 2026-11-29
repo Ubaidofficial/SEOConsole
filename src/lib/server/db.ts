@@ -1054,6 +1054,8 @@ function migrate(db: Database.Database) {
 	if (!cols('sites').includes('changelog_auto')) db.exec('ALTER TABLE sites ADD COLUMN changelog_auto INTEGER NOT NULL DEFAULT 1');
 	if (!cols('sites').includes('bing_submit_auto')) db.exec('ALTER TABLE sites ADD COLUMN bing_submit_auto INTEGER NOT NULL DEFAULT 0');
 	if (!cols('sites').includes('request_auto')) db.exec('ALTER TABLE sites ADD COLUMN request_auto INTEGER NOT NULL DEFAULT 0');
+	// Fetch OpenSEO search volume and keyword difficulty for the site's top searches by itself, once every 30 days. Off unless switched on (it spends credits).
+	if (!cols('sites').includes('oseo_volume_auto')) db.exec('ALTER TABLE sites ADD COLUMN oseo_volume_auto INTEGER NOT NULL DEFAULT 0');
 	// GA4 engagement time, revenue, campaigns and site search: day of the last successful pull, and the last failure (cleared on success).
 	if (!cols('sites').includes('ga4_values_on')) db.exec('ALTER TABLE sites ADD COLUMN ga4_values_on TEXT');
 	if (!cols('sites').includes('ga4_values_error')) db.exec('ALTER TABLE sites ADD COLUMN ga4_values_error TEXT');

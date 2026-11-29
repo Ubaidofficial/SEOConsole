@@ -90,6 +90,36 @@ export async function fetchVolumes(siteId: number, o: { api?: OseoApi; limit?: n
 	return { asked: keywords.length, withVolume };
 }
 
+// ── 1b. The opt-in monthly refresh (automation switch volumeAuto) ─────────────
+/** How often the monthly refresh runs for a site, and how soon it tries again after a failure. */
+export const VOLUME_AUTO_MS = 30 * 86_400_000;
+export const VOLUME_AUTO_RETRY_MS = 86_400_000;
+const autoKey = (siteId: number) => `oseo_volume_auto:${siteId}`;
+
+/** Whether the monthly refresh should run for a site now: switched on, linked to OpenSEO, and 30 days since the last run (a day after a failure). */
+export function volumeAutoDue(site: Pick<SiteRow, 'id' | 'oseo_volume_auto'>, now = Date.now()): boolean {
+	if (!site.oseo_volume_auto || !openSeoFor(site.id)) return false;
+	const v = (db().prepare('SELECT value FROM kv WHERE key = ?').get(autoKey(site.id)) as { value: string } | undefined)?.value;
+	if (!v) return true;
+	const [at, failed] = v.split(':');
+	return now - Number(at) > (failed ? VOLUME_AUTO_RETRY_MS : VOLUME_AUTO_MS);
+}
+
+/** Run the monthly refresh for one site: up to `limit` searches without a volume from the last 30 days. A failure is retried in a day. */
+export async function runVolumeAuto(siteId: number, limit: number, o: { api?: OseoApi; now?: number } = {}) {
+	const put = (v: string) => db().prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(autoKey(siteId), v);
+	const now = o.now ?? Date.now();
+	try {
+		const r = await fetchVolumes(siteId, { api: o.api, limit });
+		put(String(now));
+		return r;
+	} catch (e) {
+		put(`${now}:failed`);
+		audit('openseo.volumes_auto_failed', { siteId, detail: message(e) });
+		return null;
+	}
+}
+
 /** Stored volumes by lower-cased query. */
 export function volumesFor(siteId: number): Map<string, KeywordVolume> {
 	const rows = db().prepare('SELECT keyword, volume, kd, cpc, intent, fetched_at FROM oseo_volumes WHERE site_id = ?').all(siteId) as { keyword: string; volume: number | null; kd: number | null; cpc: number | null; intent: string | null; fetched_at: number }[];

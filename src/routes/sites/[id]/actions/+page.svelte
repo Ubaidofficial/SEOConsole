@@ -38,7 +38,7 @@
 	<div class="mb-3 flex flex-wrap items-center gap-1.5">
 		<span class="mr-1 text-sm"><b>{data.open.length}</b> open {#if blocking}· <b class="text-bad">{blocking} blocking</b>{/if}</span>
 		<button class="chip {only === 'blocking' ? 'chip-on' : ''}" onclick={() => (only = only === 'blocking' ? 'all' : 'blocking')} disabled={!blocking}>Blocking ({blocking})</button>
-		<button class="chip {only === 'quick' ? 'chip-on' : ''}" onclick={() => (only = only === 'quick' ? 'all' : 'quick')} disabled={!quick} title="Low-effort items that are not blocking">Quick wins ({quick})</button>
+		<button class="chip {only === 'quick' ? 'chip-on' : ''}" onclick={() => (only = only === 'quick' ? 'all' : 'quick')} disabled={!quick} title="Low-effort items that are not blocking">Quick SEO wins ({quick})</button>
 		{#if types.length > 1}
 			<label class="ml-1 flex items-center gap-1.5 text-xs text-muted-foreground">Kind
 				<select class="input !h-7 !py-0 text-xs" bind:value={type}>

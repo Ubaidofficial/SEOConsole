@@ -9,9 +9,13 @@
 	const tabLabel: Record<string, string> = { opportunities: 'Opportunities', queries: 'Queries', sitemaps: 'Sitemaps', onpage: 'On-page', request: 'Request' };
 </script>
 
-<PageHeader tab="/quickwins" title="Quick wins" lead="The easiest improvements first, with an estimate of the extra clicks.">
+<PageHeader tab="/quickwins" title="Quick SEO wins" lead="The low-hanging fruit: the easiest improvements first, with an estimate of the extra clicks.">
 	<p>The easiest improvements first: the cheapest part of each finding, grouped by what you would actually do. Gains are estimated extra clicks per {data.days} days from this site's own click-through curve. They are model figures, not promises, and they are <b>not added up</b>, because one query can sit in two groups.</p>
 </PageHeader>
+
+{#if data.kdHint}
+	<p class="mb-4 text-sm text-muted-foreground">Your site is linked to OpenSEO. Fetch search volume and keyword difficulty on the <a class="link" href="{base}/queries">Queries tab</a>, or switch on the monthly refresh there, to see the low-competition searches you already rank for.</p>
+{/if}
 
 {#if data.groups.length === 0}
 	<EmptyState icon={Zap} tone="green" title="No easy wins found right now." text="Either the site is already in good shape, or there is not enough data yet. Let the first sync finish, read the sitemaps (Indexing tab) and run the on-page check.">

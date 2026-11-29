@@ -41,7 +41,7 @@
 		<div class="seg" role="group" aria-label="Show">
 			<button class="seg-item {only === 'all' ? 'seg-on' : ''}" aria-pressed={only === 'all'} onclick={() => (only = 'all')}>All ({data.items.length})</button>
 			<button class="seg-item {only === 'blocking' ? 'seg-on' : ''}" aria-pressed={only === 'blocking'} onclick={() => (only = 'blocking')} disabled={!blocking} title="Things that stop a site earning or stop you measuring it">Blocking ({blocking})</button>
-			<button class="seg-item {only === 'quick' ? 'seg-on' : ''}" aria-pressed={only === 'quick'} onclick={() => (only = 'quick')} disabled={!quick} title="Low-effort items that are not blocking">Quick wins ({quick})</button>
+			<button class="seg-item {only === 'quick' ? 'seg-on' : ''}" aria-pressed={only === 'quick'} onclick={() => (only = 'quick')} disabled={!quick} title="Low-effort items that are not blocking">Quick SEO wins ({quick})</button>
 		</div>
 		{#if sites.length > 1}
 			<select class="input pii max-w-64" bind:value={site} aria-label="Site">

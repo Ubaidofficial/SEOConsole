@@ -5,16 +5,18 @@ import { isQuestionQuery } from '../trends';
 import { sitemapCoverage } from './sitemapcov';
 import { requestQueue } from './requestindex';
 import { queueFor } from './actions';
+import { volumeOf, volumesFor } from './openseolink';
+import { fruitScore, KD_EASY } from '../kd';
 
 /**
- * Quick wins, "low-hanging fruit": the changes that take the least effort for a likely gain, picked from the Search Console data the app
+ * Quick SEO wins, the "low-hanging fruit": the changes that take the least effort for a likely gain, picked from the Search Console data the app
  * already holds. Nothing here is new analysis; it is the cheapest part of each finding, grouped by what you would actually do, with the
  * work each one is. Estimates are model figures from this site's own click-through curve, not promises, and they are not added up
  * because the groups overlap (one query can be a CTR gap and near page 1).
  */
 export interface QuickWinRow { label: string; detail: string; /** estimated extra clicks per period; null when there is no honest number */ gain: number | null; href?: string }
 export interface QuickWinGroup {
-	key: 'ctr' | 'page-one' | 'questions' | 'sitemap' | 'onpage' | 'indexing';
+	key: 'ctr' | 'easy' | 'page-one' | 'questions' | 'sitemap' | 'onpage' | 'indexing';
 	title: string;
 	why: string;
 	how: string;
@@ -55,6 +57,25 @@ export function quickWins(site: SiteRow, days = 28): QuickWins {
 			how: 'Rewrite the title and meta description to match what the searcher typed: lead with the query, say what they get, and add a reason to click. It is a ten-minute edit per page.',
 			rows: gaps.slice(0, TOP).map((g) => ({ label: g.query, detail: `${pathOf(g.page)} · position ${r1(g.position)} · ${(g.ctr * 100).toFixed(1)}% click rate against about ${(g.expectedCtr * 100).toFixed(1)}% expected`, gain: Math.round(g.missedClicks), href: g.page }))
 		});
+	}
+
+	// Low-competition searches you already rank for (the LowFruits idea, from your own data): positions 4 to 20, a keyword difficulty
+	// from OpenSEO of KD_EASY or less, ordered by the extra clicks at position 3 scaled by how easy the keyword is (src/lib/kd.ts).
+	// Only when volumes have been fetched for the site (Queries tab, or the monthly refresh); nothing is asked of OpenSEO here.
+	const vols = volumesFor(site.id);
+	if (vols.size) {
+		const easy = computeStriking(queries, curve, { minImpressions: Math.max(5, Math.round(minImpr / 2)), minPos: 4, maxPos: 20 })
+			.map((s) => ({ s, v: volumeOf(vols, s.query) }))
+			.filter((x): x is { s: typeof x.s; v: NonNullable<typeof x.v> & { kd: number } } => x.v?.kd != null && x.v.kd <= KD_EASY)
+			.sort((a, b) => fruitScore(b.s.expectedGain, b.v.kd) - fruitScore(a.s.expectedGain, a.v.kd));
+		if (easy.length) {
+			groups.push({
+				key: 'easy', title: 'Low-competition searches you already rank for', total: easy.length, tab: 'opportunities',
+				why: `OpenSEO rates these keywords ${KD_EASY} or under for difficulty, and you already show at positions 4 to 20. Easy keywords where Google already trusts your page are the cheapest rankings to gain.`,
+				how: 'Give the ranking page a clear answer to the search near the top, the query in the title and first heading, and two or three internal links from related pages.',
+				rows: easy.slice(0, TOP).map(({ s, v }) => ({ label: s.query, detail: `KD ${v.kd}${v.volume ? ` · ${v.volume.toLocaleString('en-US')} searches/month` : ''} · position ${r1(s.position)} · ${s.impressions.toLocaleString('en-US')} impressions${s.topPage ? ` · ${pathOf(s.topPage)}` : ''}`, gain: Math.round(s.expectedGain), href: s.topPage }))
+			});
+		}
 	}
 
 	// Question-shaped searches get their own group below (answering them is a different job), so they are not listed twice.

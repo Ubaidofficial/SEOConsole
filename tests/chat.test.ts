@@ -206,7 +206,7 @@ describe('charts, labels and Markdown', () => {
 		expect(validateChart({ type: 'line', title: 't', labels: ['a', 'b'], series: [{ name: 's', values: [1, 'x'] }] })).toMatchObject({ error: expect.stringMatching(/not a number/) });
 	});
 	it('labels tool calls for people', () => {
-		expect(toolLabel('get_quick_wins', { site: 1 }, () => 'greenleaf.example')).toBe('Found quick wins · greenleaf.example');
+		expect(toolLabel('get_quick_wins', { site: 1 }, () => 'greenleaf.example')).toBe('Found quick SEO wins · greenleaf.example');
 		expect(toolLabel('get_trends', { view: 'query_count' })).toBe('Checked trends · query count');
 		expect(toolLabel('mark_action', {})).toBe('Mark action');
 	});

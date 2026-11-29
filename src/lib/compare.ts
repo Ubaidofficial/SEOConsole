@@ -71,7 +71,7 @@ export const COMPETITORS: Competitor[] = [
 			{ group: 'Reports', feature: 'Content decay', ours: y('Against the previous period, and against the same time last year once 12+ months of history are stored.'), theirs: y('Pages losing clicks year on year.') },
 			{ group: 'Reports', feature: 'Cannibalization', ours: y(), theirs: y() },
 			{ group: 'Reports', feature: 'CTR opportunities', ours: y('Pages under-performing the click rate your own site gets at that position.'), theirs: y('Pages with impressions but too few clicks.') },
-			{ group: 'Reports', feature: 'Quick wins (low-hanging fruit)', ours: y('A Quick wins tab: titles to rewrite, searches one push from page 1, question queries you already rank for, sitemap gaps.'), theirs: u() },
+			{ group: 'Reports', feature: 'Quick SEO wins (low-hanging fruit)', ours: y('A Quick SEO wins tab: titles to rewrite, searches one push from page 1, question queries you already rank for, sitemap gaps.'), theirs: u() },
 			{ group: 'Reports', feature: 'AI-assistant traffic by page', ours: y('From Google Analytics referrers; an assistant that sends no referrer is missed.'), theirs: y('From Google Analytics data.') },
 			{ group: 'Reports', feature: 'Question-shaped queries', ours: y(), theirs: y() },
 			{ group: 'Reports', feature: 'Monthly plain-English report', ours: y('The last calendar month in sentences, per day against the month before and the same month last year, made on the 4th; to Slack, Discord, a webhook or email through your own mail server.'), theirs: y('A forwardable monthly summary.') },
@@ -89,7 +89,7 @@ export const COMPETITORS: Competitor[] = [
 		],
 		shots: [
 			{ src: '/img/compare/tests.jpg', alt: 'A SEOConsole SEO test result with clicks against control pages, a Google update overlap warning and conversions', caption: 'A test result: clicks against control pages, how big a change the test could detect, a Google update that overlaps, and conversions.' },
-			{ src: '/img/compare/quickwins.jpg', alt: 'The Quick wins tab listing titles to rewrite with estimated extra clicks', caption: 'Quick wins: the cheapest improvements first, with an estimate of the extra clicks.' },
+			{ src: '/img/compare/quickwins.jpg', alt: 'The Quick SEO wins tab listing titles to rewrite with estimated extra clicks', caption: 'Quick SEO wins: the cheapest improvements first, with an estimate of the extra clicks.' },
 			{ src: '/img/compare/decay.jpg', alt: 'The Decay tab with a choice between the previous period and the same time last year', caption: 'Decay, against the previous period or the same time last year.' }
 		],
 		sources: [{ label: 'SEOTesting.com home page', url: 'https://seotesting.com/' }, { label: 'SEOTesting.com pricing', url: 'https://seotesting.com/pricing/' }, { label: 'SEOTesting.com features', url: 'https://seotesting.com/home/features/' }, { label: 'SEOTesting.com LLM tests', url: 'https://seotesting.com/llm-testing/' }]
@@ -158,7 +158,7 @@ export const COMPETITORS: Competitor[] = [
 			{ group: 'AI visibility', feature: 'Competitor share of voice', ours: p('Mention and citation share against up to 10 competitor domains you list, on the same answers.'), theirs: y() },
 			{ group: 'AI visibility', feature: 'AI crawler logs', ours: n('Not built.'), theirs: y('It describes a Cloudflare integration for them.') },
 			{ group: 'AI visibility', feature: 'Visits from AI assistants, by page', ours: y('From Google Analytics referrers, beside Google and Bing clicks for the same page; an assistant that sends no referrer is missed.'), theirs: y('AI-referred traffic.') },
-			{ group: 'AI visibility', feature: 'Question-shaped searches you already rank for', ours: y('In Quick wins, from Search Console.'), theirs: u() },
+			{ group: 'AI visibility', feature: 'Question-shaped searches you already rank for', ours: y('In Quick SEO wins, from Search Console.'), theirs: u() },
 			{ group: 'Search data', feature: 'Google and Bing numbers joined per page', ours: y('The Pages table.'), theirs: y('Its Search insights page joins Google, Bing and AI numbers by URL path.') },
 			{ group: 'Search data', feature: 'SEO tests, decay, cannibalization, quick wins', ours: y(), theirs: u() },
 			{ group: 'Search data', feature: 'Indexing toolkit', ours: y(), theirs: u() },
@@ -374,7 +374,7 @@ export const COMPETITORS: Competitor[] = [
 			MATURITY(p('Running since at least March 2024 by the Hacker News quote it shows, and relaunched as a free Search Console dashboard on October 9, 2026 (its own changelog); it publishes no customer numbers.'))
 		],
 		shots: [
-			{ src: '/img/compare/quickwins.jpg', alt: 'The Quick wins tab listing titles to rewrite with estimated extra clicks', caption: 'Quick wins with an estimate of the extra clicks, for every site and free.' },
+			{ src: '/img/compare/quickwins.jpg', alt: 'The Quick SEO wins tab listing titles to rewrite with estimated extra clicks', caption: 'Quick SEO wins with an estimate of the extra clicks, for every site and free.' },
 			{ src: '/img/compare/pages.jpg', alt: 'The Pages table with Google, Bing, Google Analytics and AI-assistant columns side by side', caption: 'Search Console beside Bing, Analytics and AI visits for the same page.' }
 		],
 		sources: [

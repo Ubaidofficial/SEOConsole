@@ -38,7 +38,7 @@ describe('quick wins', () => {
 		const keys = q.groups.map((g) => g.key);
 		expect(new Set(keys).size).toBe(keys.length);
 		for (const g of q.groups) {
-			expect(['ctr', 'page-one', 'questions', 'sitemap', 'onpage', 'indexing']).toContain(g.key);
+			expect(['ctr', 'easy', 'page-one', 'questions', 'sitemap', 'onpage', 'indexing']).toContain(g.key);
 			expect(g.rows.length, g.key).toBeGreaterThan(0);
 			expect(g.rows.length, g.key).toBeLessThanOrEqual(8);
 			expect(g.total, g.key).toBeGreaterThanOrEqual(g.rows.length);

@@ -98,7 +98,7 @@ export const FORM_ACTIONS: Record<string, Record<string, Role>> = {
 	'/sites/[id]/onpage': { top: E, urls: E, oseoAudit: E },
 	'/sites/[id]/request': { build: E, requested: E, dismiss: E, auto: E },
 	'/sites/[id]/settings': { save: A, resync: A, removeProperty: A },
-	'/sites/[id]/queries': { oseoVolumes: E, saveView: E, deleteView: E, track: E },
+	'/sites/[id]/queries': { oseoVolumes: E, oseoVolumesAuto: E, saveView: E, deleteView: E, track: E },
 	'/sites/[id]/opportunities': { oseoPreview: E, oseoTrack: E },
 	'/sites/[id]/analytics': { realtime: 'viewer' },
 	'/sites/[id]/tags': { repairPlan: E, repairApply: A, keyEventDiscover: E, keyEventPlan: E, keyEventApply: A, duplicatePlan: E, duplicateApply: A },

@@ -89,7 +89,7 @@ export const SITE_TABS = [
 	['', 'Overview', 'Your plan for the next two weeks, then the traffic chart, unusual days and your change log.'],
 	['/dashboard', 'All sources', 'Search Console, GA4, Bing and Clarity on one screen: traffic by channel, top sources, countries, devices, top pages and queries, and how visitors behave.'],
 	['/insights', 'Insights', 'Every report for this site on one page, each with its headline number: findings, traffic breakdowns, indexing tools and tests.'],
-	['/quickwins', 'Quick wins', 'The easiest improvements first: titles to rewrite, searches one push from page 1, questions you already rank for, and quick fixes.'],
+	['/quickwins', 'Quick SEO wins', 'The low-hanging fruit first: titles to rewrite, low-competition searches and ones a push from page 1, questions you already rank for, and quick fixes.'],
 	['/brief', 'Content brief', 'What to write or rewrite for one search: create, optimise or consolidate, the searches to cover, an outline and pages to link from. No credits.'],
 	['/actions', 'Actions', 'This site\'s to-do list, in the order to do it.'],
 	['/queries', 'Queries', 'Search queries, with quick filters, keyword buckets and saved views.'],

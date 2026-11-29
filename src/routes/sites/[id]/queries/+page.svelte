@@ -139,6 +139,12 @@
 		<button class="btn btn-sm" disabled={fetching || !data.openseo.pending}>{fetching ? 'Asking OpenSEO…' : data.openseo.known ? 'Fetch volume for new searches' : 'Show search volume (OpenSEO)'}</button>
 		<span>{data.openseo.known ? `${data.openseo.known.toLocaleString('en-US')} searches have a volume, fetched ${ago(data.openseo.fetchedAt ?? 0)}.` : 'Monthly searches and difficulty for your top searches, from your OpenSEO project.'} {data.openseo.pending ? `Next fetch: up to ${data.openseo.pending} searches, which uses OpenSEO credits.` : 'All current searches are covered.'}</span>
 	</form>
+	<form method="POST" action="?/oseoVolumesAuto" use:enhance class="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+		<input type="hidden" name="on" value={data.openseo.auto ? '0' : '1'} />
+		<span class="chip {data.openseo.auto ? 'chip-on' : ''}">Monthly refresh: {data.openseo.auto ? 'on' : 'off'}</span>
+		<button class="btn btn-xs" disabled={!data.openseo.auto && data.openseo.readOnly}>{data.openseo.auto ? 'Switch off' : 'Refresh volume and KD every 30 days'}</button>
+		<span>Up to {data.openseo.autoLimit} searches a run, using OpenSEO credits. Quick SEO wins then lists the low-competition searches you already rank for.</span>
+	</form>
 	{#if form?.ok}<p class="mb-2 text-xs text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-2 text-xs text-bad">{form.error}</p>{/if}
 {/if}
 <DataTable rows={data.rows} {cols} sortKey="clicks" onRowClick={toggle} pageSize={25} />

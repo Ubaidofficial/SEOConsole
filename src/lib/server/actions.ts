@@ -28,6 +28,8 @@ import { linkHealthFor } from './linkhealth';
 import { bingLinksFor } from './binglinks';
 import { publishingFor } from './publishing';
 import { evaluateOutcomes, forgetPending, learnedWeights, recordDone } from './outcomes';
+import { volumeOf, volumesFor } from './openseolink';
+import { kdAdjust } from '../kd';
 
 type Site = SiteRow;
 const r0 = (n: number) => Math.round(n);
@@ -42,7 +44,14 @@ const pathOf = (u: string) => {
 	}
 };
 const pct = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(0)}%`;
-const VERSION = 'b1';
+const VERSION = 'b2';
+
+/**
+ * The plan and the queue are worked out again at least this often, even when no new data has arrived (a sync that keeps failing, a
+ * quiet day): twice a day. A sync that brings new data (every 6 hours) recomputes them sooner, and the scheduler warms each site after
+ * every slot so the first visit, the digest and MCP read a fresh list.
+ */
+export const PLAN_REFRESH_MS = 12 * 3600_000;
 
 /** A URL Inspection or on-page check older than this no longer raises a "blocked" alarm on its own. */
 export const BLOCK_EVIDENCE_MAX_AGE_MS = 14 * 86_400_000;
@@ -241,8 +250,14 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 		const note = cov && cov.title === 'none' ? ' The page title does not contain the query.' : cov && cov.title === 'some-words' ? ' The page title only partly matches the query.' : '';
 		add({ key: `ctr:${r.query}|${normalizeUrl(r.page)}`, type: 'ctr-gap', title: `“${r.query}” ranks ${r.position.toFixed(1)} but gets half the clicks it should`, why: `${(r.ctr * 100).toFixed(1)}% CTR against about ${(r.expectedCtr * 100).toFixed(1)}% that this position normally earns on your site; about ${n0(r.missedClicks)} clicks missed.${note}`, how: 'Rewrite the title and meta description to match what the searcher wants, lead with the query, and look at the live result for what competitors show (rich results, dates, prices).', impact: r.missedClicks, confidence: 'medium', effort: 'low', blocking: false, href: `${base}/onpage`, evidence: [pathOf(r.page)] });
 	}
+	// Keyword difficulty and volume from OpenSEO, when they have been fetched (Queries tab, or the monthly refresh): an easy keyword is
+	// more likely to move, a hard one less, so the confidence moves one step (src/lib/kd.ts). Without them nothing changes.
+	const vols = (() => { try { return volumesFor(id); } catch { return new Map(); } })();
 	for (const r of computeStriking(topQueries(id, p.start, p.end, {}, 50_000).filter((x) => !isBranded(x.query, terms)), curve, { minImpressions: Math.max(10, r0(scale * 30)), limit: 5 })) {
-		add({ key: `striking:${r.query}`, type: 'striking', title: `“${r.query}” is at position ${r.position.toFixed(1)}: within reach of the top 3`, why: `${n0(r.impressions)} impressions at position ${r.position.toFixed(1)}. On your own CTR curve, reaching position 3 would be worth about ${n0(r.expectedGain)} more clicks. That is an estimate of the prize, not a forecast of getting it.`, how: 'Strengthen the page that ranks: put the query in the title and H1, add the depth the top results have, link to it from related pages with descriptive anchors, and refresh it.', impact: r.expectedGain, confidence: r.position <= 8 ? 'medium' : 'low', effort: 'medium', blocking: false, href: `${base}/opportunities`, evidence: [] });
+		const v = volumeOf(vols, r.query);
+		const k = kdAdjust(r.position <= 8 ? 'medium' : 'low', v?.kd ?? null);
+		const kdNote = v?.kd != null ? ` Keyword difficulty ${v.kd}/100 from OpenSEO (${k.label})${v.volume ? `, about ${n0(v.volume)} searches a month` : ''}.` : '';
+		add({ key: `striking:${r.query}`, type: 'striking', title: `“${r.query}” is at position ${r.position.toFixed(1)}: within reach of the top 3`, why: `${n0(r.impressions)} impressions at position ${r.position.toFixed(1)}. On your own CTR curve, reaching position 3 would be worth about ${n0(r.expectedGain)} more clicks. That is an estimate of the prize, not a forecast of getting it.${kdNote}`, how: 'Strengthen the page that ranks: put the query in the title and H1, add the depth the top results have, link to it from related pages with descriptive anchors, and refresh it.', impact: r.expectedGain, confidence: k.confidence, effort: 'medium', blocking: false, href: `${base}/opportunities`, evidence: [] });
 	}
 	if (cmp.comparable) {
 		const siteDelta = pctChange(total, prevTotal) ?? 0;
@@ -504,9 +519,11 @@ function cacheKey(site: Site, days: number): string {
 		one('SELECT MAX(date) m, COUNT(*) n FROM bing_terms WHERE site_id = ?', site.id),
 		one('SELECT MAX(pulled_on) m, COUNT(*) n FROM ga4_landing WHERE site_id = ? AND days = ?', site.id, days),
 		one('SELECT MAX(fetched_at) m, COUNT(*) n FROM clarity_snapshots WHERE site_id = ?', site.id),
+		one('SELECT MAX(fetched_at) m, COUNT(*) n FROM oseo_volumes WHERE site_id = ?', site.id),
 		site.crux_pulled_on,
-		// settings that change what is found, and the day (the 14-day de-index window slides)
-		site.brand_terms, site.permission, Math.floor(Date.now() / 86_400_000)
+		// settings that change what is found, and the half-day slot: the 14-day de-index window slides, and the plan is worked out
+		// again at least twice a day whatever else happened (PLAN_REFRESH_MS; slots start at 00:00 and 12:00 UTC)
+		site.brand_terms, site.permission, Math.floor(Date.now() / PLAN_REFRESH_MS)
 	]);
 }
 
@@ -520,6 +537,15 @@ export function actionsFor(site: Site, days = 28): ActionItem[] {
 	d.prepare('INSERT OR REPLACE INTO action_cache (site_id, days, cache_key, payload, computed_at) VALUES (?,?,?,?,?)').run(site.id, days, key, JSON.stringify(items), Date.now());
 	return items;
 }
+
+/** When the cached findings for a site were last worked out (null: never). */
+export function actionsComputedAt(siteId: number, days = 28): number | null {
+	const r = db().prepare('SELECT computed_at c FROM action_cache WHERE site_id = ? AND days = ?').get(siteId, days) as { c: number } | undefined;
+	return r?.c ?? null;
+}
+
+/** Whether a site's cached findings belong to an earlier half-day slot, so the scheduler should work them out again. */
+export const planStale = (computedAt: number | null, now = Date.now()) => !computedAt || Math.floor(computedAt / PLAN_REFRESH_MS) < Math.floor(now / PLAN_REFRESH_MS);
 
 export interface StoredState { state: string; until: number }
 export const actionStates = (siteId: number) => new Map((db().prepare('SELECT key, state, until FROM action_state WHERE site_id = ?').all(siteId) as { key: string; state: string; until: number }[]).map((r) => [r.key, { state: r.state, until: r.until }]));

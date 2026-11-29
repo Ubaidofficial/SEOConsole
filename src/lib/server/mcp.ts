@@ -1342,7 +1342,7 @@ const TOOLS: Tool[] = [
 	},
 	{
 		name: 'get_quick_wins',
-		description: `Low-hanging fruit by group: ctr (top-10 pages far below the site's CTR curve: rewrite title/description), page-one (positions 8-15), questions (question searches at 3-20: add a direct answer), sitemap (pages with clicks not listed), onpage (flagged titles/descriptions), indexing (pages worth asking Google about). Each: why, how, top rows, total; \`gain\` = est. extra clicks per window (null if unknown), not additive.`,
+		description: `Quick SEO wins (low-hanging fruit) by group: ctr (top-10 pages far below the site's CTR curve: rewrite title/description), easy (positions 4-20 with OpenSEO keyword difficulty <= 30, only once volumes were fetched), page-one (positions 8-15), questions (question searches at 3-20: add a direct answer), sitemap (pages with clicks not listed), onpage (flagged titles/descriptions), indexing (pages worth asking Google about). Each: why, how, top rows, total; \`gain\` = est. extra clicks per window (null if unknown), not additive.`,
 		schema: { ...siteArg, ...daysArg },
 		run: (a, sites) => {
 			const site = resolveSite(sites, a.site);

@@ -39,6 +39,14 @@ export const SWITCHES = [
 		what: "When the daily sitemap read finds new or changed pages, sends them to Bing's URL submission (no key file needed, unlike IndexNow). What is over Bing's daily allowance is queued for the next days. Skipped for a site whose IndexNow auto-submit is on, since IndexNow already reaches Bing.",
 		cost: "Uses Bing's daily URL submission allowance for the site; only sites linked to Bing. Does nothing in READ_ONLY mode.",
 		needsWrite: true
+	},
+	{
+		key: 'volumeAuto',
+		column: 'oseo_volume_auto',
+		label: 'Monthly keyword volume and difficulty',
+		what: 'Once every 30 days, asks OpenSEO for the search volume and keyword difficulty (KD) of the site\'s top searches that have none from the last 30 days. Quick SEO wins then lists the low-competition searches you already rank for, and KD steers the plan.',
+		cost: 'Spends OpenSEO credits (DataForSEO on a self-hosted OpenSEO): up to VOLUME_AUTO_LIMIT (default 200) searches per site per run. Only sites linked to OpenSEO; does nothing in READ_ONLY mode.',
+		needsWrite: true
 	}
 ] as const;
 
