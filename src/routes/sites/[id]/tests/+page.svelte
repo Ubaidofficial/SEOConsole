@@ -85,14 +85,14 @@
 	<form method="POST" action="?/create" use:enhance class="grid grid-cols-1 gap-x-3 gap-y-2.5 text-sm md:grid-cols-2">
 		<input class="input" name="name" aria-label="Name" placeholder="Name, e.g. New titles on /guides/" required />
 		<select class="input" name="kind" aria-label="Kind of test" bind:value={kind}>{#each Object.entries(kinds) as [k, l]}<option value={k}>{l}</option>{/each}</select>
-		<label class="flex items-center gap-2"><span class="w-36 shrink-0 text-xs text-muted-foreground">Change went live on</span><input class="input" type="date" name="startDate" max={data.today} required /></label>
-		<label class="flex items-center gap-2"><span class="w-36 shrink-0 text-xs text-muted-foreground">Measure on</span><select class="input" name="metric" bind:value={metric}><option value="clicks">Search clicks</option><option value="ai_sessions">AI-assistant sessions (LLM test)</option></select></label>
+		<label class="flex items-center gap-2"><span class="w-36 shrink-0 text-xs text-muted-foreground">Change went live on</span><input class="input min-w-0" type="date" name="startDate" max={data.today} required /></label>
+		<label class="flex items-center gap-2"><span class="w-36 shrink-0 text-xs text-muted-foreground">Measure on</span><select class="input min-w-0" name="metric" bind:value={metric}><option value="clicks">Search clicks</option><option value="ai_sessions">AI-assistant sessions (LLM test)</option></select></label>
 		{#if metric === 'ai_sessions'}
-			<label class="flex items-center gap-2"><span class="w-36 shrink-0 text-xs text-muted-foreground">Assistant</span><select class="input" name="assistant"><option value="">All assistants</option>{#each data.assistants as a}<option value={a}>{a}</option>{/each}</select></label>
+			<label class="flex items-center gap-2"><span class="w-36 shrink-0 text-xs text-muted-foreground">Assistant</span><select class="input min-w-0" name="assistant"><option value="">All assistants</option>{#each data.assistants as a}<option value={a}>{a}</option>{/each}</select></label>
 			<p class="text-xs text-muted-foreground md:col-span-2">{#if !data.ga4Linked}<span class="text-warn">Link a GA4 property on the Connect page first.</span> {/if}Measured on GA4 sessions from AI assistants. With little AI traffic the result says “too little AI traffic to tell”. Assistants that send no referrer land in Direct and are not counted.</p>
 			{#if data.demoAi}<p class="text-xs text-muted-foreground md:col-span-2">Demo data: AI sessions to <code>{data.demoAi.liftPage}</code> rise from {data.demoAi.changeDate}; <code>{data.demoAi.flatPage}</code> did not change.</p>{/if}
 		{/if}
-		<label class="flex items-center gap-2"><span class="w-36 shrink-0 text-xs text-muted-foreground">Compare windows of</span><select class="input" name="windowDays"><option value="14">14 days</option><option value="28" selected>28 days</option><option value="56">56 days</option></select></label>
+		<label class="flex items-center gap-2"><span class="w-36 shrink-0 text-xs text-muted-foreground">Compare windows of</span><select class="input min-w-0" name="windowDays"><option value="14">14 days</option><option value="28" selected>28 days</option><option value="56">56 days</option></select></label>
 		{#if kind !== 'switch'}
 			<label class="md:col-span-2"><span class="mb-1 block text-xs text-muted-foreground">Test pages: a path such as <code>/guides/</code> (matches every host of the property), a full URL ending in <code>/</code> (that page and everything below it), or exact URLs, one per line</span><textarea class="input h-16 w-full" name="treatment" required></textarea></label>
 		{:else}
