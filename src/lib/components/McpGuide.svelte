@@ -37,35 +37,39 @@
 	</div>
 {/snippet}
 
-<section class="card mb-6 p-5" aria-labelledby="mcp-connect-h">
+<section class="card mb-4 p-4 sm:p-5" aria-labelledby="mcp-connect-h">
 	<h2 id="mcp-connect-h" class="flex items-center gap-2 text-base font-semibold"><img src="/logos/mcp.svg" alt="" width="18" height="18" class="size-[18px] dark:invert" />Connect an AI app</h2>
-	<p class="mb-3 text-sm text-muted-foreground">Your MCP server address. Paste it into the app; it signs in to this SEOConsole and reads your search data.</p>
+	<p class="mb-2 text-sm text-muted-foreground">Your MCP server address. Paste it into the app; it signs in to this SEOConsole and reads your search data.</p>
 	{@render copyable(url, 'url')}
 	{#if !publicOrigin}<p class="mt-2 text-xs text-warn">This address is not a public https address, so Claude and ChatGPT (which connect from the internet) cannot reach it. Set <code>ORIGIN</code> to your public address, or use Claude Code or Codex on this computer.</p>{/if}
 
-	<div class="mt-5 flex flex-wrap gap-1 border-b" role="tablist" aria-label="Choose your app">
+	<div class="mt-4 flex flex-wrap gap-1 border-b" role="tablist" aria-label="Choose your app">
 		{#each tabs as [id, label, logos]}
-			<button type="button" role="tab" aria-selected={tab === id} class="-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm {tab === id ? 'border-[color:var(--link)] font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'}" onclick={() => (tab = id)}>
+			<button type="button" role="tab" aria-selected={tab === id} class="-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-1.5 text-sm {tab === id ? 'border-[color:var(--link)] font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'}" onclick={() => (tab = id)}>
 				<span class="inline-flex gap-1" aria-hidden="true">{#each logos as l}<img src="/logos/{l}" alt="" width="16" height="16" class="size-4 object-contain {MONO.has(l) ? 'dark:invert' : ''}" />{/each}</span>{label}
 			</button>
 		{/each}
 	</div>
 
-	<div class="pt-4 text-sm" role="tabpanel">
+	<div class="pt-3 text-sm" role="tabpanel">
 		{#if tab === 'claude'}
-			<ol class="ml-5 list-decimal space-y-2">
+			<ol class="ml-5 list-decimal space-y-1">
 				<li>In Claude (claude.ai or the desktop app), open <b>Settings → Connectors</b> (on some versions <b>Customize → Connectors</b>) and choose <b>Add custom connector</b>.</li>
 				<li>Name it <b>SEOConsole</b> and paste the address above as the URL. Leave the advanced settings empty.</li>
 				<li>Click <b>Add</b>, then <b>Connect</b>. A SEOConsole page opens: sign in as the owner or an admin, pick which sites Claude may read, and click <b>Allow</b>.</li>
 				<li>In a chat, open the tools menu and switch SEOConsole on. Try: <i>“What should I fix first across my sites?”</i></li>
 			</ol>
-			<div class="mt-4 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-				<p><b class="text-foreground">“A connector with this URL already exists in your organization”?</b> Someone in your Claude organization (maybe you) already added it. Don't add it again: find <b>SEOConsole</b> in the connectors list and click <b>Connect</b>. On Team and Enterprise plans, an owner adds custom connectors for everyone and each member then connects with their own sign-in.</p>
-			</div>
-			<p class="mt-3 text-xs text-muted-foreground">No key to paste: the sign-in creates one, it renews itself, and it appears in the keys table below, where one click revokes it. Anthropic moves menu names now and then; their help article on custom connectors has the current path.</p>
+			<p class="mt-2 text-xs text-muted-foreground">No key to paste: the sign-in creates one, it renews itself, and it appears in the keys table below, where one click revokes it.</p>
+			<details class="mt-2 text-xs text-muted-foreground">
+				<summary class="cursor-pointer select-none hover:text-foreground">“A connector with this URL already exists”, or a menu looks different?</summary>
+				<div class="mt-1.5 space-y-1.5 rounded-lg border border-dashed p-3">
+					<p><b class="text-foreground">“A connector with this URL already exists in your organization”?</b> Someone in your Claude organization (maybe you) already added it. Don't add it again: find <b>SEOConsole</b> in the connectors list and click <b>Connect</b>. On Team and Enterprise plans, an owner adds custom connectors for everyone and each member then connects with their own sign-in.</p>
+					<p>Anthropic moves menu names now and then; their help article on custom connectors has the current path.</p>
+				</div>
+			</details>
 		{:else if tab === 'chatgpt'}
 			<p class="mb-3 text-xs text-muted-foreground">Custom connectors need a paid ChatGPT plan with developer mode or custom MCP servers switched on, and OpenAI changes these menus often. Check OpenAI's help article on developer mode if a step differs.</p>
-			<ol class="ml-5 list-decimal space-y-2">
+			<ol class="ml-5 list-decimal space-y-1">
 				<li><b>Allow ChatGPT to sign in (server owner, once).</b> SEOConsole only accepts sign-ins from apps it knows; Claude is built in, ChatGPT is not. Start step 2 until ChatGPT shows its <b>callback / redirect URL</b>, then put that exact address in the <code>MCP_OAUTH_REDIRECTS</code> setting and restart. It is usually <code>https://chatgpt.com/connector_platform_oauth_redirect</code>.
 					<p class="mt-1 text-xs {chatgptCallbacks.length ? 'text-good' : 'text-warn'}">{chatgptCallbacks.length ? `Allowed on this server: ${chatgptCallbacks.join(', ')}` : 'Not allowed on this server yet.'}</p>
 				</li>

@@ -3,8 +3,9 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import SiteAvatar from '$lib/components/SiteAvatar.svelte';
-	import { Activity, Check, Gauge, Link, Pencil, Plug, Plus, Table, Telescope, Users, Zap } from '@lucide/svelte';
+	import { Activity, Check, ChevronDown, Gauge, Link, Pencil, Plug, Plus, Table, Telescope, Users, Zap } from '@lucide/svelte';
 	import SiteSetup from '$lib/components/SiteSetup.svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import { privacy } from '$lib/privacy.svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
@@ -62,6 +63,26 @@
 		ahrefs: data.ahrefs ? (data.ahrefs.rejected ? { tone: 'bad', word: 'Key rejected', detail: 'replace it' } : { tone: 'good', word: 'Connected', detail: `${data.ahrefs.withDr}/${data.ahrefs.total} sites` }) : off,
 		moz: data.moz ? (data.moz.rejected ? { tone: 'bad', word: 'Credentials rejected', detail: 'replace them' } : { tone: 'good', word: 'Connected', detail: `${data.moz.withDa}/${data.moz.total} sites` }) : off
 	});
+	/** The summary at the top: every source with its pill, a bar for how many sites it covers, and a jump to its step below. */
+	const SOURCES = [
+		{ k: 'google', name: 'Search Console', logo: 'search-console.svg', id: 'src-google' },
+		{ k: 'bing', name: 'Bing', logo: 'bing.svg', id: 'src-bing' },
+		{ k: 'ga4', name: 'GA4', logo: 'ga4.svg', id: 'src-ga4' },
+		{ k: 'gtm', name: 'Tag Manager', logo: 'tag-manager.svg', id: 'src-gtm' },
+		{ k: 'clarity', name: 'Clarity', logo: 'clarity.png', id: 'src-clarity' },
+		{ k: 'openseo', name: 'OpenSEO', logo: null, id: 'openseo-source' },
+		{ k: 'crux', name: 'Core Web Vitals', logo: 'chrome.svg', id: 'src-crux' },
+		{ k: 'ahrefs', name: 'Ahrefs DR', logo: null, id: 'src-ahrefs' },
+		{ k: 'moz', name: 'Moz DA', logo: null, id: 'src-moz' }
+	] as const;
+	const connectedCount = $derived(SOURCES.filter((x) => statusOf[x.k].tone === 'good').length);
+	const coverage = (k: string) => (k === 'bing' || k === 'ga4' || k === 'gtm' || k === 'clarity') && data.total > 0 ? done[k] / data.total : null;
+	const automationOn = $derived(data.automation.switches.filter((w) => w.on > 0).length);
+	/** Open a source's folded step and bring it into view. */
+	function jump(id: string) {
+		const d = document.getElementById(id);
+		if (d instanceof HTMLDetailsElement) d.open = true;
+	}
 </script>
 
 <PageHeader page="/connect" level={1} title="Connect your data" lead="Each step is optional and independent. Sites are matched by domain automatically; whatever can't be matched is listed so you can link it by hand.">
@@ -72,11 +93,31 @@
 {#if form?.ok && !form.section}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}
 {#if data.flash}<p class="mb-3 text-sm text-muted-foreground" role="status">{data.flash}</p>{/if}
 
+<!-- Summary: which sources are connected, at a glance; each tile opens its step below -->
+<section class="card mb-4 flex flex-col gap-4 p-4 sm:flex-row sm:items-center" aria-labelledby="sum-h">
+	<div class="flex items-center gap-3 sm:w-44 sm:shrink-0 sm:flex-col sm:items-start sm:gap-2">
+		<ScoreRing value={connectedCount} max={SOURCES.length} size={64} label="{connectedCount}/{SOURCES.length}" color="var(--good)" title="{connectedCount} of {SOURCES.length} sources connected" />
+		<div><h2 id="sum-h" class="text-sm font-semibold">Sources connected</h2><p class="text-xs text-muted-foreground">{data.total} site{data.total === 1 ? '' : 's'} · every step is optional</p></div>
+	</div>
+	<ul class="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+		{#each SOURCES as x (x.k)}
+			{@const st = statusOf[x.k]}
+			{@const cov = coverage(x.k)}
+			<li><a href="#{x.id}" onclick={() => jump(x.id)} class="flex h-full flex-col gap-1 rounded-xl border px-3 py-2 text-xs transition-colors hover:bg-muted/50 {st.tone === 'good' ? '' : st.tone === 'bad' ? 'border-[color:var(--bad)]' : 'border-dashed'}">
+				<span class="flex min-w-0 items-center gap-1.5 text-sm font-medium">{#if x.logo}<img src="/logos/{x.logo}" alt="" width="14" height="14" class="size-3.5 shrink-0 object-contain" />{:else if x.k === 'openseo'}<Telescope class="size-3.5 shrink-0 text-muted-foreground" />{:else if x.k === 'ahrefs'}<Link class="size-3.5 shrink-0 text-muted-foreground" />{:else}<Gauge class="size-3.5 shrink-0 text-muted-foreground" />{/if}<span class="truncate">{x.name}</span></span>
+				<span class="flex flex-wrap items-center gap-1.5"><StatusPill tone={st.tone}>{st.word}</StatusPill>{#if st.detail}<span class="tnum truncate text-[11px] text-muted-foreground">{st.detail}</span>{/if}</span>
+				{#if cov != null}<span class="mt-auto h-1 overflow-hidden rounded-full bg-muted" role="img" aria-label="{done[x.k as 'bing']} of {data.total} sites"><span class="block h-full rounded-full" style="width:{Math.round(cov * 100)}%;background:var(--good)"></span></span>{/if}
+			</a></li>
+		{/each}
+	</ul>
+</section>
+
 {#if data.setupSite}<SiteSetup site={data.setupSite} plan={data.setup} choices={data.choices} onSite={data.setupOnSite} readOnly={data.readOnly} form={form?.section === 'setup' ? form : null} />{/if}
 
 <!-- Automation: the per-site switches that are off until someone turns them on, set for every site at once -->
-<section class="card mb-6 p-4">
-	<h2 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Zap class="size-3.5" /></span>Automation for all sites</h2>
+<details class="card mb-6 p-4 [&[open]>summary]:mb-2" open={!!msgFor('automation')}>
+	<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Zap class="size-3.5" /></span><h2 class="font-medium">Automation for all sites</h2>
+		<span class="ml-auto flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><span class="tnum">{automationOn} of {data.automation.switches.length} on somewhere</span><ChevronDown class="size-3.5" aria-hidden="true" /></span></summary>
 	<Explainer lead="Switch each of these on for all {data.automation.total} sites at once, and choose what a site found later starts with.">
 		<p>Each one runs on a site only once it is switched on, and normally has its own switch on that site's Indexing or Request page. Nothing changes until you choose. Reading Search Console, sitemaps and robots.txt already runs on its own for every site.</p>
 	</Explainer>
@@ -106,7 +147,7 @@
 			</li>
 		{/each}
 	</ul>
-</section>
+</details>
 
 <!-- Matrix: status at a glance; the controls only show while editing -->
 <section class="mb-6">
@@ -182,9 +223,10 @@
 </section>
 
 <h2 class="mb-2 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><Plug class="size-3.5" /></span>Sources</h2>
-<div class="stagger flex flex-col gap-4">
+<!-- two columns that fill like a masonry wall, so a tall open step leaves no gap beside a folded one -->
+<div class="gap-4 lg:columns-2 [&>details]:mb-4 [&>details]:break-inside-avoid">
 	<!-- 1 Google -->
-	<details class="card p-4 [&[open]>summary]:mb-2" open={!complete.google}>
+	<details id="src-google" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.google}>
 		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-gray" aria-hidden="true"><img src="/logos/search-console.svg" alt="" width="18" height="18" class="size-[18px] object-contain" /></span><h2 class="font-medium">1 · Google Search Console <span class="chip ml-1">+ GA4 &amp; Tag Manager access</span></h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.google.detail}<StatusPill tone={statusOf.google.tone}>{statusOf.google.word}</StatusPill></span></summary>
 		<p class="mb-3 text-xs text-muted-foreground">One Google sign-in grants Search Console, GA4 and Tag Manager (read-only) together. Repeat for each Google account.</p>
 		<ul class="mb-3 space-y-1 text-sm">
@@ -202,13 +244,14 @@
 	</details>
 
 	<!-- 2 Bing -->
-	<details class="card p-4 [&[open]>summary]:mb-2" open={!complete.bing}>
+	<details id="src-bing" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.bing}>
 		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-gray" aria-hidden="true"><img src="/logos/bing.svg" alt="" width="18" height="18" class="size-[18px] object-contain" /></span><h2 class="font-medium">2 · Bing Webmaster Tools</h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.bing.detail}<StatusPill tone={statusOf.bing.tone}>{statusOf.bing.word}</StatusPill></span></summary>
-		<ol class="mb-3 ml-4 list-decimal space-y-0.5 text-xs text-muted-foreground">
+		<details class="mb-3 text-xs text-muted-foreground"><summary class="cursor-pointer select-none hover:text-foreground">Where to find the key (3 steps)</summary>
+		<ol class="mt-1 ml-4 list-decimal space-y-0.5">
 			<li>Sign in at <a class="underline" href="https://www.bing.com/webmasters" target="_blank" rel="noreferrer noopener">bing.com/webmasters</a> and make sure your sites are added and verified.</li>
 			<li><b>Settings</b> (top right) → <b>API Access</b> → accept the terms → <b>API Key</b> → <b>Generate API Key</b>.</li>
 			<li>Paste it below. One key covers every site in that Bing account.</li>
-		</ol>
+		</ol></details>
 		<form method="POST" action="?/bingKey" use:enhance={submit('bing')} class="flex flex-wrap gap-2">
 			<input class="input w-44" name="label" aria-label="Label" placeholder="Label (optional)" />
 			<input class="input min-w-0 flex-1" name="apiKey" type="password" autocomplete="off" aria-label="Bing API key" placeholder="Bing API key" required />
@@ -227,7 +270,7 @@
 	</details>
 
 	<!-- 3 GA4 -->
-	<details class="card p-4 [&[open]>summary]:mb-2" open={!complete.ga4}>
+	<details id="src-ga4" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.ga4}>
 		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-gray" aria-hidden="true"><img src="/logos/ga4.svg" alt="" width="18" height="18" class="size-[18px] object-contain" /></span><h2 class="font-medium">3 · Google Analytics 4</h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.ga4.detail}<StatusPill tone={statusOf.ga4.tone}>{statusOf.ga4.word}</StatusPill></span></summary>
 		<p class="mb-3 text-xs text-muted-foreground">Needs the <b>Analytics Admin API</b> and <b>Analytics Data API</b> enabled in your Google Cloud project. Properties are matched to sites by the website address of their web data stream.</p>
 		<form method="POST" action="?/ga4Auto" use:enhance={submit('ga4')}><button class="btn btn-primary" disabled={busy === 'ga4'}>{busy === 'ga4' ? 'Matching…' : 'Find & link GA4 properties'}</button></form>
@@ -235,41 +278,41 @@
 		{#if msgFor('ga4')?.error}<p class="mt-2 text-sm text-bad">{msgFor('ga4')?.error}</p>{/if}
 	</details>
 
-</div>
-
 <!-- 4 Tag Manager -->
-<details class="card mt-4 p-4 [&[open]>summary]:mb-2" open={!complete.gtm}>
-		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-gray" aria-hidden="true"><img src="/logos/tag-manager.svg" alt="" width="18" height="18" class="size-[18px] object-contain" /></span><h2 class="font-medium">4 · Google Tag Manager <span class="chip ml-1">read-only, plus optional one-click setup and Clarity install</span></h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.gtm.detail}<StatusPill tone={statusOf.gtm.tone}>{statusOf.gtm.word}</StatusPill></span></summary>
-	<p class="mb-3 text-xs text-muted-foreground">
-		Reads each site's <b>published</b> container and checks it against GA4 and Search Console (Tag Manager tab). Needs the <b>Tag Manager API</b> enabled in your Google Cloud project. SEOConsole only changes a container when you ask: through a site's <b>Set up GA4 &amp; Tag Manager</b> button (links or creates the GA4 property and container and adds the Google tag) or the Clarity install, each after showing the change and with a separate permission.
-	</p>
+<details id="src-gtm" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.gtm}>
+		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-gray" aria-hidden="true"><img src="/logos/tag-manager.svg" alt="" width="18" height="18" class="size-[18px] object-contain" /></span><h2 class="font-medium">4 · Google Tag Manager <span class="chip ml-1" title="read-only, plus optional one-click setup and Clarity install">read-only + optional setup</span></h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.gtm.detail}<StatusPill tone={statusOf.gtm.tone}>{statusOf.gtm.word}</StatusPill></span></summary>
+	<Explainer lead="Reads each site's published container and checks it against GA4 and Search Console (Tag Manager tab).">
+		<p>It reads the <b>published</b> version. Needs the <b>Tag Manager API</b> enabled in your Google Cloud project. SEOConsole only changes a container when you ask: through a site's <b>Set up GA4 &amp; Tag Manager</b> button (links or creates the GA4 property and container and adds the Google tag) or the Clarity install, each after showing the change and with a separate permission.</p>
+	</Explainer>
 	<form method="POST" action="?/gtmAuto" use:enhance={submit('gtm')}><button class="btn btn-primary" disabled={busy === 'gtm'}>{busy === 'gtm' ? 'Matching…' : 'Find & link containers'}</button></form>
 	{#if msgFor('gtm')?.ok}<p class="mt-2 text-sm text-good">{msgFor('gtm')?.ok}</p>{/if}
 	{#if msgFor('gtm')?.error}<p class="mt-2 text-sm text-bad">{msgFor('gtm')?.error}</p>{/if}
 </details>
 
 <!-- 5 Clarity -->
-<details class="card mt-4 p-4 [&[open]>summary]:mb-2" open={!complete.clarity}>
+<details id="src-clarity" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.clarity}>
 		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-gray" aria-hidden="true"><img src="/logos/clarity.png" alt="" width="18" height="18" class="size-[18px] object-contain" /></span><h2 class="font-medium">5 · Microsoft Clarity</h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.clarity.detail}<StatusPill tone={statusOf.clarity.tone}>{statusOf.clarity.word}</StatusPill></span></summary>
-	<p class="mb-3 text-xs text-muted-foreground">
-		One token per project: Clarity → <b>Settings</b> → <b>Data Export</b> → <b>Generate new API token</b>. Clarity allows <b>10 API calls per project per day</b> and shows only the last 1–3 days, so SEOConsole refreshes the day's snapshot three times a day (every 8½ hours) (9 calls a day) and keeps one call for you.
-		The token only reads data: Clarity's <b>script</b> must also be on the site to record anything. Each site's <b>Clarity</b> tab checks the pages for it and can add it through Tag Manager.
-	</p>
+	<Explainer lead="One token per project: Clarity → Settings → Data Export → Generate new API token.">
+		<p>Clarity allows <b>10 API calls per project per day</b> and shows only the last 1–3 days, so SEOConsole refreshes the day's snapshot three times a day (every 8½ hours) (9 calls a day) and keeps one call for you.
+		The token only reads data: Clarity's <b>script</b> must also be on the site to record anything. Each site's <b>Clarity</b> tab checks the pages for it and can add it through Tag Manager.</p>
+	</Explainer>
 	{#if msgFor('clarity')?.ok}<p class="mb-2 text-sm text-good">{msgFor('clarity')?.ok}</p>{/if}
 	{#if msgFor('clarity')?.error}<p class="mb-2 text-sm text-bad">{msgFor('clarity')?.error}</p>{/if}
-	<div class="overflow-x-auto">
+	<details class="text-sm" open={!!msgFor('clarity')}>
+		<summary class="cursor-pointer text-xs text-muted-foreground select-none hover:text-foreground">Token per site <span class="tnum">({done.clarity} of {data.total} connected)</span></summary>
+	<div class="mt-1 overflow-x-auto">
 		<table class="w-full">
 			<tbody>
 				{#each data.rows as r (r.id)}
 					<tr>
-						<td class="td whitespace-nowrap"><div class="flex items-center gap-2"><SiteAvatar name={r.name} siteId={r.id} class="!size-5 !rounded-md !text-[10px]" /><span class="pii">{r.name}</span></div></td>
+						<td class="td max-w-[11rem]"><div class="flex min-w-0 items-center gap-2"><SiteAvatar name={r.name} siteId={r.id} class="!size-5 shrink-0 !rounded-md !text-[10px]" /><span class="pii truncate" title={privacy.on ? undefined : r.name}>{r.name}</span></div></td>
 						<td class="td">
 							{#if r.links.clarity}
 								<StatusPill tone="good">Connected</StatusPill> <span class="text-xs text-muted-foreground">· {r.clarityCallsLeft} calls left today</span>
 							{:else}
 								<form method="POST" action="?/clarity" use:enhance={submit('c' + r.id)} class="flex gap-2">
 									<input type="hidden" name="siteId" value={r.id} />
-									<input class="input min-w-0 flex-1" name="token" type="password" autocomplete="off" aria-label="Clarity API token" placeholder="Clarity API token" />
+									<input class="input w-full min-w-0 flex-1" name="token" type="password" autocomplete="off" aria-label="Clarity API token" placeholder="Clarity API token" />
 									<button class="btn" disabled={busy === 'c' + r.id}>Connect</button>
 								</form>
 							{/if}
@@ -282,10 +325,11 @@
 			</tbody>
 		</table>
 	</div>
+	</details>
 </details>
 
 <!-- 5 OpenSEO -->
-<details id="openseo-source" class="card mt-4 scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.openseo}>
+<details id="openseo-source" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.openseo}>
 		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-blue" aria-hidden="true"><Telescope class="size-4" /></span><h2 class="font-medium">6 · OpenSEO <span class="chip ml-1">optional</span></h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.openseo.detail}<StatusPill tone={statusOf.openseo.tone}>{statusOf.openseo.word}</StatusPill></span></summary>
 	<p class="mb-3 text-xs text-muted-foreground">Links each site to its OpenSEO project (matched by domain) so an AI agent can combine OpenSEO's keyword/rank/audit data with this first-party data. Use an API key from OpenSEO → Settings.</p>
 	{#if data.openseo}
@@ -310,7 +354,7 @@
 </details>
 
 <!-- 6 Core Web Vitals -->
-<details class="card mt-4 p-4 [&[open]>summary]:mb-2" open={!complete.crux}>
+<details id="src-crux" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.crux}>
 		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-gray" aria-hidden="true"><img src="/logos/chrome.svg" alt="" width="18" height="18" class="size-[18px] object-contain" /></span><h2 class="font-medium">7 · Core Web Vitals <span class="chip ml-1">optional</span></h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.crux.detail}<StatusPill tone={statusOf.crux.tone}>{statusOf.crux.word}</StatusPill></span></summary>
 	<Explainer lead="Real-user page speed from Google's Chrome UX Report.">
 	<p>Real-user speed data (LCP, INP, CLS and more) from Google's Chrome UX Report, saved once a day per site. It needs a free API key: in Google Cloud Console enable the <b>Chrome UX Report API</b>, then create an API key under Credentials. Sites with too little Chrome traffic have no data, which is normal.</p>
@@ -328,7 +372,7 @@
 </details>
 
 <!-- 8 Ahrefs Domain Rating -->
-<details class="card mt-4 p-4 [&[open]>summary]:mb-2" open={!complete.ahrefs}>
+<details id="src-ahrefs" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.ahrefs}>
 	<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-amber" aria-hidden="true"><Link class="size-4" /></span><h2 class="font-medium">8 · Ahrefs Domain Rating <span class="chip ml-1">optional</span></h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.ahrefs.detail}<StatusPill tone={statusOf.ahrefs.tone}>{statusOf.ahrefs.word}</StatusPill></span></summary>
 	<Explainer lead="Shows Ahrefs' Domain Rating (DR, 0 to 100) next to each site's name, free.">
 		<p>It uses Ahrefs' free Domain Rating endpoint, which costs no API units and needs no paid plan: create a key under Account settings, API keys, in a free Ahrefs account. One request a week carries every site's domain, and nothing else about your sites is sent. Ahrefs' <a class="underline" href="http://ahrefs.com/legal/domain-rating-license" target="_blank" rel="noopener">Domain Rating License</a> asks for the credit "Domain Rating by Ahrefs" next to the number: the circle links to Ahrefs and the credit is written out once on each page that shows it. The key is stored encrypted. Checked once against the live service; expect small fixes.</p>
@@ -348,7 +392,7 @@
 </details>
 
 <!-- 9 Moz Domain Authority -->
-<details class="card mt-4 p-4 [&[open]>summary]:mb-2" open={!complete.moz}>
+<details id="src-moz" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.moz}>
 	<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-violet" aria-hidden="true"><Gauge class="size-4" /></span><h2 class="font-medium">9 · Moz Domain Authority <span class="chip ml-1">optional</span></h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.moz.detail}<StatusPill tone={statusOf.moz.tone}>{statusOf.moz.word}</StatusPill></span></summary>
 	<Explainer lead="Shows Moz's Domain Authority (DA, 0 to 100) next to each site's name. Optional: it may not work with new Moz accounts.">
 		<p>This uses Moz's older Links API, which signs in with an Access ID and a Secret Key. Moz's current documentation describes a newer API with a single token and says it is moving between versions, so a new Moz account, including a free trial one, may not be given an Access ID and Secret Key, and Moz may ask for a paid plan. If you cannot get them, skip this step: DA is optional, the Ahrefs Domain Rating above covers the same need, and nothing else depends on it.</p>
@@ -368,9 +412,10 @@
 	{#if msgFor('moz')?.ok}<p class="mt-2 text-sm text-good">{msgFor('moz')?.ok}</p>{/if}
 	{#if msgFor('moz')?.error}<p class="mt-2 text-sm text-bad">{msgFor('moz')?.error}</p>{/if}
 </details>
+</div>
 
 <!-- Live API checks: does each API still send the fields the app reads? (src/lib/server/contracts.ts) -->
-<details class="card mt-4 p-4 [&[open]>summary]:mb-2" open={data.apiChecks.rows.some((r) => r.status === 'drift' || r.status === 'error')}>
+<details class="card p-4 [&[open]>summary]:mb-2" open={data.apiChecks.rows.some((r) => r.status === 'drift' || r.status === 'error')}>
 	<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-green" aria-hidden="true"><Activity class="size-4" /></span><h2 class="font-medium">Live API checks</h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{#if !data.apiChecks.rows.length}not run yet{:else}{@const bad = data.apiChecks.rows.filter((r) => r.status === 'drift' || r.status === 'error').length}<StatusPill tone={bad ? 'bad' : 'good'}>{bad ? `${bad} need a look` : 'As expected'}</StatusPill>{/if}</span></summary>
 	<Explainer lead="Once a day, one small read per API checks that the fields this app reads are still in the answer.">
 		<p>Much of this app was written from each API's documentation. When Google, Bing or OpenSEO renames or drops a field, reports built on it go quietly empty, so each answer is checked here. Drift is sent to the digest webhook once. It costs one URL Inspection a day.</p>

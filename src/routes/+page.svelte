@@ -121,7 +121,7 @@
 	};
 </script>
 
-<div class="mb-6 flex flex-wrap items-end gap-x-4 gap-y-3">
+<div class="mb-4 flex flex-wrap items-end gap-x-4 gap-y-3">
 	<div class="flex items-center gap-3">
 		<h1 class="text-2xl font-semibold tracking-tight">All sites</h1>
 		<span class="rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium text-muted-foreground tnum">{data.totals.sites}</span>
@@ -155,7 +155,7 @@
 	</div>
 </div>
 
-<form method="GET" action="/chat" class="group mb-6 flex items-center gap-2 rounded-2xl border bg-card py-1.5 pr-1.5 pl-4 shadow-xs transition-shadow focus-within:shadow-sm focus-within:ring-2 focus-within:ring-ring/30">
+<form method="GET" action="/chat" class="group mb-4 flex items-center gap-2 rounded-2xl border bg-card py-1.5 pr-1.5 pl-4 shadow-xs transition-shadow focus-within:shadow-sm focus-within:ring-2 focus-within:ring-ring/30">
 	<Sparkles class="size-4 shrink-0 text-muted-foreground" />
 	<label for="ask-data" class="sr-only">Ask your data</label>
 	<input id="ask-data" name="q" maxlength="2000" autocomplete="off" class="h-9 min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted-foreground" placeholder="Ask your data: “Why did clicks drop last week?” or “What should I fix first?”" />
@@ -173,12 +173,12 @@
 	</div>
 	{/if}
 {:else}
-	<div class="stagger mb-5 grid grid-cols-2 gap-4 {kpis.length === 6 ? 'md:grid-cols-3 xl:grid-cols-6' : kpis.length === 5 ? 'md:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-4'}">
+	<div class="stagger mb-4 grid grid-cols-2 gap-3 {kpis.length === 6 ? 'md:grid-cols-3 xl:grid-cols-6' : kpis.length === 5 ? 'md:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-4'}">
 		{#each kpis as k}
-			<div class="rounded-2xl border bg-card p-4 shadow-xs" title={k.title}>
+			<div class="rounded-2xl border bg-card px-4 py-3 shadow-xs" title={k.title}>
 				<div class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{#if k.color}<span class="size-2 shrink-0 rounded-full" style="background:{k.color}" aria-hidden="true"></span>{/if}{k.label}</div>
-				<div class="tnum mt-1.5 text-3xl font-semibold tracking-tight" title={k.exact}>{k.v}</div>
-				<div class="mt-1 h-4">
+				<div class="tnum mt-1 text-2xl font-semibold tracking-tight" title={k.exact}>{k.v}</div>
+				<div class="mt-1 min-h-4 leading-tight">
 					{#if k.d == null}
 						<span class="text-xs text-muted-foreground" title={k.pending ? 'Stored history does not reach the previous period yet for every linked property' : why}>{k.pending ?? !data.totals.comparable ? 'comparison pending' : 'no reliable comparison'}</span>
 					{:else}
@@ -190,7 +190,7 @@
 	</div>
 
 	{#if data.portfolio && data.portfolio.now.length > 1}
-		<section class="mb-5 rounded-2xl border bg-card p-5 shadow-xs" aria-labelledby="all-h">
+		<section class="mb-4 rounded-2xl border bg-card p-4 shadow-xs" aria-labelledby="all-h">
 			<div class="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
 				<h2 id="all-h" class="text-base font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-blue mr-1.5 align-[-6px]" aria-hidden="true"><Layers class="size-3.5" /></span>All {data.totals.sites - data.totals.duplicates} sites</h2>
 				<span class="tnum text-2xl font-semibold tracking-tight">{fmtCompact(data.totals.clicks)}</span><span class="text-xs text-muted-foreground">clicks</span>
@@ -200,7 +200,7 @@
 				<a class="seg-item !py-0.5 !text-xs {data.portfolio.mode === 'prev' ? 'seg-on' : ''}" aria-current={data.portfolio.mode === 'prev' ? 'page' : undefined} href="?days={data.days}&cmp=prev" data-sveltekit-noscroll>vs previous period</a>
 				{#if data.portfolio.yearOk}<a class="seg-item !py-0.5 !text-xs {data.portfolio.mode === 'year' ? 'seg-on' : ''}" aria-current={data.portfolio.mode === 'year' ? 'page' : undefined} href="?days={data.days}&cmp=year" data-sveltekit-noscroll>vs last year</a>{:else}<span class="seg-item !py-0.5 !text-xs opacity-50" title="Needs a year of stored history for every site">vs last year</span>{/if}
 			</nav>
-			<Chart data={data.portfolio.now} prev={data.portfolio.prev} updates={data.portfolio.updates} defaultMetrics={['clicks']} height={200} dashed={2} />
+			<Chart data={data.portfolio.now} prev={data.portfolio.prev} updates={data.portfolio.updates} defaultMetrics={['clicks']} height={170} dashed={2} />
 		</section>
 	{/if}
 
@@ -263,37 +263,33 @@
 			</table>
 		</div>
 	{:else}
-	<div class="stagger grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+	<div class="stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
 		{#each cards as c (c.id)}
-			<article class="group relative rounded-2xl border bg-card p-5 shadow-xs transition-all hover:-translate-y-px hover:shadow-md {c.hidden ? 'opacity-55' : ''}">
-				<div class="flex items-start gap-3">
-					<SiteAvatar name={title(c)} siteId={c.id} class="pii" />
+			<article class="group relative flex flex-col rounded-2xl border bg-card p-4 shadow-xs transition-all hover:-translate-y-px hover:shadow-md {c.hidden ? 'opacity-55' : ''}">
+				<div class="flex items-start gap-2.5">
+					<SiteAvatar name={title(c)} siteId={c.id} class="pii !size-9" />
 					<div class="min-w-0 flex-1">
-						<div class="flex items-center gap-2">
-							<a href="/sites/{c.id}?days={data.days}" class="pii truncate text-lg leading-tight font-semibold tracking-tight after:absolute after:inset-0 after:rounded-2xl">{title(c)}</a>
-							<AuthorityBadges authority={c.authority} class="ml-1" />
+						<div class="flex items-center gap-1.5">
+							<a href="/sites/{c.id}?days={data.days}" class="pii truncate text-base leading-tight font-semibold tracking-tight after:absolute after:inset-0 after:rounded-2xl">{title(c)}</a>
+							<AuthorityBadges authority={c.authority} class="ml-0.5" />
+							<a href={c.href} target="_blank" rel="noreferrer noopener" class="tap relative z-10 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100" aria-label="Open the site in a new tab" title="Open site"><ExternalLink class="size-3.5" /></a>
+						</div>
+						<div class="mt-0.5 flex min-w-0 items-center gap-1.5">
+							<span class="pii min-w-0 truncate text-xs text-muted-foreground">{c.label ? c.name + ' · ' : ''}{c.account}</span>
 							{#if c.removed}<span class="chip shrink-0 !px-1.5 !py-0 text-[10px]" title="Google no longer lists this property for the account">removed in Search Console</span>{/if}
 							{#if isPrefix(c)}<span class="chip shrink-0 !px-1.5 !py-0 text-[10px]">URL prefix</span>{/if}
 							{#if c.trend && !c.attention}<span class="chip shrink-0 !px-1.5 !py-0 text-[10px] {TREND_TONE[c.trend]}" title="Clicks against the previous {data.days} days: a real change of 5% or more either way, beyond day-to-day noise">{TREND_LABEL[c.trend]}</span>{/if}
 							{#if c.attention}<span class="chip shrink-0 !px-1.5 !py-0 text-[10px] {c.attention === 'look' ? 'text-bad' : 'text-warn'}" title="Clicks fell {c.attention === 'look' ? '20%' : '10%'} or more against the previous period, beyond day-to-day noise">{c.attention === 'look' ? 'Needs a look' : 'Watch'}</span>{/if}
 							{#if c.alerts}<a href="/sites/{c.id}/alerts" class="chip relative z-10 inline-flex shrink-0 items-center gap-0.5 !px-1.5 !py-0 text-[10px] text-bad" title="{c.alerts} open alert{c.alerts === 1 ? '' : 's'}"><Bell class="size-2.5" />{c.alerts}</a>{/if}
-							<a href={c.href} target="_blank" rel="noreferrer noopener" class="tap relative z-10 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100" aria-label="Open the site in a new tab" title="Open site"><ExternalLink class="size-3.5" /></a>
 						</div>
-						<div class="pii truncate text-sm text-muted-foreground">{c.label ? c.name + ' · ' : ''}{c.account}</div>
 						{#if c.coveredBy}<div class="pii truncate text-xs text-warn" title={privacy.on ? undefined : `This property's data is already included in ${c.coveredBy}`}>↳ included in {c.coveredBy.replace('sc-domain:', '')}</div>{/if}
 					</div>
-					<div class="flex shrink-0 items-start gap-2">
-						{#if c.hasData}
-							<div class="flex flex-col items-end gap-1">
-								<span class="tnum rounded-full bg-muted px-3 py-1 text-sm font-medium">{fmtInt(c.clicks)} clicks</span>
-								<Delta value={c.clicksDelta} why={c.comparable ? 'Too little data in the previous period' : 'Previous period still loading'} />
-							</div>
-						{/if}
+					<div class="flex shrink-0 items-center gap-1.5">
 						{#if !c.removed}
 							<form method="POST" action="?/pin" use:enhance class="relative z-10">
 								<input type="hidden" name="id" value={c.id} />
-								<button class="grid size-8 place-items-center rounded-full border bg-background shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground {c.pinned ? 'text-foreground' : 'text-muted-foreground'}" aria-label={c.pinned ? 'Unpin' : 'Pin to the front'} aria-pressed={c.pinned} title={c.pinned ? 'Pinned: shown first whatever the sort. Click to unpin.' : 'Pin to the front of the dashboard'}>
-									<Pin class="size-4 {c.pinned ? 'fill-current' : ''}" />
+								<button class="grid size-7 place-items-center rounded-full border bg-background shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground {c.pinned ? 'text-foreground' : 'text-muted-foreground'}" aria-label={c.pinned ? 'Unpin' : 'Pin to the front'} aria-pressed={c.pinned} title={c.pinned ? 'Pinned: shown first whatever the sort. Click to unpin.' : 'Pin to the front of the dashboard'}>
+									<Pin class="size-3.5 {c.pinned ? 'fill-current' : ''}" />
 								</button>
 							</form>
 						{/if}
@@ -304,14 +300,14 @@
 									title="Remove this property from SEOConsole?"
 									description="Search Console no longer lists it. It moves to Recently removed at the bottom of the dashboard, where you can restore it with its history for {data.restoreDays} days; after that its stored history is deleted. Your Search Console data is not touched."
 									confirmLabel="Remove"
-									class="grid size-8 place-items-center rounded-full border bg-background text-muted-foreground shadow-xs transition-colors hover:bg-destructive/10 hover:text-destructive"
-								><Trash2 class="size-4" /></ConfirmButton>
+									class="grid size-7 place-items-center rounded-full border bg-background text-muted-foreground shadow-xs transition-colors hover:bg-destructive/10 hover:text-destructive"
+								><Trash2 class="size-3.5" /></ConfirmButton>
 							</form>
 						{:else}
 						<form method="POST" action="?/toggleHidden" use:enhance={hideEnhance(c)} class="relative z-10">
 								<input type="hidden" name="id" value={c.id} />
-								<button class="grid size-8 place-items-center rounded-full border bg-background text-muted-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground" aria-label={c.hidden ? 'Show on dashboard' : 'Hide from dashboard'} title={c.hidden ? 'Show on dashboard again' : 'Hide from dashboard (leaves the totals and stops syncing)'}>
-									{#if c.hidden}<Eye class="size-4" />{:else}<EyeOff class="size-4" />{/if}
+								<button class="grid size-7 place-items-center rounded-full border bg-background text-muted-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground" aria-label={c.hidden ? 'Show on dashboard' : 'Hide from dashboard'} title={c.hidden ? 'Show on dashboard again' : 'Hide from dashboard (leaves the totals and stops syncing)'}>
+									{#if c.hidden}<Eye class="size-3.5" />{:else}<EyeOff class="size-3.5" />{/if}
 								</button>
 							</form>
 						{/if}
@@ -319,34 +315,37 @@
 				</div>
 
 				{#if !c.hasData}
-					<div class="mt-6 mb-2 text-sm text-muted-foreground">
+					<div class="mt-4 mb-1 text-sm text-muted-foreground">
 						{#if c.permission === 'siteUnverifiedUser'}Unverified property — no data available
 						{:else if c.syncStatus === 'error'}<span class="text-bad">Sync failed: {c.syncMessage}</span>
 						{:else}Waiting for first sync…{/if}
 					</div>
 				{:else}
+					<!-- the four Search Console numbers, each with its change against the previous period -->
+					<dl class="tnum mt-3 grid grid-cols-4 gap-2">
+						<div class="min-w-0"><dt class="flex items-center gap-1 text-[11px] text-muted-foreground"><span class="size-1.5 shrink-0 rounded-full" style="background:var(--src-gsc)" aria-hidden="true"></span>Clicks</dt><dd class="truncate text-base font-semibold tracking-tight" title={fmtInt(c.clicks)}>{fmtStat(c.clicks)}</dd><dd><Delta value={c.clicksDelta} why={c.comparable ? 'Too little data in the previous period' : 'Previous period still loading'} /></dd></div>
+						<div class="min-w-0"><dt class="text-[11px] text-muted-foreground">Impr.</dt><dd class="truncate text-base font-semibold tracking-tight" title={fmtInt(c.impressions)}>{fmtStat(c.impressions)}</dd><dd><Delta value={c.impressionsDelta} why={c.comparable ? 'Too little data in the previous period' : 'Previous period still loading'} /></dd></div>
+						<div class="min-w-0"><dt class="text-[11px] text-muted-foreground">CTR</dt><dd class="truncate text-base font-semibold tracking-tight">{fmtPct(c.ctr)}</dd><dd><Delta value={c.ctrDelta} why="Needs 100+ impressions in both periods" /></dd></div>
+						<div class="min-w-0"><dt class="text-[11px] text-muted-foreground">Position</dt><dd class="truncate text-base font-semibold tracking-tight">{fmtPos(c.position)}</dd><dd><Delta value={c.positionDelta} mode="pos" why="Needs 20+ impressions in both periods" /></dd></div>
+					</dl>
 					{#if c.spark.length > 1}
-						<SourceSpark series={seriesOf(c)} dates={c.traffic.chart.dates} class="relative z-10 mt-5" />
-						{#if c.daysUp}<p class="tnum mt-1.5 text-xs text-muted-foreground">More clicks than the period before on <b class="font-medium text-foreground">{c.daysUp.up}</b> of {c.daysUp.of} days <span class="opacity-70">· dashed line</span></p>{/if}
-						{#if c.traffic.ga4 || c.traffic.bing}
-							<!-- Legend: names, totals and changes in text ink beside a colour swatch, so a line is never told apart by colour alone. -->
-							<div class="tnum mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-								<span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-3 rounded-full" style="background:var(--src-gsc)" aria-hidden="true"></span>Google <b class="font-medium text-foreground">{fmtInt(c.clicks)}</b> clicks</span>
-								{#if c.traffic.ga4}<span class="inline-flex items-center gap-1.5" title="Every GA4 session, any channel, {c.traffic.ga4.window.start} to {c.traffic.ga4.window.end}"><span class="h-0.5 w-3 rounded-full" style="background:var(--src-ga4)" aria-hidden="true"></span>GA4 <b class="font-medium text-foreground">{fmtInt(c.traffic.ga4.sessions)}</b> sessions<Delta value={c.traffic.ga4.delta} why={c.traffic.ga4.comparable ? 'Fewer than 10 sessions in the previous period' : 'Stored GA4 history does not reach the previous period'} /></span>{/if}
-								{#if c.traffic.bing}<span class="inline-flex items-center gap-1.5" title="Bing clicks, {c.traffic.bing.window.start} to {c.traffic.bing.window.end}"><span class="h-0.5 w-3 rounded-full" style="background:var(--src-bing)" aria-hidden="true"></span>Bing <b class="font-medium text-foreground">{fmtInt(c.traffic.bing.clicks)}</b> clicks<Delta value={c.traffic.bing.delta} why={c.traffic.bing.comparable ? 'Fewer than 10 clicks in the previous period' : 'Stored Bing history does not reach the previous period'} /></span>{/if}
-							</div>
-						{/if}
+						<SourceSpark series={seriesOf(c)} dates={c.traffic.chart.dates} height={60} class="relative z-10 mt-3" />
+						<!-- Legend: names, totals and changes in text ink beside a colour swatch, so a line is never told apart by colour alone. -->
+						<div class="tnum mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+							{#if c.traffic.ga4 || c.traffic.bing}
+								<span class="inline-flex items-center gap-1"><span class="h-0.5 w-3 rounded-full" style="background:var(--src-gsc)" aria-hidden="true"></span>Google <b class="font-medium text-foreground">{fmtInt(c.clicks)}</b></span>
+								{#if c.traffic.ga4}<span class="inline-flex items-center gap-1" title="Every GA4 session, any channel, {c.traffic.ga4.window.start} to {c.traffic.ga4.window.end}"><span class="h-0.5 w-3 rounded-full" style="background:var(--src-ga4)" aria-hidden="true"></span>GA4 <b class="font-medium text-foreground">{fmtInt(c.traffic.ga4.sessions)}</b> sessions<Delta value={c.traffic.ga4.delta} why={c.traffic.ga4.comparable ? 'Fewer than 10 sessions in the previous period' : 'Stored GA4 history does not reach the previous period'} /></span>{/if}
+								{#if c.traffic.bing}<span class="inline-flex items-center gap-1" title="Bing clicks, {c.traffic.bing.window.start} to {c.traffic.bing.window.end}"><span class="h-0.5 w-3 rounded-full" style="background:var(--src-bing)" aria-hidden="true"></span>Bing <b class="font-medium text-foreground">{fmtInt(c.traffic.bing.clicks)}</b><Delta value={c.traffic.bing.delta} why={c.traffic.bing.comparable ? 'Fewer than 10 clicks in the previous period' : 'Stored Bing history does not reach the previous period'} /></span>{/if}
+							{/if}
+							{#if c.daysUp}<span class="ml-auto" title="More Google clicks than the period before on {c.daysUp.up} of {c.daysUp.of} days (the dashed line)">up on <b class="font-medium text-foreground">{c.daysUp.up}</b>/{c.daysUp.of} days</span>{/if}
+						</div>
 					{:else}
-						<p class="mt-5 text-xs text-muted-foreground">One day of data, so there is no trend line to draw.</p>
+						<p class="mt-3 text-xs text-muted-foreground">One day of data, so there is no trend line to draw.</p>
 					{/if}
-					<div class="tnum mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm whitespace-nowrap text-muted-foreground lg:flex-nowrap lg:justify-between 2xl:justify-start 2xl:gap-x-5">
-						<span class="inline-flex items-center gap-1.5">Impr. <b class="font-medium text-foreground">{fmtInt(c.impressions)}</b><Delta value={c.impressionsDelta} why={c.comparable ? 'Too little data in the previous period' : 'Previous period still loading'} /></span>
-						<span class="inline-flex items-center gap-1.5">CTR <b class="font-medium text-foreground">{fmtPct(c.ctr)}</b><Delta value={c.ctrDelta} why="Needs 100+ impressions in both periods" /></span>
-						<span class="inline-flex items-center gap-1.5">Pos. <b class="font-medium text-foreground">{fmtPos(c.position)}</b><Delta value={c.positionDelta} mode="pos" why="Needs 20+ impressions in both periods" /></span>
-					</div>
 				{/if}
 
-				<div class="mt-4 flex items-center gap-1.5 border-t pt-3 text-xs text-muted-foreground">
+				<div class="min-h-3 flex-1" aria-hidden="true"></div>
+				<div class="flex items-center gap-1.5 border-t pt-2.5 text-xs text-muted-foreground">
 					<!-- Each connected source shows its own logo (the files in static/logos); OpenSEO has no logo file, so it stays a text chip. -->
 					{#each [['bing', 'Bing', 'bing.svg'], ['ga4', 'Google Analytics 4', 'ga4.svg'], ['gtm', 'Google Tag Manager', 'tag-manager.svg'], ['clarity', 'Microsoft Clarity', 'clarity.png']] as [k, l, file]}
 						{#if c.connected[k as 'bing']}<img src="/logos/{file}" alt="{l} connected" title="{l} connected" width="16" height="16" class="size-4 shrink-0 object-contain" />{/if}
@@ -359,7 +358,7 @@
 				</div>
 			</article>
 		{:else}
-			<p class="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground lg:col-span-2 2xl:col-span-3">No site matches these filters.</p>
+			<p class="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground md:col-span-2 xl:col-span-3">No site matches these filters.</p>
 		{/each}
 	</div>
 	{/if}
