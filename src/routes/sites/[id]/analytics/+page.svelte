@@ -7,7 +7,10 @@
 	import Chart from '$lib/components/Chart.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import SectionTabs from '$lib/components/SectionTabs.svelte';
-	import { ago, fmtInt } from '$lib/format';
+	import { ago, fmtInt, fmtMoney, fmtPct } from '$lib/format';
+	import Delta from '$lib/components/Delta.svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import { enhance } from '$app/forms';
 	import { noKeyEventsText } from '$lib/keyeventtext';
 	let { data, form } = $props();
@@ -29,6 +32,23 @@
 		...money,
 		{ key: 'pageviews', label: 'Views', type: 'int' as const }
 	]);
+	// The summary row: totals across every channel group, computed from the table's own rows.
+	const total = $derived(data.linked ? data.channels.reduce((a, r) => a + r.sessions, 0) : 0);
+	const totalPrev = $derived(data.linked ? data.channels.reduce((a, r) => a + (r.sessionsDelta != null && r.sessionsDelta > -1 ? r.sessions / (1 + r.sessionsDelta) : 0), 0) : 0);
+	const totalDelta = $derived(totalPrev > 0 ? total / totalPrev - 1 : null);
+	const engaged = $derived(total && data.linked ? data.channels.reduce((a, r) => a + r.engagementRate * r.sessions, 0) / total : null);
+	const keyEventsTotal = $derived(data.linked ? data.channels.reduce((a, r) => a + (r.keyEvents ?? 0), 0) : 0);
+	const revenueTotal = $derived(values?.hasRevenue && data.linked ? data.channels.reduce((a, r) => a + (r.revenue ?? 0), 0) : null);
+	const MIX_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--violet)'];
+	const mix = $derived.by(() => {
+		if (!data.linked) return [];
+		const sorted = [...data.channels].sort((a, b) => b.sessions - a.sessions);
+		const rest = sorted.slice(4).reduce((a, r) => a + r.sessions, 0);
+		return [...sorted.slice(0, 4).map((r, i) => ({ label: r.channel, value: r.sessions, color: MIX_COLORS[i] })), ...(rest ? [{ label: 'Other', value: rest, color: 'var(--muted-foreground)' }] : [])];
+	});
+	const organicSum = $derived(data.linked ? data.series.reduce((a, d) => a + d.clicks, 0) : 0);
+	const searchSum = $derived(data.linked ? data.series.reduce((a, d) => a + d.impressions, 0) : 0);
+	const m = $derived(Math.max(1, organicSum, searchSum));
 	const valueCols = (label: string) => [
 		{ key: 'key', label, type: 'text' as const, pii: true },
 		{ key: 'sessions', label: 'Sessions', type: 'int' as const, bar: true },
@@ -57,23 +77,51 @@
 		{#snippet meta()}<span class="chip pii">{data.property}</span>{#if data.status.state === 'error'}<StatusPill tone="bad" title={data.status.message ?? undefined}>sync failed</StatusPill>{:else}<span class="text-xs text-muted-foreground">synced {ago(data.status.lastSync)}</span>{/if}{/snippet}
 	</PageHeader>
 	{#if data.status.state === 'error'}<p class="mb-2 text-xs text-warn" role="alert">{data.status.message}</p>{/if}
-	<div class="card mb-4 p-4"><Chart data={data.series} hide={['position']} labels={{ clicks: 'GA4 organic sessions', impressions: 'Google Search clicks' }} /></div>
-	<DataTable rows={data.channels} {cols} sortKey="sessions" filterable={false} />
-	<section class="mt-6">
-		<h2 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-green" aria-hidden="true"><Activity class="size-3.5" /></span>Right now</h2>
-		<form method="POST" action="?/realtime" use:enhance={() => { rtBusy = true; return async ({ update }) => { await update({ reset: false }); rtBusy = false; }; }} class="mb-2 flex items-center gap-2">
-			<button class="btn btn-sm" disabled={rtBusy}>{#if rtBusy}<LoaderCircle class="size-3.5 animate-spin" />Asking GA4…{:else}<Activity class="size-3.5" />Show the last 30 minutes{/if}</button>
-			<span class="text-xs text-muted-foreground">GA4 Realtime, read live: who is on the site, and whether a new tag sends its event.</span>
-		</form>
-		{#if form?.realtime}
-			{@const rt = form.realtime}
+	<!-- At a glance: sessions and their trend, where they come from, how engaged they are, and GA4 beside Search Console. -->
+	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+		{#if data.channels.length}
+			<section class="card p-4" aria-labelledby="ga-s-h">
+				<div class="flex items-baseline gap-2"><h2 id="ga-s-h" class="text-sm font-medium">Sessions</h2><span class="tnum ml-auto text-xl font-semibold tracking-tight">{fmtInt(total)}</span><Delta value={totalDelta} why="No previous period stored." /></div>
+				<div class="mt-2.5"><SegBar tall={false} title="Sessions by channel group" format={(v) => `${fmtInt(v)} sessions`} parts={mix} legend={false} /></div>
+				<ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground" aria-hidden="true">
+					{#each mix as p (p.label)}<li class="flex min-w-0 items-center gap-1.5"><span class="size-2 shrink-0 rounded-full" style="background:{p.color}"></span><span class="truncate">{p.label}</span><span class="tnum ml-auto text-foreground">{total ? Math.round((p.value / total) * 100) : 0}%</span></li>{/each}
+				</ul>
+			</section>
+			<section class="card flex items-center gap-4 p-4" aria-labelledby="ga-e-h">
+				<ScoreRing value={engaged == null ? null : engaged * 100} size={68} color="var(--chart-1)" label={fmtPct(engaged, 0)} sub="engaged" title="{fmtPct(engaged, 1)} of sessions engaged" />
+				<div class="min-w-0 text-sm">
+					<h2 id="ga-e-h" class="font-medium">Engagement</h2>
+					<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{fmtInt(keyEventsTotal)}</b> key events · {fmtPct(total ? keyEventsTotal / total : null, 1)} a session</div>
+					{#if revenueTotal != null}<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{fmtMoney(revenueTotal, values?.currency)}</b> revenue</div>{/if}
+				</div>
+			</section>
+			<section class="card p-4" aria-labelledby="ga-vs-h">
+				<div class="mb-2 flex items-baseline gap-2"><h2 id="ga-vs-h" class="text-sm font-medium">GA4 beside Search</h2><span class="text-xs text-muted-foreground">this period</span></div>
+				<ul class="space-y-2 text-xs">
+					<li><div class="mb-1 flex items-baseline"><span>GA4 organic sessions</span><span class="tnum ml-auto font-medium">{fmtInt(organicSum)}</span></div><div class="h-2 rounded-full bg-muted" aria-hidden="true"><div class="h-full rounded-full" style="width:{Math.max(1.5, (organicSum / m) * 100)}%; background:var(--c-clicks)"></div></div></li>
+					<li><div class="mb-1 flex items-baseline"><span>Google Search clicks</span><span class="tnum ml-auto font-medium">{fmtInt(searchSum)}</span></div><div class="h-2 rounded-full bg-muted" aria-hidden="true"><div class="h-full rounded-full" style="width:{Math.max(1.5, (searchSum / m) * 100)}%; background:var(--c-impr)"></div></div></li>
+				</ul>
+				<p class="mt-2 text-[11px] text-muted-foreground">Different measurements: expect close, not equal.</p>
+			</section>
+		{/if}
+		<section class="card flex flex-col p-4 {data.channels.length ? '' : 'sm:col-span-2 xl:col-span-4'}" aria-labelledby="ga-rt-h">
+			<h2 id="ga-rt-h" class="flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-green" aria-hidden="true"><Activity class="size-3.5" /></span>Right now</h2>
+			<p class="mt-1 text-xs text-muted-foreground">GA4 Realtime, read live: who is on the site, and whether a new tag sends its event.</p>
+			<form method="POST" action="?/realtime" use:enhance={() => { rtBusy = true; return async ({ update }) => { await update({ reset: false }); rtBusy = false; }; }} class="mt-auto pt-2">
+				<button class="btn btn-sm" disabled={rtBusy}>{#if rtBusy}<LoaderCircle class="size-3.5 animate-spin" />Asking GA4…{:else}<Activity class="size-3.5" />Show the last 30 minutes{/if}</button>
+			</form>
+		</section>
+	</div>
+	{#if form?.realtime}
+	{@const rt = form.realtime}
+	<section class="card mb-4 p-4" aria-label="Right now, last 30 minutes">
 			{#if !rt.linked}<p class="text-xs text-muted-foreground">No GA4 property is linked.</p>
 			{:else if !rt.ok}<p class="text-xs text-warn">GA4 Realtime could not be read: {rt.error}</p>
 			{:else}
 				{#if rt.users}
 					{@const u = rt.users}
 					{@const top = Math.max(1, ...u.minutes.map((m) => m.users))}
-					<div class="card mb-3 p-4">
+					<div class="mb-3">
 						<div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
 							<div><span class="tnum text-3xl font-semibold">{fmtInt(u.total)}</span> <span class="text-xs text-muted-foreground">active users, last 30 minutes</span></div>
 							{#if u.devices.length}<div class="tnum text-xs text-muted-foreground">{u.devices.map((x) => `${x.device} ${fmtInt(x.users)}`).join(' · ')}</div>{/if}
@@ -102,9 +150,11 @@
 				{/if}
 				{#if rt.demo}<p class="mt-1 text-xs text-muted-foreground">Demo data.</p>{/if}
 			{/if}
-		{/if}
 	</section>
-	<section class="mt-6" aria-label="GA4 details">
+	{/if}
+	<div class="card mb-4 p-4"><Chart data={data.series} height={200} hide={['position']} labels={{ clicks: 'GA4 organic sessions', impressions: 'Google Search clicks' }} /></div>
+	<DataTable rows={data.channels} {cols} sortKey="sessions" filterable={false} />
+	<section class="mt-4" aria-label="GA4 details">
 		<SectionTabs bind:value={view} label="GA4 details" tabs={[
 			{ id: 'sources', label: 'Traffic sources' },
 			{ id: 'landing', label: 'Landing pages' },
@@ -140,7 +190,7 @@
 						{ key: 'keyEvents', label: 'Key events', type: 'int' }
 					]}
 					sortKey="sessions"
-					pageSize={15}
+					pageSize={10}
 				/>
 			{/if}
 		</section>
@@ -175,7 +225,7 @@
 						...money
 					]}
 					sortKey="sessions"
-					pageSize={15}
+					pageSize={10}
 				/>
 			{/if}
 		</section>
@@ -197,7 +247,7 @@
 				</Explainer>
 				{#if data.values.staleError}<p class="mb-2 text-xs text-warn">The last refresh failed, so this is from {data.values.window.end}: {data.values.staleError}</p>{/if}
 				{#if !data.values.hasRevenue}<p class="mb-2 text-xs text-muted-foreground">No revenue recorded in this period, so revenue columns are hidden. GA4 records revenue from purchase events with a value.</p>{/if}
-				<DataTable rows={data.values.campaigns} cols={valueCols('Campaign')} sortKey="sessions" pageSize={15} />
+				<DataTable rows={data.values.campaigns} cols={valueCols('Campaign')} sortKey="sessions" pageSize={10} />
 			{/if}
 		</section>
 	{/if}
@@ -215,7 +265,7 @@
 			{:else}
 				<p class="mb-2 text-xs text-muted-foreground">{data.keyEvents.window.start} to {data.keyEvents.window.end}, GA4's newest days. Only events marked as key events in GA4 are counted.</p>
 				{#if data.keyEvents.staleError}<p class="mb-2 text-xs text-warn">The last refresh failed, so recent days may be missing: {data.keyEvents.staleError}</p>{/if}
-				<DataTable rows={data.keyEvents.events} cols={[{ key: 'event', label: 'Event', type: 'text' }, { key: 'keyEvents', label: 'Key events', type: 'int', bar: true }, { key: 'keyEventsDelta', label: 'Δ', title: 'Change against the same number of days just before.', type: 'delta' }, { key: 'prevKeyEvents', label: 'Before', type: 'int' }]} sortKey="keyEvents" filterable={false} pageSize={15} />
+				<DataTable rows={data.keyEvents.events} cols={[{ key: 'event', label: 'Event', type: 'text' }, { key: 'keyEvents', label: 'Key events', type: 'int', bar: true }, { key: 'keyEventsDelta', label: 'Δ', title: 'Change against the same number of days just before.', type: 'delta' }, { key: 'prevKeyEvents', label: 'Before', type: 'int' }]} sortKey="keyEvents" filterable={false} pageSize={10} />
 			{/if}
 		</section>
 	{/if}
@@ -231,7 +281,7 @@
 					<Explainer lead="What visitors typed into your own search box, {data.values.window.start} to {data.values.window.end}.">
 						<p>Terms searched often but missing from your menu or content are pages worth adding. Terms are lower-cased, so "Shipping" and "shipping" count together.</p>
 					</Explainer>
-					<DataTable rows={data.values.searchTerms} cols={[{ key: 'term', label: 'Search term', type: 'text', pii: true }, { key: 'searches', label: 'Searches', type: 'int', bar: true }, { key: 'users', label: 'Users', type: 'int' }]} sortKey="searches" pageSize={15} />
+					<DataTable rows={data.values.searchTerms} cols={[{ key: 'term', label: 'Search term', type: 'text', pii: true }, { key: 'searches', label: 'Searches', type: 'int', bar: true }, { key: 'users', label: 'Users', type: 'int' }]} sortKey="searches" pageSize={10} />
 				{/if}
 			</section>
 		{/if}

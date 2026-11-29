@@ -1,10 +1,12 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
-	import { FileText, Shapes, Sparkles, RefreshCw } from '@lucide/svelte';
+	import { FileText, Shapes, Sparkles, RefreshCw, Globe, Image, Video, Newspaper, Compass, Rss } from '@lucide/svelte';
+	import type { Icon } from '$lib/icons';
 	import AreaSpark from '$lib/components/AreaSpark.svelte';
 	import Delta from '$lib/components/Delta.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
+	import Donut from '$lib/components/viz/Donut.svelte';
 	import { trendOf } from '$lib/trend';
 	import { fmtInt, fmtPct, fmtPos } from '$lib/format';
 	import { TYPE_HINT, TYPE_LABEL, appearanceLabel } from '$lib/searchTypes';
@@ -14,6 +16,11 @@
 	const empty = $derived(data.types.filter((t) => !t.has));
 	const maxAppearClicks = $derived(Math.max(1, ...data.appearance.rows.map((r) => r.clicks)));
 	const pageTypes = $derived(active.filter((t) => t.type !== 'web' && data.typePages.types[t.type]?.rows.length));
+	const COLOR: Record<string, string> = { web: 'var(--chart-1)', image: 'var(--chart-2)', video: 'var(--chart-3)', news: 'var(--violet)', discover: 'var(--warn)', googleNews: 'var(--ord-3)' };
+	const ICON: Record<string, Icon> = { web: Globe, image: Image, video: Video, news: Newspaper, discover: Compass, googleNews: Rss };
+	let pick = $state<string | null>(null);
+	/** The search type whose pages are shown: the one picked, else the biggest. */
+	const shownType = $derived(pageTypes.find((t) => t.type === pick) ?? pageTypes[0]);
 </script>
 
 <PageHeader tab="/types" title="Search types" lead="Google reports each kind of search separately; the numbers are not added up.">
@@ -23,89 +30,121 @@
 {#if !data.typesPulled}
 	<EmptyState icon={RefreshCw} tone="blue" title="Search types are fetched on the next sync of this site." text="Press Sync (top right) to fetch them now." />
 {:else}
-	<div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+	<div class="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+		{#if active.length}
+			<section class="card p-4" aria-labelledby="share-h">
+				<h2 id="share-h" class="mb-3 text-sm font-medium">Share of clicks</h2>
+				<Donut size={104} capitalize={false} center={String(active.length)} sub={active.length === 1 ? 'type' : 'types'} parts={active.map((t) => ({ label: TYPE_LABEL[t.type], value: t.clicks, color: COLOR[t.type] ?? 'var(--muted-foreground)', note: fmtInt(t.clicks) }))} />
+				<p class="mt-3 text-[11px] text-muted-foreground">Of all clicks across search types.</p>
+			</section>
+		{/if}
 		{#each active as t (t.type)}
-			<div class="rounded-2xl border bg-card p-5 shadow-xs">
+			{@const G = ICON[t.type] ?? Shapes}
+			<div class="card flex flex-col p-4">
 				<div class="flex items-start justify-between gap-3">
-					<div>
-						<div class="text-lg font-semibold tracking-tight">{TYPE_LABEL[t.type]}</div>
-						<div class="text-xs text-muted-foreground">{TYPE_HINT[t.type]}</div>
+					<div class="min-w-0">
+						<div class="flex items-center gap-2 font-semibold tracking-tight"><span class="size-2.5 shrink-0 rounded-sm" style="background:{COLOR[t.type]}" aria-hidden="true"></span><G class="size-3.5 text-muted-foreground" aria-hidden="true" />{TYPE_LABEL[t.type]}</div>
+						<div class="truncate text-xs text-muted-foreground" title={TYPE_HINT[t.type]}>{TYPE_HINT[t.type]}</div>
 					</div>
-					<div class="flex flex-col items-end gap-1">
-						<span class="tnum rounded-full bg-muted px-3 py-1 text-sm font-medium">{fmtInt(t.clicks)} clicks</span>
-						<Delta value={t.clicksDelta} why="Needs 10+ clicks in the previous period" />
-					</div>
+					<Delta value={t.clicksDelta} why="Needs 10+ clicks in the previous period" />
 				</div>
-				<AreaSpark values={t.spark} trend={trendOf(t.clicksDelta, t.spark)} class="mt-4" />
-				<div class="tnum mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+				<div class="tnum mt-2 text-2xl font-semibold tracking-tight">{fmtInt(t.clicks)} <span class="text-xs font-normal text-muted-foreground">clicks</span></div>
+				<AreaSpark values={t.spark} trend={trendOf(t.clicksDelta, t.spark)} height={48} class="mt-2" />
+				<div class="tnum mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
 					<span>Impr. <b class="font-medium text-foreground">{fmtInt(t.impressions)}</b></span>
 					<span>CTR <b class="font-medium text-foreground">{fmtPct(t.ctr)}</b></span>
 					<span>Pos. <b class="font-medium text-foreground">{fmtPos(t.position)}</b></span>
 				</div>
-				<div class="mt-3">
-					<div class="h-1.5 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full bg-foreground/70" style="width:{Math.max(1, t.share * 100)}%"></div></div>
+				<div class="mt-auto pt-2.5">
+					<div class="h-1.5 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full" style="width:{Math.max(1, t.share * 100)}%; background:{COLOR[t.type] ?? 'var(--muted-foreground)'}"></div></div>
 					<div class="mt-1 text-[11px] text-muted-foreground">{fmtPct(t.share, 0)} of all clicks across search types</div>
 				</div>
 			</div>
 		{/each}
+		{#if empty.length}
+			<section class="card p-4" aria-labelledby="none-h">
+				<h2 id="none-h" class="mb-2 text-sm font-medium">No traffic this period</h2>
+				<ul class="grid grid-cols-2 gap-1.5">
+					{#each empty as t (t.type)}
+						{@const G = ICON[t.type] ?? Shapes}
+						<li class="flex min-w-0 items-center gap-2 rounded-lg border border-dashed px-2 py-1.5 text-sm" title={TYPE_HINT[t.type]}><span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><G class="size-3.5" /></span><span class="truncate">{TYPE_LABEL[t.type]}</span></li>
+					{/each}
+				</ul>
+				<p class="mt-2.5 text-[11px] text-muted-foreground">
+					<span class="sr-only">No traffic in this period from: {empty.map((t) => TYPE_LABEL[t.type]).join(', ')}.</span>
+					If you expect Discover, News or Image traffic and it is missing here, check that this property receives it in Search Console itself.
+				</p>
+			</section>
+		{/if}
 	</div>
-	{#if empty.length}
-		<p class="mt-4 text-sm text-muted-foreground">
-			No traffic in this period from: {empty.map((t) => TYPE_LABEL[t.type]).join(', ')}.
-			If you expect Discover, News or Image traffic and it is missing here, check that this property receives it in Search Console itself.
-		</p>
-	{/if}
 
 	{#if active.some((t) => t.type !== 'web')}
-		<h3 class="mt-8 mb-1 flex items-center gap-2 text-base font-semibold"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><FileText class="size-3.5" /></span>Pages by search type</h3>
-		{#if !data.pageWindows}
-			<EmptyState compact icon={Shapes} title="Pages per search type are kept for the 7d, 28d, 3m, 6m and 16m periods." text="Pick one of those periods to see them." />
-		{:else if !pageTypes.length}
-			<EmptyState compact icon={RefreshCw} title="Which pages earn this traffic is read once a day." text="It appears after the next sync." />
-		{:else}
-			<p class="mb-3 text-sm text-muted-foreground">The articles behind each type, for the {data.days} days ending {data.typePages.pulledOn}. A Discover rise or drop is usually a few pages: sort by Δ to find them.</p>
-			{#each pageTypes as t (t.type)}
+		<section class="mt-6" aria-labelledby="bytype-h">
+			<div class="mb-1 flex flex-wrap items-center gap-2">
+				<h3 id="bytype-h" class="flex items-center gap-2 text-base font-semibold"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><FileText class="size-3.5" /></span>Pages by search type</h3>
+				{#if pageTypes.length > 1}
+					<div class="flex flex-wrap gap-1.5 sm:ml-auto" role="group" aria-label="Search type">
+						{#each pageTypes as t (t.type)}
+							<button class="chip gap-1.5 {shownType?.type === t.type ? 'chip-on' : ''}" aria-pressed={shownType?.type === t.type} onclick={() => (pick = t.type)}><span class="size-2 rounded-full" style="background:{COLOR[t.type]}" aria-hidden="true"></span>{TYPE_LABEL[t.type]} <span class="tnum text-muted-foreground">{data.typePages.types[t.type]?.rows.length}</span></button>
+						{/each}
+					</div>
+				{/if}
+			</div>
+			{#if !data.pageWindows}
+				<EmptyState compact icon={Shapes} title="Pages per search type are kept for the 7d, 28d, 3m, 6m and 16m periods." text="Pick one of those periods to see them." />
+			{:else if !pageTypes.length}
+				<EmptyState compact icon={RefreshCw} title="Which pages earn this traffic is read once a day." text="It appears after the next sync." />
+			{:else if shownType}
+				{@const t = shownType}
 				{@const tp = data.typePages.types[t.type]!}
-				<h4 class="mt-4 mb-1 text-sm font-medium">{TYPE_LABEL[t.type]}</h4>
-				<DataTable
-					rows={tp.rows}
-					cols={[
-						{ key: 'page', label: 'Page', type: 'link', href: (r) => r.page },
-						{ key: 'clicks', label: 'Clicks', type: 'int', bar: true },
-						...(tp.hasPrev ? [{ key: 'clicksDelta', label: 'Δ clicks', title: 'Against the same number of days just before. Empty for a page with no clicks then.', type: 'delta' as const }, { key: 'prevClicks', label: 'Before', type: 'int' as const }] : []),
-						{ key: 'impressions', label: 'Impressions', type: 'int' },
-						{ key: 'ctr', label: 'CTR', type: 'pct' },
-						...(t.type === 'discover' ? [] : [{ key: 'position', label: 'Position', type: 'pos' as const }])
-					]}
-					sortKey="clicks"
-					pageSize={10}
-				/>
-			{/each}
-		{/if}
+				<p class="mb-2 text-xs text-muted-foreground">The articles behind each type, for the {data.days} days ending {data.typePages.pulledOn}. A Discover rise or drop is usually a few pages: sort by Δ to find them.</p>
+				{#if pageTypes.length === 1}<h4 class="mb-1 text-sm font-medium">{TYPE_LABEL[t.type]}</h4>{/if}
+				{#key t.type}
+					<DataTable
+						rows={tp.rows}
+						cols={[
+							{ key: 'page', label: 'Page', type: 'link', href: (r) => r.page },
+							{ key: 'clicks', label: 'Clicks', type: 'int', bar: true },
+							...(tp.hasPrev ? [{ key: 'clicksDelta', label: 'Δ clicks', title: 'Against the same number of days just before. Empty for a page with no clicks then.', type: 'delta' as const }, { key: 'prevClicks', label: 'Before', type: 'int' as const }] : []),
+							{ key: 'impressions', label: 'Impressions', type: 'int' },
+							{ key: 'ctr', label: 'CTR', type: 'pct' },
+							...(t.type === 'discover' ? [] : [{ key: 'position', label: 'Position', type: 'pos' as const }])
+						]}
+						sortKey="clicks"
+						pageSize={6}
+					/>
+				{/key}
+			{/if}
+		</section>
 	{/if}
 
-	<h3 class="mt-8 mb-1 flex items-center gap-2 text-base font-semibold"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Sparkles class="size-3.5" /></span>Search appearance</h3>
-	<p class="mb-3 text-sm text-muted-foreground">
-		How results were shown (rich results, snippets and similar), for the {data.appearance.pulledOn ? `${data.days} days ending ${data.appearance.pulledOn}` : 'selected period'}. Google reports this on its own: it cannot be split by query, page or country.
-	</p>
-	{#if data.appearance.rows.length}
-		<div class="card overflow-x-auto">
-			<table class="w-full text-sm">
-				<thead><tr><th class="th">Appearance</th><th class="th text-right">Clicks</th><th class="th text-right">Impressions</th><th class="th text-right">CTR</th><th class="th text-right">Position</th></tr></thead>
-				<tbody>
-					{#each data.appearance.rows as r (r.appearance)}
-						<tr>
-							<td class="td" title={r.appearance}>{appearanceLabel(r.appearance)}</td>
-							<td class="td tnum cellbar text-right" style="--w:{r.clicks / maxAppearClicks}">{fmtInt(r.clicks)}</td>
-							<td class="td tnum text-right">{fmtInt(r.impressions)}</td>
-							<td class="td tnum text-right">{fmtPct(r.impressions ? r.clicks / r.impressions : 0)}</td>
-							<td class="td tnum text-right">{fmtPos(r.position)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	{:else}
-		<EmptyState icon={Sparkles} title="No search-appearance data for this window." text="Google only lists appearances where your pages were shown with a special treatment." />
-	{/if}
+	<section class="mt-6" aria-labelledby="appear-h">
+		<h3 id="appear-h" class="mb-1 flex items-center gap-2 text-base font-semibold"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Sparkles class="size-3.5" /></span>Search appearance</h3>
+		<p class="mb-2 text-xs text-muted-foreground">
+			How results were shown (rich results, snippets and similar), for the {data.appearance.pulledOn ? `${data.days} days ending ${data.appearance.pulledOn}` : 'selected period'}. Google reports this on its own: it cannot be split by query, page or country.
+		</p>
+		{#if data.appearance.rows.length}
+			<div class="card overflow-x-auto">
+				<table class="w-full text-sm">
+					<thead><tr><th class="th">Appearance</th><th class="th text-right">Clicks</th><th class="th text-right">Impressions</th><th class="th text-right">CTR</th><th class="th text-right">Position</th></tr></thead>
+					<tbody>
+						{#each data.appearance.rows as r (r.appearance)}
+							<tr>
+								<td class="td" title={r.appearance}>{appearanceLabel(r.appearance)}</td>
+								<td class="td tnum cellbar text-right" style="--w:{r.clicks / maxAppearClicks}">{fmtInt(r.clicks)}</td>
+								<td class="td tnum text-right">{fmtInt(r.impressions)}</td>
+								<td class="td tnum text-right">{fmtPct(r.impressions ? r.clicks / r.impressions : 0)}</td>
+								<td class="td tnum text-right">{fmtPos(r.position)}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{:else}
+			<div class="flex items-center gap-2.5 rounded-lg border border-dashed px-3 py-2.5">
+				<span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><Sparkles class="size-3.5" /></span>
+				<span class="min-w-0"><span class="block text-sm font-medium">No search-appearance data for this window.</span><span class="block text-xs text-muted-foreground">Google only lists appearances where your pages were shown with a special treatment.</span></span>
+			</div>
+		{/if}
+	</section>
 {/if}
