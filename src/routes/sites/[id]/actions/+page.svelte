@@ -1,17 +1,30 @@
 <script lang="ts">
-	import ActionCard from '$lib/components/ActionCard.svelte';
+	import ActionRow from '$lib/components/ActionRow.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { CircleCheck, FunnelX, ScanSearch, Plug, ChevronDown, ChevronUp } from '@lucide/svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import { TYPE_LABEL } from '$lib/explain';
+	import { FAMILIES, familyOf, type Family } from '$lib/actionfamily';
+	import { fmtCompact } from '$lib/format';
 	let { data } = $props();
 	let type = $state('all');
+	let family = $state<Family | 'all'>('all');
 	let only = $state<'all' | 'blocking' | 'quick'>('all');
 	let showAll = $state(false);
 	const types = $derived([...new Set(data.open.map((a) => a.type))]);
 	const count = (f: (a: (typeof data.open)[number]) => boolean) => data.open.filter(f).length;
-	const rows = $derived(data.open.filter((a) => (type === 'all' || a.type === type) && (only === 'all' || (only === 'blocking' ? a.blocking : a.effort === 'low' && !a.blocking))));
-	const shown = $derived(showAll ? rows : rows.slice(0, 10));
+	const rows = $derived(data.open.filter((a) => (type === 'all' || a.type === type) && (family === 'all' || familyOf(a.type)[0] === family) && (only === 'all' || (only === 'blocking' ? a.blocking : a.effort === 'low' && !a.blocking))));
+	const PAGE = 15;
+	const shown = $derived(showAll ? rows : rows.slice(0, PAGE));
+	/** One scale for every row's estimate bar: the biggest estimate in the whole queue. */
+	const maxImpact = $derived(Math.max(1, ...data.open.map((a) => a.impact ?? 0)));
+	const done = $derived(data.hidden.filter((a) => a.status === 'done').length);
+	const snoozed = $derived(data.hidden.length - done);
+	const byFamily = $derived(FAMILIES.map((f) => ({ ...f, value: count((a) => familyOf(a.type)[0] === f.key) })).filter((f) => f.value > 0));
+	const best = $derived(data.open.reduce<(typeof data.open)[number] | null>((b, a) => ((a.impact ?? 0) > (b?.impact ?? 0) ? a : b), null));
+	const clear = () => ((type = 'all'), (only = 'all'), (family = 'all'));
 	/** Rank of the first card in this list with the same instructions: later ones point to it instead of repeating it. */
 	const sameAs = $derived.by(() => {
 		const first = new Map<string, number>();
@@ -35,8 +48,36 @@
 		<a class="btn btn-sm" href="/connect"><Plug class="size-3.5" />Connect GA4 and Tag Manager</a>
 	</EmptyState>
 {:else}
-	<div class="mb-3 flex flex-wrap items-center gap-1.5">
-		<span class="mr-1 text-sm"><b>{data.open.length}</b> open {#if blocking}· <b class="text-bad">{blocking} blocking</b>{/if}</span>
+	<!-- At a glance: how far through the list you are, what kind of work it is, and how hard. Each part filters the list below. -->
+	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+		<section class="card flex items-center gap-4 p-4" aria-label="Progress">
+			<ScoreRing value={done} max={done + data.open.length} size={76} color="var(--good)" label={String(data.open.length)} sub="open" title="{done} done of {done + data.open.length} findings" />
+			<div class="min-w-0 text-sm">
+				<div class="font-medium">To do</div>
+				<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{done}</b> done · {snoozed} snoozed{#if blocking} · <b class="text-bad">{blocking} blocking</b>{/if}</div>
+				{#if best?.impact}<div class="tnum mt-2 text-xs text-muted-foreground">Biggest: <b class="text-foreground">≈ {fmtCompact(Math.round(best.impact))}</b> clicks / 28d</div>{/if}
+			</div>
+		</section>
+		<section class="card p-4 sm:col-span-2" aria-labelledby="kind-h">
+			<div class="mb-2 flex items-baseline gap-2"><h2 id="kind-h" class="text-sm font-medium">By kind</h2><span class="text-xs text-muted-foreground">click one to show only it</span></div>
+			<SegBar title="Open findings by kind" format={(v) => `${v} finding${v === 1 ? '' : 's'}`} legend={false} parts={byFamily.map((f) => ({ label: f.label, value: f.value, color: f.color }))} />
+			<div class="mt-2.5 flex flex-wrap gap-1.5">
+				{#each byFamily as f (f.key)}
+					<button class="chip gap-1.5 {family === f.key ? 'chip-on' : ''}" aria-pressed={family === f.key} onclick={() => (family = family === f.key ? 'all' : f.key)}><span class="size-2 rounded-full" style="background:{f.color}" aria-hidden="true"></span>{f.label} <span class="tnum text-muted-foreground">{f.value}</span></button>
+				{/each}
+			</div>
+		</section>
+		<section class="card p-4" aria-labelledby="effort-h">
+			<h2 id="effort-h" class="mb-2 text-sm font-medium">Effort and confidence</h2>
+			<div class="space-y-2.5">
+				<SegBar tall={false} title="Effort" parts={[{ label: 'Low', value: count((a) => a.effort === 'low'), color: 'var(--good)' }, { label: 'Medium', value: count((a) => a.effort === 'medium'), color: 'var(--warn)' }, { label: 'High', value: count((a) => a.effort === 'high'), color: 'var(--bad)' }]} />
+				<SegBar tall={false} title="Confidence" parts={[{ label: 'Sure', value: count((a) => a.confidence === 'high'), color: 'var(--ord-1)' }, { label: 'Likely', value: count((a) => a.confidence === 'medium'), color: 'var(--ord-3)' }, { label: 'Maybe', value: count((a) => a.confidence === 'low'), color: 'var(--ord-4)' }]} />
+			</div>
+		</section>
+	</div>
+
+	<div class="mb-2 flex flex-wrap items-center gap-1.5">
+		<span class="mr-1 text-sm"><b>{rows.length}</b> {rows.length === data.open.length ? 'open' : `of ${data.open.length}`}</span>
 		<button class="chip {only === 'blocking' ? 'chip-on' : ''}" onclick={() => (only = only === 'blocking' ? 'all' : 'blocking')} disabled={!blocking}>Blocking ({blocking})</button>
 		<button class="chip {only === 'quick' ? 'chip-on' : ''}" onclick={() => (only = only === 'quick' ? 'all' : 'quick')} disabled={!quick} title="Low-effort items that are not blocking">Quick wins ({quick})</button>
 		{#if types.length > 1}
@@ -47,12 +88,16 @@
 				</select>
 			</label>
 		{/if}
+		{#if type !== 'all' || only !== 'all' || family !== 'all'}<button class="btn btn-ghost btn-xs" onclick={clear}><FunnelX class="size-3" />Clear</button>{/if}
+		<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Click a row for what to do</span>
 	</div>
-	{#if rows.length === 0}<EmptyState icon={FunnelX} title="Nothing matches these filters."><button class="btn btn-sm" onclick={() => ((type = 'all'), (only = 'all'))}><FunnelX class="size-3.5" />Clear them</button></EmptyState>{/if}
-	<div class="stagger space-y-3">
-		{#each shown as a, i (a.key)}<ActionCard {a} rank={i + 1} sameAs={sameAs[i]} />{/each}
-	</div>
-	{#if rows.length > 10}<button class="btn btn-sm mt-3" onclick={() => (showAll = !showAll)}>{#if showAll}<ChevronUp class="size-3.5" />Show fewer{:else}<ChevronDown class="size-3.5" />Show all {rows.length}{/if}</button>{/if}
+	{#if rows.length === 0}<EmptyState icon={FunnelX} title="Nothing matches these filters."><button class="btn btn-sm" onclick={clear}><FunnelX class="size-3.5" />Clear them</button></EmptyState>
+	{:else}
+		<ol class="card divide-y overflow-hidden">
+			{#each shown as a, i (a.key)}<ActionRow {a} rank={i + 1} max={maxImpact} sameAs={sameAs[i]} />{/each}
+		</ol>
+	{/if}
+	{#if rows.length > PAGE}<button class="btn btn-sm mt-3" onclick={() => (showAll = !showAll)}>{#if showAll}<ChevronUp class="size-3.5" />Show fewer{:else}<ChevronDown class="size-3.5" />Show all {rows.length}{/if}</button>{/if}
 {/if}
 
 {#if data.outcomes.length}
@@ -73,10 +118,8 @@
 {#if data.hidden.length}
 	<details class="mt-6">
 		<summary class="cursor-pointer text-sm font-medium">Done or snoozed ({data.hidden.length})</summary>
-		<div class="mt-3 space-y-3">
-			{#each data.hidden as a (a.key)}
-				<div class="opacity-70"><p class="mb-1 text-xs text-muted-foreground">{a.status === 'done' ? 'Done' : 'Snoozed'}; returns {new Date(a.until).toLocaleDateString()} if still detected</p><ActionCard {a} rank={0} restore /></div>
-			{/each}
-		</div>
+		<ol class="card mt-3 divide-y overflow-hidden opacity-80">
+			{#each data.hidden as a (a.key)}<ActionRow {a} rank={0} max={maxImpact} restore note="{a.status === 'done' ? 'Done' : 'Snoozed'}; back {new Date(a.until).toLocaleDateString()} if still detected" />{/each}
+		</ol>
 	</details>
 {/if}

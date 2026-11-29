@@ -6,6 +6,8 @@
 	import { SITE_PRIMARY_TABS, SITE_SOURCE_TABS, SITE_TABS, SITE_TAB_GROUPS } from '$lib/explain';
 	import { TAB_ICON, TAB_TONE } from '$lib/icons';
 	import { fmtCompact } from '$lib/format';
+	import Donut from '$lib/components/viz/Donut.svelte';
+	import BarList from '$lib/components/viz/BarList.svelte';
 
 	let { data } = $props();
 	const base = $derived(`/sites/${page.params.id}`);
@@ -48,6 +50,17 @@
 		return ['', 'Nothing flagged right now'];
 	}
 	const total = $derived(Object.entries(data.byTab).reduce((a, [t, c]) => (t === '/quickwins' ? a : a + c.findings), 0));
+	/** Every report tab on this page (Quick wins re-counts findings from the others, so it is left out of the shares). */
+	const allPaths = $derived(sections.flatMap(([, paths]) => paths));
+	const counted = $derived(allPaths.filter((t) => t !== '/quickwins' && (data.byTab[t]?.findings ?? 0) > 0).sort((a, b) => data.byTab[b].findings - data.byTab[a].findings));
+	const SHARE_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--violet)', 'var(--warn)'];
+	const shares = $derived([
+		...counted.slice(0, 5).map((t, i) => ({ label: labelOf(t), value: data.byTab[t].findings, color: SHARE_COLORS[i] })),
+		...(counted.length > 5 ? [{ label: 'Other reports', value: counted.slice(5).reduce((a, t) => a + data.byTab[t].findings, 0), color: 'var(--muted-foreground)' }] : [])
+	]);
+	const gains = $derived(allPaths.filter((t) => t !== '/quickwins' && data.byTab[t]?.best).map((t) => ({ label: labelOf(t), value: data.byTab[t].best!, href: `${base}${t}?days=${days}`, note: `${data.byTab[t].findings} finding${data.byTab[t].findings === 1 ? '' : 's'}` })));
+	const maxBest = $derived(Math.max(1, ...allPaths.map((t) => data.byTab[t]?.best ?? 0)));
+	const active = (t: string) => !!headline(t)[0] && headline(t)[0] !== '0';
 </script>
 
 <PageHeader tab="/insights" title="Insights" lead="Every report for this site on one page, each with its headline number. Numbers come from the open findings on the Actions tab.">
@@ -67,25 +80,51 @@
 	</div>
 {/if}
 
-{#each sections as [caption, paths]}
-	<h3 class="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{caption}</h3>
-	<div class="stagger mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-		{#each paths as t}
-			{@const Icon = TAB_ICON[t]}
-			{@const [big, line] = headline(t)}
-			{@const c = data.byTab[t]}
-			<a href="{base}{t}?days={days}" title={aboutOf(t)} class="card group flex min-h-40 flex-col p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30">
-				<div class="flex items-center gap-2.5">
-					{#if Icon}<span class="ibadge tone-{TAB_TONE[caption]}" aria-hidden="true"><Icon class="size-4" /></span>{/if}
-					<span class="font-medium">{labelOf(t)}</span>
-					{#if c?.blocking}<span class="ml-auto"><StatusPill tone="bad">{c.blocking} blocking</StatusPill></span>{/if}
-				</div>
-				<p class="mt-1.5 text-[13px] text-muted-foreground">{SHORT[t] ?? ''}</p>
-				<div class="mt-auto pt-4">
-					{#if big}<div class="tnum text-2xl font-semibold tracking-tight">{big}</div>{/if}
-					<div class="text-xs text-muted-foreground">{line}</div>
-				</div>
-			</a>
-		{/each}
+{#if shares.length || gains.length}
+	<div class="stagger mb-6 grid grid-cols-1 gap-3 lg:grid-cols-3">
+		<section class="card p-4" aria-labelledby="share-h">
+			<h2 id="share-h" class="mb-3 text-sm font-medium">Where the findings are</h2>
+			{#if shares.length}<Donut size={128} capitalize={false} center={String(total)} sub="findings" parts={shares} />{:else}<p class="text-sm text-muted-foreground">No open findings.</p>{/if}
+		</section>
+		<section class="card p-4 lg:col-span-2" aria-labelledby="gain-h">
+			<div class="mb-3 flex flex-wrap items-baseline gap-x-2"><h2 id="gain-h" class="text-sm font-medium">Biggest single gain per report</h2><span class="text-xs text-muted-foreground">est. clicks / 28d from its largest finding, not a sum</span></div>
+			{#if gains.length}<BarList items={gains} limit={6} format={(v) => `≈ +${fmtCompact(v)}`} />{:else}<p class="text-sm text-muted-foreground">No finding has a click estimate yet.</p>{/if}
+		</section>
 	</div>
+{/if}
+
+{#each sections as [caption, paths]}
+	{@const on = paths.filter(active)}
+	{@const quiet = paths.filter((t) => !active(t))}
+	<div class="mb-2 flex items-baseline gap-2"><h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{caption}</h3>{#if on.length}<span class="text-xs text-muted-foreground">{on.length} of {paths.length} with something to look at</span>{/if}</div>
+	{#if on.length}
+		<div class="stagger mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+			{#each on as t}
+				{@const Icon = TAB_ICON[t]}
+				{@const [big, line] = headline(t)}
+				{@const c = data.byTab[t]}
+				<a href="{base}{t}?days={days}" title={aboutOf(t)} class="card group flex flex-col p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30">
+					<div class="flex items-center gap-2.5">
+						{#if Icon}<span class="ibadge ibadge-sm tone-{TAB_TONE[caption]}" aria-hidden="true"><Icon class="size-3.5" /></span>{/if}
+						<span class="truncate text-sm font-medium">{labelOf(t)}</span>
+						{#if c?.blocking}<span class="ml-auto"><StatusPill tone="bad">{c.blocking} blocking</StatusPill></span>{/if}
+					</div>
+					<div class="tnum mt-3 text-2xl font-semibold tracking-tight">{big}</div>
+					<div class="text-xs text-muted-foreground">{line}</div>
+					{#if c?.best}<div class="mt-2.5 h-1.5 rounded-full bg-muted" aria-hidden="true"><div class="h-full rounded-full" style="width:{Math.max(4, (c.best / maxBest) * 100)}%; background:var(--chart-1)"></div></div>{/if}
+				</a>
+			{/each}
+		</div>
+	{/if}
+	{#if quiet.length}
+		<div class="mb-7 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+			{#each quiet as t}
+				{@const Icon = TAB_ICON[t]}
+				<a href="{base}{t}?days={days}" title={aboutOf(t)} class="flex items-center gap-2.5 rounded-lg border border-dashed px-3 py-2 transition-colors hover:border-solid hover:bg-card">
+					{#if Icon}<span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><Icon class="size-3.5" /></span>{/if}
+					<span class="min-w-0"><span class="block truncate text-sm">{labelOf(t)}</span><span class="block truncate text-[11px] text-muted-foreground">{SHORT[t] ?? 'Nothing flagged right now'}</span></span>
+				</a>
+			{/each}
+		</div>
+	{:else}<div class="mb-4"></div>{/if}
 {/each}

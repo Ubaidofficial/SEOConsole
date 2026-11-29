@@ -20,6 +20,7 @@
 	import { isBranded } from '$lib/analytics';
 	import { fmtCompact } from '$lib/format';
 	import Panel from '$lib/components/Panel.svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 
 	import { Activity, Blocks, Bot, CalendarCheck, ChartLine, FileText, FolderTree, Globe, History, MousePointerClick, Search, Smartphone, Sparkles, Tag, Target } from '@lucide/svelte';
 	let { data, form } = $props();
@@ -82,9 +83,9 @@
 			<h2 id="plan-h" class="text-lg font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-blue mr-1.5 align-[-6px]" aria-hidden="true"><CalendarCheck class="size-3.5" /></span>Your next two weeks</h2>
 			<p class="text-sm text-muted-foreground">The most valuable things to do on this site now, picked from {data.plan.total} open findings. Tick one off when it is done.</p>
 		</div>
-		<div class="ml-auto flex items-center gap-2 text-sm">
+		<div class="flex flex-wrap items-center gap-2 text-sm sm:ml-auto">
 			<details class="relative">
-				<summary class="btn btn-sm cursor-pointer list-none [&::-webkit-details-marker]:hidden" title="Technical health: 100 minus 20 for each blocking technical finding and about 4 for each other one. This app's rule of thumb, not Google's.">Technical health <b class="ml-1 tabular-nums {data.health.grade === 'good' ? 'text-good' : data.health.grade === 'fair' ? 'text-warn' : 'text-bad'}">{data.health.score}</b><span class="text-muted-foreground">/100</span></summary>
+				<summary class="btn btn-sm cursor-pointer list-none !pl-1 [&::-webkit-details-marker]:hidden" title="Technical health: 100 minus 20 for each blocking technical finding and about 4 for each other one. This app's rule of thumb, not Google's."><ScoreRing value={data.health.score} size={24} stroke={5} color={data.health.grade === 'good' ? 'var(--good)' : data.health.grade === 'fair' ? 'var(--warn)' : 'var(--bad)'} label=" " title="Technical health {data.health.score} out of 100" />Technical health <b class="ml-1 tabular-nums {data.health.grade === 'good' ? 'text-good' : data.health.grade === 'fair' ? 'text-warn' : 'text-bad'}">{data.health.score}</b><span class="text-muted-foreground">/100</span></summary>
 				<div class="card absolute right-0 z-20 mt-1 w-80 p-3 text-xs shadow-lg">
 					{#if data.health.findings.length}
 						<ul class="space-y-1">{#each data.health.findings.slice(0, 8) as f}<li class="flex gap-2"><span class="tabular-nums {f.blocking ? 'text-bad' : 'text-muted-foreground'}">−{f.penalty}</span><a class="pii hover:underline" href={f.href}>{f.title}</a></li>{/each}</ul>
@@ -102,12 +103,15 @@
 			{#if data.plan.blocking.length}
 				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold text-bad">Fix first</h3><span class="text-xs text-muted-foreground">These stop the site earning, or stop you measuring it.</span></div><PlanList items={data.plan.blocking} tone="bad" max={planMax} /></div>
 			{/if}
+			<!-- Quick wins and bigger opportunities side by side on wide screens, so the plan reads in one screen -->
+			<div class="grid grid-cols-1 gap-5 {data.plan.quick.length && data.plan.bigger.length ? 'xl:grid-cols-2' : ''}">
 			{#if data.plan.quick.length}
 				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold">Quick wins</h3><span class="text-xs text-muted-foreground">Small edits, usually minutes each.</span></div><PlanList items={data.plan.quick} start={data.plan.blocking.length + 1} max={planMax} /></div>
 			{/if}
 			{#if data.plan.bigger.length}
 				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold">Bigger opportunities</h3><span class="text-xs text-muted-foreground">More work each, for more clicks.</span></div><PlanList items={data.plan.bigger} start={data.plan.blocking.length + data.plan.quick.length + 1} max={planMax} /></div>
 			{/if}
+			</div>
 		</div>
 		<p class="mt-2 text-xs text-muted-foreground">Click estimates come from this site's own click curve. They are model figures, not promises, and are not added up because findings overlap.</p>
 	{/if}
@@ -166,9 +170,25 @@
 	<MoverPanel title="Top pages" unit="pages" icon={FileText} info="The pages that earned the most clicks this period. Hover a row to open the page or copy its address." href="/sites/{page.params.id}/pages?days={data.days}" rows={P.pages} comparable={P.pages.comparable} label={pathOf} pii={() => true} open={(k) => (/^https?:\/\//.test(k) ? k : null)} />
 </div>
 
+{#snippet bucketsPanel(cls: string)}
+	<Panel id="bkt" class={cls} title="Keyword buckets" icon={FolderTree} href="/sites/{page.params.id}/groups?view=buckets&days={data.days}" meta={P.buckets.count ? `${P.buckets.count} bucket${P.buckets.count === 1 ? '' : 's'}` : ''} info="Your topics (searches grouped by your own rules): clicks this period, change against the period before, and the daily line.">
+		{@const bmax = Math.max(1, ...P.buckets.rows.map((r) => r.clicks))}
+			<ul class="space-y-2.5">
+				{#each P.buckets.rows as r (r.id)}
+					<li class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3">
+						<div class="min-w-0"><a class="block truncate text-[13px] hover:underline" href="/sites/{page.params.id}/queries?days={data.days}&bucket={r.id}">{r.name} <span class="text-muted-foreground">· {fmtInt(r.members)} searches</span></a><div class="mt-1 h-1.5 rounded-full bg-muted"><div class="h-full rounded-full bg-[color:var(--c-clicks)]" style="width:{Math.max(2, (r.clicks / bmax) * 100)}%"></div></div></div>
+						<div class="tnum text-right text-[13px]"><div class="font-medium">{fmtCompact(r.clicks)}</div>{#if r.deltaPct != null}<div class="text-[11px] {r.deltaPct >= 0 ? 'text-good' : 'text-bad'}">{fmtSigned(r.deltaPct, 0)}</div>{/if}</div>
+						<Sparkline values={r.spark} width={84} height={24} />
+					</li>
+				{/each}
+			</ul>
+	</Panel>
+{/snippet}
+
+<!-- New searches, lost searches and devices share one row: each is a single number with a small chart under it -->
+<div class="mb-5 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
 {#if P.newLost}
 	{@const nl = P.newLost}
-	<div class="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
 		<Panel id="new" title="New searches" icon={Sparkles} tone="green" info="Searches shown this period that were not shown in the one before.">
 			<div class="mb-3 flex items-baseline gap-4"><span class="tnum text-3xl font-semibold tracking-tight {nl.added.count ? 'text-good' : ''}">{fmtInt(nl.added.count)}</span><span class="tnum text-xs text-muted-foreground"><b class="text-foreground">{nl.added.top10}</b> of them in the top 10</span></div>
 			{#if nl.added.count}<DayBars days={nl.added.byDay.days} series={[{ label: 'New searches', color: 'var(--good)', values: nl.added.byDay.counts }]} height={64} />{:else}<p class="text-sm text-muted-foreground">Every search shown this period was shown in the one before too.</p>{/if}
@@ -179,33 +199,24 @@
 			{#if nl.lost.count}<DayBars days={nl.lost.byDay.days} series={[{ label: 'Last seen', color: 'var(--bad)', values: nl.lost.byDay.counts }]} height={64} />{:else}<p class="text-sm text-muted-foreground">No search from the period before has disappeared.</p>{/if}
 			{#if nl.lost.top.length}<ul class="mt-3 space-y-1 text-[13px]">{#each nl.lost.top as r}<li class="flex gap-3"><span class="min-w-0 flex-1 truncate {branded(r.query) ? 'pii' : ''}">{r.query}</span><span class="tnum text-xs text-muted-foreground">was pos {fmtPos(r.position)} · {fmtInt(r.clicks)} clicks</span></li>{/each}</ul>{/if}
 		</Panel>
-	</div>
 {/if}
-
-<div class="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
 	<Panel id="dev" title="Devices" icon={Smartphone} href="/sites/{page.params.id}/segments?days={data.days}" info="Google clicks by device this period, with each device's change against the period before.">
 		{#if P.devices.length}
 			{@const total = P.devices.reduce((a, d) => a + d.clicks, 0)}
 			<Donut center={fmtCompact(total)} sub="clicks" parts={P.devices.map((d, i) => ({ label: d.device.toLowerCase(), value: d.clicks, color: ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)'][i % 3], note: d.prev ? fmtSigned(d.clicks / d.prev - 1, 0) : undefined }))} />
 		{:else}<p class="text-sm text-muted-foreground">No data in this period yet.</p>{/if}
 	</Panel>
-	<Panel id="bkt" class="lg:col-span-2" title="Keyword buckets" icon={FolderTree} href="/sites/{page.params.id}/groups?view=buckets&days={data.days}" meta={P.buckets.count ? `${P.buckets.count} bucket${P.buckets.count === 1 ? '' : 's'}` : ''} info="Your topics (searches grouped by your own rules): clicks this period, change against the period before, and the daily line.">
-		{#if P.buckets.rows.length}
-			{@const bmax = Math.max(1, ...P.buckets.rows.map((r) => r.clicks))}
-			<ul class="space-y-2.5">
-				{#each P.buckets.rows as r (r.id)}
-					<li class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3">
-						<div class="min-w-0"><a class="block truncate text-[13px] hover:underline" href="/sites/{page.params.id}/queries?days={data.days}&bucket={r.id}">{r.name} <span class="text-muted-foreground">· {fmtInt(r.members)} searches</span></a><div class="mt-1 h-1.5 rounded-full bg-muted"><div class="h-full rounded-full bg-[color:var(--c-clicks)]" style="width:{Math.max(2, (r.clicks / bmax) * 100)}%"></div></div></div>
-						<div class="tnum text-right text-[13px]"><div class="font-medium">{fmtCompact(r.clicks)}</div>{#if r.deltaPct != null}<div class="text-[11px] {r.deltaPct >= 0 ? 'text-good' : 'text-bad'}">{fmtSigned(r.deltaPct, 0)}</div>{/if}</div>
-						<Sparkline values={r.spark} width={84} height={24} />
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="text-sm text-muted-foreground">Group searches into topics (everything with “shoe”, a pasted list, a pattern) to see each topic's clicks and trend here. <a class="underline" href="/sites/{page.params.id}/groups?view=buckets">Make a bucket</a></p>
-		{/if}
-	</Panel>
+	{#if !P.newLost && P.buckets.rows.length}{@render bucketsPanel('md:col-span-2')}{/if}
 </div>
+{#if P.buckets.rows.length}
+	{#if P.newLost}{@render bucketsPanel('mb-5')}{/if}
+{:else}
+	<a class="mb-5 flex items-center gap-3 rounded-xl border border-dashed px-4 py-3 text-sm transition-colors hover:border-solid hover:bg-card" href="/sites/{page.params.id}/groups?view=buckets">
+		<span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><FolderTree class="size-3.5" /></span>
+		<span class="min-w-0 flex-1"><b class="font-medium">Keyword buckets</b> <span class="text-muted-foreground">Group searches into topics to see each topic's clicks and trend here.</span></span>
+		<span class="shrink-0 text-xs font-medium underline">Make a bucket</span>
+	</a>
+{/if}
 
 
 <Panel id="geo" class="mb-5" title="Countries" icon={Globe} href="/sites/{page.params.id}/segments?days={data.days}" meta={P.countries.length ? `${P.countries.length} countries` : ''} info="Google clicks by the searcher's country this period, with each country's share and change against the period before.">

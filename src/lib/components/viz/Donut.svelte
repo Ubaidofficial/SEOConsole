@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** A ring split into parts, with the total in the middle and each part's share beside it. */
 	type Part = { label: string; value: number; color: string; note?: string };
-	let { parts, center, sub = '', size = 128 }: { parts: Part[]; center: string; sub?: string; size?: number } = $props();
+	let { parts, center, sub = '', size = 128, capitalize = true }: { parts: Part[]; center: string; sub?: string; size?: number; /** device names arrive lower-case; labels that are already written properly pass false */ capitalize?: boolean } = $props();
 	const total = $derived(parts.reduce((a, p) => a + Math.max(0, p.value), 0));
 	let hover = $state<string | null>(null);
 	const R = 15.915; // circumference 100, so dash lengths are percentages
@@ -33,7 +33,7 @@
 	</svg>
 	<ul class="min-w-0 flex-1 space-y-2 text-sm">
 		{#each parts as p}
-			<li class="flex items-baseline gap-2 rounded px-1 -mx-1 {hover === p.label ? 'bg-muted' : ''}" onpointerenter={() => (hover = p.label)} onpointerleave={() => (hover = null)}><span class="size-2.5 shrink-0 rounded-sm" style="background:{p.color}"></span><span class="capitalize">{p.label}</span><span class="tnum ml-auto font-semibold">{total ? Math.round((p.value / total) * 100) : 0}%</span>{#if p.note}<span class="tnum text-xs text-muted-foreground">{p.note}</span>{/if}</li>
+			<li class="flex items-baseline gap-2 rounded px-1 -mx-1 {hover === p.label ? 'bg-muted' : ''}" onpointerenter={() => (hover = p.label)} onpointerleave={() => (hover = null)}><span class="size-2.5 shrink-0 rounded-sm" style="background:{p.color}"></span><span class:capitalize>{p.label}</span><span class="tnum ml-auto font-semibold">{total ? Math.round((p.value / total) * 100) : 0}%</span>{#if p.note}<span class="tnum text-xs text-muted-foreground">{p.note}</span>{/if}</li>
 		{/each}
 	</ul>
 </div>

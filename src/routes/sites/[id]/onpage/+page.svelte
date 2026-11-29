@@ -6,7 +6,38 @@
 	import { enhance } from '$app/forms';
 	import { ago } from '$lib/format';
 	import { isBranded } from '$lib/analytics';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
+	import BarList from '$lib/components/viz/BarList.svelte';
 	let { data, form } = $props();
+	/** A short name per check, for the "most common" chart (the full message stays on each page's row). */
+	const ISSUE_LABEL: Record<string, string> = {
+		'no-title': 'No title', 'long-title': 'Title may be cut off', 'short-title': 'Very short title', 'no-description': 'No meta description', 'long-description': 'Description may be cut off',
+		'no-h1': 'No H1', 'multi-h1': 'Several H1s', noindex: 'Noindex', 'canonical-elsewhere': 'Canonical points elsewhere', 'no-lang': 'No lang attribute', 'no-viewport': 'No viewport tag',
+		'no-og': 'No social preview tags', 'bad-jsonld': 'Broken structured data', 'img-alt': 'Images without alt', 'top-query-missing': 'Top search not in title or H1', 'top-query-not-in-title': 'Top search not in title'
+	};
+	type Band = 'all' | 'poor' | 'fair' | 'good';
+	let band = $state<Band>('all');
+	const bandOf = (score: number | null | undefined): Band | null => (score == null ? null : score >= 85 ? 'good' : score >= 60 ? 'fair' : 'poor');
+	const bands = $derived({ good: data.rows.filter((r) => bandOf(r.score) === 'good').length, fair: data.rows.filter((r) => bandOf(r.score) === 'fair').length, poor: data.rows.filter((r) => bandOf(r.score) === 'poor').length });
+	const common = $derived.by(() => {
+		const n = new Map<string, number>();
+		for (const r of data.rows) for (const id of new Set((r.issues ?? []).map((i) => i.id))) n.set(id, (n.get(id) ?? 0) + 1);
+		return [...n].map(([id, value]) => ({ label: ISSUE_LABEL[id] ?? id, value }));
+	});
+	/** Of the searches each page earns clicks for, the share whose words appear in its title, description and H1. */
+	const coverage = $derived.by(() => {
+		const qs = data.rows.flatMap((r) => r.queries ?? []);
+		const share = (k: 'title' | 'description' | 'h1') => (qs.length ? qs.filter((q) => q[k] !== 'none').length / qs.length : null);
+		return { n: qs.length, parts: [['Title', share('title')], ['Description', share('description')], ['H1', share('h1')]] as const };
+	});
+	const sorted = $derived([...data.rows].sort((a, b) => (a.score ?? 101) - (b.score ?? 101)).filter((r) => band === 'all' || bandOf(r.score) === band));
+	const sevCount = (r: (typeof data.rows)[number], sev: 'bad' | 'warn' | 'info') => (r.issues ?? []).filter((i) => i.severity === sev).length;
+	const split = (u: string) => {
+		const x = u.replace(/^https?:\/\/(www\.)?/, '');
+		const at = x.indexOf('/');
+		return at < 0 ? { host: x, path: '/' } : { host: x.slice(0, at), path: x.slice(at) || '/' };
+	};
 	let busy = $state<string | null>(null);
 	const submit = (n: string) => () => {
 		busy = n;
@@ -33,19 +64,62 @@
 		<form method="POST" action="?/urls" use:enhance={submit('urls')} class="flex min-w-64 flex-1 gap-2"><textarea class="input h-9 min-w-0 flex-1 !py-1.5" name="urls" aria-label="Page URLs to check" placeholder="Paste full URLs to check, one per line (up to 25)"></textarea><button class="btn" disabled={busy !== null}>{#if busy === 'urls'}<LoaderCircle class="size-3.5 animate-spin" />Checking…{:else}<ScanSearch class="size-3.5" />Check{/if}</button></form>
 	</div>
 	{#if form?.ok}<p class="mt-2 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mt-2 text-sm text-bad">{form.error}</p>{/if}
-	{#if data.rows.length}<p class="mt-2 text-xs text-muted-foreground">{data.rows.length} page(s) checked{data.avgScore != null ? ` · average score ${data.avgScore}/100 (a relative aid, not a Google measure)` : ''}{data.failed ? ` · ${data.failed} could not be fetched` : ''}</p>{/if}
 </section>
 
-{#each [...data.rows].sort((a, b) => (a.score ?? 101) - (b.score ?? 101)) as r (r.url)}
-	<details class="card mb-2">
-		<summary class="flex cursor-pointer flex-wrap items-center gap-3 p-3">
-			<span class="tnum w-12 text-right text-lg font-semibold {r.score == null ? 'text-muted-foreground' : r.score >= 85 ? 'text-good' : r.score >= 60 ? 'text-warn' : 'text-bad'}">{r.score ?? '–'}</span>
-			<span class="pii min-w-0 flex-1 truncate text-sm" title={r.url}>{r.url.replace(/^https?:\/\/(www\.)?/, '')}</span>
-			{#if r.error}<span class="text-xs text-bad">{r.error}</span>{:else}<span class="text-xs text-muted-foreground">{(r.issues ?? []).length ? (r.issues ?? []).length + ' issue(s)' : 'no issues'}</span>{/if}
-			<span class="text-[11px] text-muted-foreground">{ago(r.checkedAt)}</span>
+{#if data.rows.length}
+	<div class="stagger mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+		<section class="card flex items-center gap-4 p-4 md:col-span-2 lg:col-span-1" aria-labelledby="bands-h">
+			<ScoreRing value={data.avgScore} size={84} sub="avg score" title="Average score {data.avgScore ?? 'unknown'} out of 100" />
+			<div class="min-w-0 flex-1">
+				<h2 id="bands-h" class="text-sm font-medium">{data.rows.length} page{data.rows.length === 1 ? '' : 's'} checked</h2>
+				<p class="mb-2 text-[11px] text-muted-foreground">Out of 100: a relative aid, not a Google measure.{#if data.failed} <span class="text-bad">{data.failed} could not be fetched.</span>{/if}</p>
+				<SegBar tall={false} title="Pages by score" format={(v) => `${v} page${v === 1 ? '' : 's'}`} legend={false} parts={[{ label: 'Poor (under 60)', value: bands.poor, color: 'var(--bad)' }, { label: 'Needs work (60–84)', value: bands.fair, color: 'var(--warn)' }, { label: 'Good (85+)', value: bands.good, color: 'var(--good)' }]} />
+				<div class="mt-2 flex flex-wrap gap-1">
+					{#each [['poor', 'Poor', bands.poor, 'var(--bad)'], ['fair', 'Needs work', bands.fair, 'var(--warn)'], ['good', 'Good', bands.good, 'var(--good)']] as const as [k, label, n, color]}
+						<button class="chip gap-1.5 {band === k ? 'chip-on' : ''}" aria-pressed={band === k} disabled={!n} onclick={() => (band = band === k ? 'all' : k)}><span class="size-2 rounded-full" style="background:{color}" aria-hidden="true"></span>{label} <span class="tnum text-muted-foreground">{n}</span></button>
+					{/each}
+				</div>
+			</div>
+		</section>
+		<section class="card p-4" aria-labelledby="common-h">
+			<h2 id="common-h" class="mb-2.5 text-sm font-medium">Most common issues <span class="font-normal text-muted-foreground">· pages with each</span></h2>
+			{#if common.length}<BarList items={common} limit={3} color="var(--warn)" />{:else}<p class="text-sm text-good">No issues found.</p>{/if}
+		</section>
+		<section class="card p-4" aria-labelledby="cov-h">
+			<h2 id="cov-h" class="mb-2.5 text-sm font-medium">Searches named on the page</h2>
+			{#if coverage.n}
+				<ul class="space-y-2.5">
+					{#each coverage.parts as [label, v]}
+						<li><div class="mb-1 flex items-baseline text-sm"><span>In the {label === 'H1' ? 'H1' : label.toLowerCase()}</span><span class="tnum ml-auto font-medium">{v == null ? '–' : `${Math.round(v * 100)}%`}</span></div><div class="h-2 rounded-full bg-muted" aria-hidden="true"><div class="h-full rounded-full" style="width:{Math.max(2, (v ?? 0) * 100)}%; background:{Math.round((v ?? 0) * 100) >= 60 ? 'var(--good)' : Math.round((v ?? 0) * 100) >= 30 ? 'var(--warn)' : 'var(--bad)'}"></div></div></li>
+					{/each}
+				</ul>
+				<p class="mt-2 text-[11px] text-muted-foreground">Of {coverage.n} searches these pages earn clicks for, some or all words appear.</p>
+			{:else}<p class="text-sm text-muted-foreground">No stored searches for these pages yet.</p>{/if}
+		</section>
+	</div>
+	<div class="mb-2 flex items-center gap-2 text-sm"><b>{sorted.length}</b> {band === 'all' ? 'pages, lowest score first' : `of ${data.rows.length} pages`}{#if band !== 'all'}<button class="btn btn-ghost btn-xs" onclick={() => (band = 'all')}>Show all</button>{/if}<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Click a page for its title, description, H1 and searches</span></div>
+{/if}
+
+<div class="card divide-y overflow-hidden {data.rows.length ? '' : 'hidden'}">
+{#each sorted as r (r.url)}
+	{@const u = split(r.url)}
+	<details class="group">
+		<summary class="flex cursor-pointer list-none items-center gap-3 px-3 py-2 hover:bg-accent/40 sm:px-4 [&::-webkit-details-marker]:hidden">
+			<ScoreRing value={r.score ?? null} size={36} stroke={5} title="Score {r.score ?? 'unknown'}" />
+			<span class="min-w-0 flex-1" title={r.url}><span class="pii block truncate text-sm font-medium">{u.path}</span><span class="pii block truncate text-[11px] text-muted-foreground">{u.host}{r.parsed?.title ? ` · ${r.parsed.title}` : ''}</span></span>
+			{#if r.error}<span class="text-xs text-bad">{r.error}</span>
+			{:else}
+				<span class="flex shrink-0 items-center gap-1 text-[11px] font-medium tnum" aria-label="{sevCount(r, 'bad')} serious, {sevCount(r, 'warn')} warnings, {sevCount(r, 'info')} notes">
+					{#if sevCount(r, 'bad')}<span class="inline-flex items-center gap-0.5 rounded-md bg-bad/10 px-1.5 py-0.5 text-bad"><CircleX class="size-3" aria-hidden="true" />{sevCount(r, 'bad')}</span>{/if}
+					{#if sevCount(r, 'warn')}<span class="inline-flex items-center gap-0.5 rounded-md bg-warn/10 px-1.5 py-0.5 text-warn"><TriangleAlert class="size-3" aria-hidden="true" />{sevCount(r, 'warn')}</span>{/if}
+					{#if sevCount(r, 'info')}<span class="inline-flex items-center gap-0.5 rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground"><Info class="size-3" aria-hidden="true" />{sevCount(r, 'info')}</span>{/if}
+					{#if !(r.issues ?? []).length}<span class="inline-flex items-center gap-0.5 text-good"><Check class="size-3" aria-hidden="true" />no issues</span>{/if}
+				</span>
+			{/if}
+			<span class="hidden w-16 shrink-0 text-right text-[11px] text-muted-foreground sm:block">{ago(r.checkedAt)}</span>
 		</summary>
 		{#if r.parsed}
-			<div class="border-t p-3 text-sm" style="border-color:var(--border)">
+			<div class="border-t bg-muted/20 p-3 text-sm sm:px-4" style="border-color:var(--border)">
 				<dl class="mb-3 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 text-xs">
 					<dt class="text-muted-foreground">Title</dt><dd class="pii">{r.parsed.title ?? '—'} <span class="text-muted-foreground">({r.parsed.title?.length ?? 0})</span></dd>
 					<dt class="text-muted-foreground">Description</dt><dd class="pii">{r.parsed.description ?? '—'} <span class="text-muted-foreground">({r.parsed.description?.length ?? 0})</span></dd>
@@ -57,16 +131,18 @@
 				</dl>
 				{#if (r.issues ?? []).length}<ul class="mb-3 space-y-1 text-xs">{#each r.issues ?? [] as i}{@const I = sevIcon[i.severity]}<li class="flex items-start gap-1.5 {sevTone[i.severity]}"><I class="mt-px size-3.5 shrink-0" aria-label={i.severity} />{i.message}</li>{/each}</ul>{/if}
 				{#if (r.queries ?? []).length}
-					<table class="w-full text-xs"><thead><tr><th class="th">Query this page earns clicks for</th><th class="th text-right">Clicks</th><th class="th">In title</th><th class="th">In description</th><th class="th">In H1</th></tr></thead><tbody>
+					<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr><th class="th">Query this page earns clicks for</th><th class="th text-right">Clicks</th><th class="th">In title</th><th class="th">In description</th><th class="th">In H1</th></tr></thead><tbody>
 						{#each r.queries ?? [] as q}<tr><td class="td" class:pii={isBranded(q.query, data.brandTerms)}>{q.query}</td><td class="td tnum text-right">{q.clicks}</td>{#each [q.title, q.description, q.h1] as x}<td class="td"><StatusPill tone={m[x][1]}>{m[x][0]}</StatusPill></td>{/each}</tr>{/each}
-					</tbody></table>
+					</tbody></table></div>
 				{:else}<p class="text-xs text-muted-foreground">No stored queries for this exact URL yet.</p>{/if}
 			</div>
 		{/if}
 	</details>
-{:else}
-	<EmptyState icon={ScanSearch} tone="amber" title="Nothing checked yet." text="Start with “Check top 15 pages”, or paste the URLs you want checked." />
 {/each}
+</div>
+{#if !data.rows.length}
+	<EmptyState icon={ScanSearch} tone="amber" title="Nothing checked yet." text="Start with “Check top 15 pages”, or paste the URLs you want checked." />
+{/if}
 
 {#if data.openseo}
 	{@const o = data.openseo}
