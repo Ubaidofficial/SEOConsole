@@ -7,6 +7,7 @@
 	import { enhance } from '$app/forms';
 	import { LoaderCircle, Send, Map as MapIcon, ScanSearch, RefreshCw, Trash2, Bot, CalendarClock, CircleX, TriangleAlert, CircleCheck, Info, FileSearch } from '@lucide/svelte';
 	import { fmtInt, ago } from '$lib/format';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	let { data, form } = $props();
 	let busy = $state(false);
 	const r = $derived(data.lastmod.report);
@@ -14,6 +15,16 @@
 	let robotsBusy = $state(false);
 	const noteIcon = (level: string) => (level === 'bad' ? CircleX : level === 'warn' ? TriangleAlert : level === 'good' ? CircleCheck : Info);
 	const noteTone = (level: string) => (level === 'bad' ? 'text-bad' : level === 'warn' ? 'text-warn' : level === 'good' ? 'text-good' : 'text-muted-foreground');
+	type Sm = (typeof data.sitemaps)[number];
+	const urlsOf = (s: Sm) => (s.contents ?? []).reduce((a, c) => a + Number(c.submitted ?? 0), 0);
+	const smUrls = $derived(data.sitemaps.reduce((a, s) => a + urlsOf(s), 0));
+	const maxUrls = $derived(Math.max(1, ...data.sitemaps.map(urlsOf)));
+	const smWarnings = $derived(data.sitemaps.reduce((a, s) => a + Number(s.warnings ?? 0), 0));
+	const smErrors = $derived(data.sitemaps.reduce((a, s) => a + Number(s.errors ?? 0), 0));
+	const pending = $derived(data.sitemaps.filter((s) => s.isPending).length);
+	const lastRead = $derived(data.sitemaps.map((s) => s.lastDownloaded ?? '').sort().pop()?.slice(0, 10) ?? '');
+	const robotsBad = $derived(rb.blocked.length > 0 || rb.hosts.some((h) => h.state === 'error' && h.failStreak >= rb.errorStreak));
+	const verdictLabel = $derived(r.verdict === 'good' ? 'looks good' : r.verdict === 'warn' ? 'worth a look' : r.verdict === 'bad' ? 'needs fixing' : 'not checked');
 </script>
 
 <PageHeader tab="/sitemaps" title="Sitemaps" lead="Your sitemaps as Google sees them, with a check that each can be fetched and read.">
@@ -38,26 +49,59 @@
 	</EmptyState></div>
 {/if}
 
-<form id="submit-sitemap" method="POST" action="?/submit" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }} class="mb-5 scroll-mt-20 rounded-xl border bg-card p-4 shadow-xs">
-	<label class="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">Submit a sitemap to Search Console
-		<span class="flex min-w-0 flex-wrap gap-2">
-			<input class="input w-full text-foreground sm:w-[28rem]" name="feed" placeholder="https://example.com/sitemap.xml" required />
-			<button class="btn btn-primary" disabled={busy}>{#if busy}<LoaderCircle class="size-4 animate-spin" />Submitting…{:else}<Send class="size-4" />Submit sitemap{/if}</button>
-		</span>
-	</label>
-</form>
+<!-- At a glance: what Google holds, whether robots.txt blocks anything, and whether the dates can be trusted. Each tile jumps to its detail. -->
+<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+	<a href="#list" class="card flex flex-col p-4 transition-colors hover:bg-accent/30">
+		<span class="flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><MapIcon class="size-3.5" /></span>In Search Console{#if smErrors}<span class="ml-auto"><StatusPill tone="bad">{fmtInt(smErrors)} errors</StatusPill></span>{:else if smWarnings}<span class="ml-auto"><StatusPill tone="warn">{fmtInt(smWarnings)} warnings</StatusPill></span>{:else if data.sitemaps.length}<span class="ml-auto"><StatusPill tone="good">no errors</StatusPill></span>{/if}</span>
+		<div class="mt-3 grid grid-cols-3 gap-2">
+			<div><div class="tnum text-2xl font-semibold tracking-tight">{fmtInt(smUrls)}</div><div class="text-[11px] text-muted-foreground">URLs</div></div>
+			<div><div class="tnum text-2xl font-semibold tracking-tight {smWarnings ? 'text-warn' : ''}">{fmtInt(smWarnings)}</div><div class="text-[11px] text-muted-foreground">warnings</div></div>
+			<div><div class="tnum text-2xl font-semibold tracking-tight {smErrors ? 'text-bad' : ''}">{fmtInt(smErrors)}</div><div class="text-[11px] text-muted-foreground">errors</div></div>
+		</div>
+		<div class="tnum mt-2 text-xs text-muted-foreground">{data.sitemaps.length} sitemap{data.sitemaps.length === 1 ? '' : 's'}{#if lastRead}{' · '}read {lastRead}{/if}{#if pending}{' · '}{pending} pending{/if}</div>
+	</a>
+	<a href="#robots" class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30" aria-label="robots.txt: {!rb.hosts.length ? 'not read yet' : robotsBad ? 'needs fixing' : 'nothing blocked'}">
+		<span class="ibadge ibadge-lg {!rb.hosts.length ? 'tone-gray' : robotsBad ? 'tone-red' : 'tone-green'} shrink-0" aria-hidden="true">{#if !rb.hosts.length}<Bot class="size-5" />{:else if robotsBad}<CircleX class="size-5" />{:else}<CircleCheck class="size-5" />{/if}</span>
+		<div class="min-w-0 text-sm">
+			<div class="font-medium">robots.txt</div>
+			{#if !rb.hosts.length}<div class="mt-0.5 text-xs text-muted-foreground">Not read yet</div>
+			{:else}
+				<div class="mt-0.5 text-xs {robotsBad ? 'text-bad' : 'text-good'}">{rb.blocked.length ? `blocks ${rb.blocked.length} page${rb.blocked.length === 1 ? '' : 's'} with clicks` : robotsBad ? 'keeps answering with errors' : 'nothing blocked for Googlebot'}</div>
+				<div class="tnum mt-1 text-xs text-muted-foreground">{rb.hosts.length} host{rb.hosts.length === 1 ? '' : 's'} · read {ago(Math.max(...rb.hosts.map((h) => h.checkedAt)))}{#if rb.changes.length}{' · '}{rb.changes.length} change{rb.changes.length === 1 ? '' : 's'}{/if}</div>
+			{/if}
+		</div>
+	</a>
+	<a href="#lastmod" class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30 sm:col-span-2 lg:col-span-1" aria-label="Sitemap dates: {r.verdict === 'unknown' ? 'not checked' : verdictLabel}">
+		<ScoreRing value={r.synced && r.total ? r.withDate : null} max={Math.max(1, r.total)} size={64} color={r.verdict === 'bad' ? 'var(--bad)' : r.verdict === 'warn' ? 'var(--warn)' : r.verdict === 'good' ? 'var(--good)' : null} label={r.synced && r.total ? `${Math.round((r.withDate / r.total) * 100)}%` : '–'} sub="dated" title="{r.withDate} of {r.total} URLs carry a date" />
+		<div class="min-w-0 text-sm">
+			<div class="flex flex-wrap items-center gap-2 font-medium">Sitemap dates{#if r.verdict !== 'unknown'}<StatusPill tone={r.verdict === 'bad' ? 'bad' : r.verdict === 'warn' ? 'warn' : 'good'}>{verdictLabel}</StatusPill>{/if}</div>
+			{#if r.synced}
+				<div class="tnum mt-1 text-xs text-muted-foreground"><b class="text-foreground">{fmtInt(r.withDate)}</b> of {fmtInt(r.total)} URLs dated · <b class="text-foreground">{fmtInt(r.distinctDays)}</b> different days</div>
+				<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{fmtInt(r.changedLast7d)}</b> changed in 7 days{#if r.oldest}{' · '}{r.oldest} → {r.newest}{/if}</div>
+			{:else}<div class="mt-1 text-xs text-muted-foreground">No sitemap read yet</div>{/if}
+		</div>
+	</a>
+</div>
 
-<div class="overflow-x-auto rounded-xl border bg-card shadow-xs">
+<div id="list" class="scroll-mt-20 overflow-hidden rounded-xl border bg-card shadow-xs">
+	<form id="submit-sitemap" method="POST" action="?/submit" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }} class="flex scroll-mt-20 flex-wrap items-center gap-2 border-b p-3" style="border-color:var(--border)">
+		<label for="feed-new" class="w-full text-xs font-medium text-muted-foreground sm:w-auto">Submit a sitemap to Search Console</label>
+		<span class="flex w-full min-w-0 gap-2 sm:ml-auto sm:w-auto">
+			<input id="feed-new" class="input !h-8 min-w-0 flex-1 text-sm text-foreground sm:w-[24rem] sm:flex-none" name="feed" placeholder="https://example.com/sitemap.xml" required />
+			<button class="btn btn-primary btn-sm shrink-0" disabled={busy}>{#if busy}<LoaderCircle class="size-3.5 animate-spin" />Submitting…{:else}<Send class="size-3.5" />Submit sitemap{/if}</button>
+		</span>
+	</form>
+	<div class="overflow-x-auto">
 	<table class="w-full">
 		<thead><tr><th class="th">Sitemap</th><th class="th">Submitted</th><th class="th">Last read</th><th class="th text-right">URLs</th><th class="th text-right">Warnings</th><th class="th text-right">Errors</th><th class="th relative"><span class="sr-only">Actions</span></th></tr></thead>
 		<tbody>
 			{#each data.sitemaps as s (s.path)}
-				{@const urls = (s.contents ?? []).reduce((a, c) => a + Number(c.submitted ?? 0), 0)}
+				{@const urls = urlsOf(s)}
 				<tr>
 					<td class="td max-w-[28rem] truncate"><a class="pii hover:underline" href={s.path} target="_blank" rel="noreferrer noopener">{s.path}</a>{#if s.isPending}<span class="chip ml-2" title="Google accepted the submission but has not processed the sitemap yet. Normal after a (re)submit: the Last read date stays the old one until Google fetches the file again.">pending</span>{/if}{#if s.isSitemapsIndex}<span class="chip ml-2">index</span>{/if}</td>
-					<td class="td tnum">{s.lastSubmitted?.slice(0, 10) ?? '–'}</td>
-					<td class="td tnum">{s.lastDownloaded?.slice(0, 10) ?? '–'}</td>
-					<td class="td tnum text-right">{fmtInt(urls)}</td>
+					<td class="td tnum whitespace-nowrap">{s.lastSubmitted?.slice(0, 10) ?? '–'}</td>
+					<td class="td tnum whitespace-nowrap">{s.lastDownloaded?.slice(0, 10) ?? '–'}</td>
+					<td class="td tnum text-right {data.sitemaps.length > 1 ? 'cellbar' : ''}" style="--w:{urls / maxUrls}">{fmtInt(urls)}</td>
 					<td class="td tnum text-right {Number(s.warnings) ? 'text-warn' : ''}">{fmtInt(Number(s.warnings ?? 0))}</td>
 					<td class="td tnum text-right">{#if Number(s.errors)}<StatusPill tone="bad">{fmtInt(Number(s.errors))} errors</StatusPill>{:else}0{/if}</td>
 					<td class="td whitespace-nowrap text-right">
@@ -71,6 +115,7 @@
 			{/each}
 		</tbody>
 	</table>
+	</div>
 </div>
 {#if form?.check}
 	{@const c = form.check}
@@ -83,12 +128,12 @@
 {#if data.sitemaps.some((s) => s.isPending)}<Explainer lead="Pending: Google has the submission and has not processed it yet.">
 	<p><b>Pending</b> means Google has accepted the submission and has not processed the file yet. After a resubmit it is normal: “Last read” and the URL count stay at their old values until Google fetches the sitemap again, which Google decides. Use <b>Check</b> to confirm the file itself is fine.</p>
 </Explainer>{/if}
-<section id="robots" class="card mt-6 scroll-mt-20 p-4 text-sm">
+<div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+<section id="robots" class="card min-w-0 scroll-mt-20 p-4 text-sm">
 	<div class="mb-1 flex flex-wrap items-center gap-2">
 		<h3 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-green" aria-hidden="true"><Bot class="size-3.5" /></span>robots.txt watch</h3>
 		{#if rb.hosts.length}
-			{@const bad = rb.blocked.length > 0 || rb.hosts.some((h) => h.state === 'error' && h.failStreak >= rb.errorStreak)}
-			{#if bad}<StatusPill tone="bad">needs fixing</StatusPill>{:else}<StatusPill tone="good">nothing blocked</StatusPill>{/if}
+			{#if robotsBad}<StatusPill tone="bad">needs fixing</StatusPill>{:else}<StatusPill tone="good">nothing blocked</StatusPill>{/if}
 		{/if}
 		<form method="POST" action="?/robotsCheck" use:enhance={() => { robotsBusy = true; return async ({ update }) => { await update(); robotsBusy = false; }; }} class="ml-auto">
 			<button class="btn btn-sm" disabled={robotsBusy}>{#if robotsBusy}<LoaderCircle class="size-3.5 animate-spin" />Reading…{:else}<RefreshCw class="size-3.5" />Check now{/if}</button>
@@ -100,9 +145,9 @@
 	{#if !rb.hosts.length}
 		<EmptyState compact icon={Bot} title="Not read yet." text="It is read within a day of adding the site, or now with Check now." />
 	{:else}
-		<ul class="mb-2 space-y-1 text-xs">
+		<ul class="mb-2 divide-y rounded-lg border text-xs" style="border-color:var(--border)">
 			{#each rb.hosts as h (h.origin)}
-				<li class="flex flex-wrap gap-x-3 gap-y-0.5">
+				<li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2">
 					<a class="pii font-medium hover:underline" href="{h.origin}/robots.txt" target="_blank" rel="noreferrer noopener">{h.origin.replace(/^https?:\/\//, '')}</a>
 					{#if h.state === 'error'}<StatusPill tone="bad">error</StatusPill>{/if}<span class={h.state === 'error' ? 'text-bad' : 'text-muted-foreground'}>{h.state === 'ok' ? `HTTP ${h.status}` : h.state === 'missing' ? `no file (HTTP ${h.status}): everything may be crawled` : `error: ${h.error ?? 'no answer'} (${h.failStreak} read${h.failStreak === 1 ? '' : 's'} in a row)`}</span>
 					{#if h.group}<span class="text-muted-foreground">Googlebot obeys the <code>{h.group}</code> group: {h.rules} rule{h.rules === 1 ? '' : 's'}</span>{:else if h.body != null}<span class="text-muted-foreground">no group applies to Googlebot</span>{/if}
@@ -134,28 +179,21 @@
 		{/each}
 	{/if}
 </section>
-<section class="card mt-6 p-4 text-sm">
+<section id="lastmod" class="card min-w-0 scroll-mt-20 p-4 text-sm">
 	<div class="mb-1 flex flex-wrap items-center gap-2">
 		<h3 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-green" aria-hidden="true"><CalendarClock class="size-3.5" /></span>Are the dates in your sitemap believable?</h3>
-		{#if r.verdict !== 'unknown'}<StatusPill tone={r.verdict === 'bad' ? 'bad' : r.verdict === 'warn' ? 'warn' : 'good'}>{r.verdict === 'good' ? 'looks good' : r.verdict === 'warn' ? 'worth a look' : 'needs fixing'}</StatusPill>{/if}
+		{#if r.verdict !== 'unknown'}<StatusPill tone={r.verdict === 'bad' ? 'bad' : r.verdict === 'warn' ? 'warn' : 'good'}>{verdictLabel}</StatusPill>{/if}
 	</div>
 	<Explainer lead="Google re-crawls using each URL's lastmod, but only if it can trust it.">
 	<p>Google uses each URL's <code>lastmod</code> to decide what to re-crawl, but only when the date is valid and it can trust it: dates that keep claiming changes that did not happen get ignored. This checks yours from the last sitemap read{r.readAt ? ` (${ago(r.readAt)})` : ''}. The thresholds are this app's own rules of thumb, not Google's.</p>
 </Explainer>
-	{#if r.synced}
-		<div class="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-			<span><b class="tnum text-foreground">{fmtInt(r.total)}</b> URLs</span><span><b class="tnum text-foreground">{fmtInt(r.withDate)}</b> with a date</span>
-			<span><b class="tnum text-foreground">{fmtInt(r.distinctDays)}</b> different days</span><span><b class="tnum text-foreground">{fmtInt(r.changedLast7d)}</b> changed in the last 7 days</span>
-			{#if r.oldest}<span>{r.oldest} → {r.newest}</span>{/if}
-		</div>
-	{/if}
 	<ul class="space-y-1.5">{#each r.findings as n}{@const I = noteIcon(n.level)}<li class="flex gap-2 text-xs"><I class="mt-px size-3.5 shrink-0 {noteTone(n.level)}" aria-label={n.level} /><span>{n.text}</span></li>{/each}</ul>
 	{#if r.recrawl.examples.length}
 		<details class="mt-2 text-xs"><summary class="cursor-pointer text-muted-foreground">Pages Google had not re-crawled after their date ({r.recrawl.examples.length} shown)</summary>
 			<ul class="mt-1 space-y-0.5">{#each r.recrawl.examples as e}<li class="pii break-all">{e.url} · dated {e.lastmod}, last crawled {e.lastCrawl}</li>{/each}</ul></details>
 	{/if}
 	<div class="mt-3 border-t pt-3" style="border-color:var(--border)">
-		<form method="POST" action="?/lastmodCompare" use:enhance class="flex flex-wrap items-center gap-3">
+		<form method="POST" action="?/lastmodCompare" use:enhance class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 			<button class="btn btn-sm" disabled={!r.synced || r.withDate === 0} title="Fetches up to {data.lastmod.sample} of your pages and reads the Last-Modified header each sends"><CalendarClock class="size-3.5" />Compare with the pages' own dates</button>
 			<span class="text-xs text-muted-foreground">Fetches up to {data.lastmod.sample} pages from your site (only your own host). Many sites send no such header; then it says it cannot tell.</span>
 		</form>
@@ -166,3 +204,4 @@
 		{/if}
 	</div>
 </section>
+</div>

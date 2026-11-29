@@ -4,7 +4,8 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
-	import Donut from '$lib/components/viz/Donut.svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import DayBars from '$lib/components/viz/DayBars.svelte';
 	import { CalendarClock, FileCheck, FileSearch, RefreshCw } from '@lucide/svelte';
 	import SectionTabs from '$lib/components/SectionTabs.svelte';
@@ -23,11 +24,14 @@
 		underperforming: 'In the top 20 with 200+ impressions but CTR under half of what that position normally earns here',
 		weak: '100+ impressions, no clicks, average position beyond 20'
 	};
+	const CLS_COLOR: Record<string, string> = { dead: 'var(--bad)', 'not-indexed': 'var(--muted-foreground)', fading: 'var(--warn)', underperforming: 'var(--violet)', weak: 'var(--chart-3)' };
 	const tone = { bad: 'text-bad', warn: 'text-warn', good: 'text-good' } as const;
 	const eventText: Record<string, string> = { deindexed: 'No longer indexed', indexed: 'Now indexed', canonical_changed: 'Canonical changed', blocked: 'Blocked by robots.txt', unblocked: 'Unblocked', fetch_error: 'Page fetch problem' };
 	const idx: Record<string, string> = { indexed: 'yes', not_indexed: 'no', unknown: 'unknown', 'not checked': 'not checked' };
 	const rows = $derived(data.classes.rows.filter((r) => cls === 'all' || r.cls === cls).map((r) => ({ ...r, label: labels[r.cls], index: idx[r.index] ?? r.index })));
 	let view = $state('');
+	const evCount = (sev: string) => data.events.filter((e) => e.severity === sev).length;
+	const problemCount = $derived(Object.entries(data.classes.counts).filter(([k]) => k !== 'healthy').reduce((a, [, n]) => a + n, 0));
 </script>
 
 <PageHeader tab="/indexing" title="Indexing" lead="Re-checks your biggest pages with Google and records what changed: de-indexed, newly indexed, blocked.">
@@ -45,113 +49,134 @@
 {#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 
 {#if data.summary.checked}
+	{@const c = data.summary.counts}
 	<!-- not indexed is grey, not red, as in Search Console: some exclusions are deliberate (noindex, a chosen canonical) -->
-	<section class="card mb-4 grid grid-cols-1 gap-6 p-4 md:grid-cols-[minmax(0,20rem)_1fr]">
-		<div>
-			<h3 class="mb-3 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-green" aria-hidden="true"><FileCheck class="size-3.5" /></span>Inspected pages <span class="font-normal text-muted-foreground">· {data.summary.checked}</span></h3>
-			<Donut size={112} center={data.summary.indexedShare != null ? `${(data.summary.indexedShare * 100).toFixed(0)}%` : '–'} sub="indexed" parts={[
-				{ label: 'Indexed', value: data.summary.counts.indexed, color: 'var(--st-good)', note: String(data.summary.counts.indexed) },
-				{ label: 'Not indexed', value: data.summary.counts.not_indexed, color: 'var(--muted-foreground)', note: String(data.summary.counts.not_indexed) },
-				{ label: 'Unknown', value: data.summary.counts.unknown, color: 'var(--border)', note: String(data.summary.counts.unknown) }
-			]} />
-		</div>
-		<div class="min-w-0">
-			<h3 class="mb-3 text-sm font-medium">Each check, by result</h3>
+	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+		<section class="card flex items-center gap-4 p-4" aria-labelledby="ix-h">
+			<ScoreRing value={data.summary.indexedShare != null ? data.summary.indexedShare * 100 : null} size={76} color="var(--st-good)" label={data.summary.indexedShare != null ? `${(data.summary.indexedShare * 100).toFixed(0)}%` : '–'} sub="indexed" title="{c.indexed} of {data.summary.checked} inspected pages indexed" />
+			<div class="min-w-0 flex-1">
+				<h3 id="ix-h" class="flex items-center gap-1.5 text-sm font-medium"><FileCheck class="size-3.5 text-good" aria-hidden="true" />Inspected pages <span class="tnum font-normal text-muted-foreground">· {data.summary.checked}</span></h3>
+				<div class="mt-2"><SegBar tall={false} title="Inspected pages" parts={[{ label: 'Indexed', value: c.indexed, color: 'var(--st-good)' }, { label: 'Not indexed', value: c.not_indexed, color: 'var(--muted-foreground)' }, { label: 'Unknown', value: c.unknown, color: 'var(--border)' }]} /></div>
+			</div>
+		</section>
+		<section class="card min-w-0 p-4 sm:col-span-2" aria-labelledby="ix-days-h">
+			<h3 id="ix-days-h" class="mb-2 text-sm font-medium">Each check, by result</h3>
 			{#if data.history.length > 1}
-				<DayBars days={data.history.map((h) => h.day)} height={120} unit=" pages" series={[{ label: 'Indexed', color: 'var(--st-good)', values: data.history.map((h) => h.indexed) }, { label: 'Not indexed', color: 'var(--muted-foreground)', values: data.history.map((h) => h.notIndexed) }]} />
-			{:else}<EmptyState compact icon={CalendarClock} title="One check so far." text="Bars appear from the second check on; daily monitoring adds one a day." />{/if}
-		</div>
-	</section>
+				<DayBars days={data.history.map((h) => h.day)} height={64} unit=" pages" series={[{ label: 'Indexed', color: 'var(--st-good)', values: data.history.map((h) => h.indexed) }, { label: 'Not indexed', color: 'var(--muted-foreground)', values: data.history.map((h) => h.notIndexed) }]} />
+			{:else}<p class="flex items-center gap-2 py-4 text-xs text-muted-foreground"><CalendarClock class="size-4 shrink-0" aria-hidden="true" />One check so far. Bars appear from the second check on; daily monitoring adds one a day.</p>{/if}
+		</section>
+		<section class="card p-4" aria-labelledby="ix-ev-h">
+			<h3 id="ix-ev-h" class="text-sm font-medium">What changed <span class="tnum font-normal text-muted-foreground">· {data.events.length}</span></h3>
+			{#if data.events.length}
+				<div class="mt-2"><SegBar tall={false} title="Recorded changes" format={(v) => String(v)} parts={[{ label: 'Lost', value: evCount('bad'), color: 'var(--bad)' }, { label: 'Check', value: evCount('warn'), color: 'var(--warn)' }, { label: 'Gained', value: evCount('good'), color: 'var(--good)' }]} /></div>
+				<div class="mt-2 text-xs text-muted-foreground">latest {ago(data.events[0].at)}</div>
+			{:else}<p class="mt-2 text-xs text-muted-foreground">None yet: the first check only records a starting point.</p>{/if}
+		</section>
+	</div>
 {:else}
-	<div class="mb-4"><EmptyState icon={FileSearch} tone="green" title="No pages inspected yet." text="Run a check to ask Google about this site's biggest pages, or switch on daily monitoring.">
+	<div class="card mb-4"><EmptyState compact icon={FileSearch} tone="green" title="No pages inspected yet." text="Run a check to ask Google about this site's biggest pages, or switch on daily monitoring.">
 		<form method="POST" action="?/check" use:enhance><button class="btn btn-primary btn-sm"><RefreshCw class="size-3.5" />Check now</button></form>
 	</EmptyState></div>
 {/if}
 
 <SectionTabs bind:value={view} label="Indexing details" tabs={[
-	{ id: 'monitor', label: 'Monitor results' },
-	{ id: 'sitemaps', label: 'Sitemap coverage' },
-	{ id: 'weak', label: 'Weak and dead URLs' }
+	{ id: 'monitor', label: 'Monitor results', count: data.events.length || null },
+	{ id: 'sitemaps', label: 'Sitemap coverage', count: data.coverage.synced ? data.coverage.neverShown.count || null : null },
+	{ id: 'weak', label: 'Weak and dead URLs', count: problemCount || null }
 ]} />
 {#if view === 'monitor'}
-<div class="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
-	<section class="card p-4">
-		<h2 class="mb-1 font-medium">Why pages are not indexed</h2>
-		{#if data.summary.reasons.length}
-			<div class="mt-2"><BarList items={data.summary.reasons.map((r) => ({ label: r.reason, value: r.count }))} color="var(--muted-foreground)" unit="pages" /></div>
-			<p class="mt-2 text-[11px] text-muted-foreground">Google's own wording. “Crawled, currently not indexed” usually means quality or duplication; “Discovered, currently not indexed” usually means crawl budget or weak internal links; a “duplicate / canonical” reason means another URL was chosen instead.</p>
-		{:else}<p class="text-sm text-muted-foreground">No non-indexed URLs among those inspected.</p>{/if}
-		{#if data.history.length > 1}
-			<div class="mt-3"><LineChart xs={data.history.map((h) => h.day)} height={110} zero={false} format={(v) => v.toFixed(0) + '%'} series={[{ label: 'Indexed share of inspected URLs', color: 'var(--c-clicks)', values: data.history.map((h) => (h.indexed + h.notIndexed ? (h.indexed / (h.indexed + h.notIndexed)) * 100 : null)) }]} /></div>
+<div class="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
+	<section class="card min-w-0 lg:col-span-2 lg:row-span-2" aria-labelledby="ev-h">
+		<h2 id="ev-h" class="px-4 pt-3.5 pb-2 font-medium">What changed</h2>
+		{#if data.events.length}
+			<ShowMore items={data.events} limit={10} noun="changes">
+			{#snippet children(rows)}
+			<ul class="divide-y border-t text-xs">
+				{#each rows as e}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2">
+						<span class="w-36 shrink-0 font-medium whitespace-nowrap {tone[e.severity]}"><span class="mr-1.5 inline-block size-1.5 rounded-full align-middle" style="background:currentColor" aria-hidden="true"></span>{eventText[e.kind] ?? e.kind}</span>
+						<a class="pii min-w-0 flex-1 truncate text-link hover:underline" href={e.url} target="_blank" rel="noreferrer noopener" title={e.url}>{e.url.replace(/^https?:\/\/(www\.)?/, '')}</a>
+						{#if e.detail}<span class="pii max-w-full truncate text-muted-foreground sm:max-w-[16rem]" title={e.detail}>{e.detail}</span>{/if}
+						<span class="tnum ml-auto shrink-0 whitespace-nowrap text-muted-foreground">{ago(e.at)}</span>
+					</li>
+				{/each}
+			</ul>
+			{/snippet}
+			</ShowMore>
+		{:else}
+			<p class="px-4 pb-4 text-sm text-muted-foreground">No changes recorded yet. The first check only records a starting point; changes show up from the second check on.</p>
 		{/if}
 	</section>
-	<section class="card p-4">
-		<h2 class="mb-1 font-medium">Watch list</h2>
+	<section class="card min-w-0 p-4" aria-labelledby="why-h">
+		<h2 id="why-h" class="mb-1 font-medium">Why pages are not indexed</h2>
+		{#if data.summary.reasons.length}
+			<div class="mt-2"><BarList items={data.summary.reasons.map((r) => ({ label: r.reason, value: r.count }))} color="var(--muted-foreground)" unit="pages" limit={5} /></div>
+			<details class="mt-2 text-[11px] text-muted-foreground"><summary class="cursor-pointer select-none">What these mean</summary>
+				<p class="mt-1">Google's own wording. “Crawled, currently not indexed” usually means quality or duplication; “Discovered, currently not indexed” usually means crawl budget or weak internal links; a “duplicate / canonical” reason means another URL was chosen instead.</p>
+			</details>
+		{:else}<p class="text-sm text-muted-foreground">No non-indexed URLs among those inspected.</p>{/if}
+		{#if data.history.length > 1}
+			<div class="mt-3"><LineChart xs={data.history.map((h) => h.day)} height={90} zero={false} format={(v) => v.toFixed(0) + '%'} series={[{ label: 'Indexed share of inspected URLs', color: 'var(--c-clicks)', values: data.history.map((h) => (h.indexed + h.notIndexed ? (h.indexed / (h.indexed + h.notIndexed)) * 100 : null)) }]} /></div>
+		{/if}
+	</section>
+	<section class="card min-w-0 p-4" aria-labelledby="watch-h">
+		<h2 id="watch-h" class="mb-1 font-medium">Watch list <span class="tnum text-sm font-normal text-muted-foreground">· {data.watch.length}</span></h2>
 		<p class="mb-2 text-xs text-muted-foreground">Money pages, key templates, a page you just changed: they are always checked first, even if they get few clicks.</p>
 		<form method="POST" action="?/watchAdd" use:enhance class="mb-2 flex gap-2"><textarea class="input h-9 min-w-0 flex-1 !py-1.5" name="urls" aria-label="Full URLs" placeholder="Full URLs, one per line"></textarea><button class="btn">Add</button></form>
-		<ShowMore items={data.watch} limit={8} noun="URLs">
+		<ShowMore items={data.watch} limit={6} noun="URLs">
 			{#snippet children(rows)}
 				<ul class="space-y-1 text-xs">{#each rows as u (u)}<li class="flex items-center gap-2"><span class="pii min-w-0 flex-1 truncate">{u.replace(/^https?:\/\/(www\.)?/, '')}</span><form method="POST" action="?/watchRemove" use:enhance><input type="hidden" name="url" value={u} /><button class="text-muted-foreground hover:text-[color:var(--bad)]" aria-label="Remove">✕</button></form></li>{:else}<li class="text-muted-foreground">Nothing pinned yet.</li>{/each}</ul>
 			{/snippet}
 		</ShowMore>
 	</section>
 </div>
-
-<section class="mb-5">
-	<h2 class="mb-1 font-medium">What changed</h2>
-	{#if data.events.length}
-		<ShowMore items={data.events} limit={10} noun="changes">
-		{#snippet children(rows)}
-		<div class="card overflow-x-auto"><table class="w-full"><thead><tr><th class="th">When</th><th class="th">Change</th><th class="th">URL</th><th class="th">Detail</th></tr></thead><tbody>
-			{#each rows as e}
-				<tr><td class="td whitespace-nowrap text-xs text-muted-foreground">{ago(e.at)}</td><td class="td whitespace-nowrap text-xs font-medium {tone[e.severity]}">{eventText[e.kind] ?? e.kind}</td>
-					<td class="td pii max-w-[26rem] truncate text-xs"><a class="text-link hover:underline" href={e.url} target="_blank" rel="noreferrer noopener">{e.url.replace(/^https?:\/\/(www\.)?/, '')}</a></td><td class="td pii max-w-[22rem] truncate text-xs text-muted-foreground">{e.detail ?? ''}</td></tr>
-			{/each}
-		</tbody></table></div>
-		{/snippet}
-		</ShowMore>
-	{:else}
-		<div class="card p-4 text-sm text-muted-foreground">No changes recorded yet. The first check only records a starting point; changes show up from the second check on.</div>
-	{/if}
-</section>
 {:else if view === 'sitemaps'}
+{@const cv = data.coverage}
 <section class="mb-5">
-	<div class="mb-1 flex flex-wrap items-center gap-3">
+	<div class="mb-2 flex flex-wrap items-center gap-3">
 		<h2 class="font-medium">Sitemap coverage</h2>
-		<span class="text-xs text-muted-foreground">{data.coverage.fetchedAt ? 'sitemaps read ' + ago(data.coverage.fetchedAt) : 'not read yet'}</span>
-		<form method="POST" action="?/sitemapRefresh" use:enhance class="ml-auto"><button class="btn">Read sitemaps now</button></form>
+		<span class="text-xs text-muted-foreground">{cv.fetchedAt ? 'sitemaps read ' + ago(cv.fetchedAt) : 'not read yet'}</span>
+		<form method="POST" action="?/sitemapRefresh" use:enhance class="ml-auto"><button class="btn btn-sm"><RefreshCw class="size-3.5" />Read sitemaps now</button></form>
 	</div>
-	<form method="POST" action="?/sitemapAuto" use:enhance class="mb-2 flex flex-wrap items-center gap-2 text-sm">
-		<input type="hidden" name="on" value={data.sitemapAuto ? '0' : '1'} />
-		<span class="chip {data.sitemapAuto ? 'chip-on' : ''}">Auto resubmit: {data.sitemapAuto ? 'on' : 'off'}</span>
-		<button class="btn btn-sm {data.sitemapAuto ? '' : 'btn-primary'}">{data.sitemapAuto ? 'Switch off' : 'Resubmit when pages change'}</button>
-		<span class="text-xs text-muted-foreground">After a sitemap read finds new or changed pages, submit the sitemaps to Search Console again (once a day at most). Google decides when it reads them, so this is a nudge, not a guarantee.</span>
-	</form>
-	{#if data.bingLinked}
-		<form method="POST" action="?/bingAuto" use:enhance class="mb-2 flex flex-wrap items-center gap-2 text-sm">
-			<input type="hidden" name="on" value={data.bingAuto ? '0' : '1'} />
-			<span class="chip {data.bingAuto ? 'chip-on' : ''}">Send to Bing: {data.bingAuto ? 'on' : 'off'}</span>
-			<button class="btn btn-sm {data.bingAuto ? '' : 'btn-primary'}">{data.bingAuto ? 'Switch off' : 'Send new pages to Bing'}</button>
-			<span class="text-xs text-muted-foreground">Sends the new and changed pages to Bing's URL submission, within its daily allowance. No key file needed; skipped while IndexNow auto-submit is on.</span>
-		</form>
-	{/if}
 	<Explainer lead="Sitemap URLs that never got an impression are where indexing problems hide.">
-	<p>Compares the URLs in your submitted sitemaps with the pages Search Console has shown in the last {data.coverage.window.days} days. A sitemap URL that never got a single impression is where indexing problems hide: Google may not have indexed it, or indexed it and found it useless. The first group is checked first by the indexing monitor.</p>
+	<p>Compares the URLs in your submitted sitemaps with the pages Search Console has shown in the last {cv.window.days} days. A sitemap URL that never got a single impression is where indexing problems hide: Google may not have indexed it, or indexed it and found it useless. The first group is checked first by the indexing monitor.</p>
 </Explainer>
-	{#if data.coverage.error}<p class="mb-2 text-xs text-warn">{data.coverage.error}</p>{/if}
-	{#if !data.coverage.synced}
-		<div class="card p-4 text-sm text-muted-foreground">No sitemap has been read yet. Submit one in Search Console (see the Sitemaps tab) and click “Read sitemaps now”.</div>
+	{#if cv.error}<p class="mb-2 text-xs text-warn">{cv.error}</p>{/if}
+	{#if cv.synced && !cv.window.complete}<p class="mb-2 text-xs text-warn">Search Console history for this window is still downloading, so “never shown” may overstate.</p>{/if}
+	<div class="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	{#if !cv.synced}
+		<div class="card p-4 text-sm text-muted-foreground sm:col-span-1 lg:col-span-3">No sitemap has been read yet. Submit one in Search Console (see the Sitemaps tab) and click “Read sitemaps now”.</div>
 	{:else}
-		{#if !data.coverage.window.complete}<p class="mb-2 text-xs text-warn">Search Console history for this window is still downloading, so “never shown” may overstate.</p>{/if}
-		<div class="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-			<div class="card px-3 py-2"><div class="text-xs text-muted-foreground">URLs in sitemaps</div><div class="tnum text-xl font-semibold">{data.coverage.totalUrls.toLocaleString('en-US')}</div>{#if data.coverage.truncated}<div class="text-[11px] text-warn">cut off at the limit</div>{/if}</div>
-			<div class="card px-3 py-2"><div class="text-xs text-muted-foreground">Shown in Search</div><div class="tnum text-xl font-semibold text-good">{data.coverage.shown.toLocaleString('en-US')}</div><div class="text-[11px] text-muted-foreground">{data.coverage.totalUrls ? Math.round((data.coverage.shown / data.coverage.totalUrls) * 100) : 0}% of the sitemap</div></div>
-			<div class="card px-3 py-2"><div class="text-xs text-muted-foreground">Never shown</div><div class="tnum text-xl font-semibold {data.coverage.neverShown.count ? 'text-bad' : ''}">{data.coverage.neverShown.count.toLocaleString('en-US')}</div>{#if data.coverage.neverShown.tooNew}<div class="text-[11px] text-muted-foreground">+{data.coverage.neverShown.tooNew} too new to judge</div>{/if}</div>
-			<div class="card px-3 py-2"><div class="text-xs text-muted-foreground">Earn clicks, not in sitemap</div><div class="tnum text-xl font-semibold {data.coverage.notInSitemap.count ? 'text-warn' : ''}">{data.coverage.notInSitemap.count.toLocaleString('en-US')}</div><div class="text-[11px] text-muted-foreground">{data.coverage.notInSitemap.clicks.toLocaleString('en-US')} clicks</div></div>
-		</div>
-		<div class="grid grid-cols-1 gap-4 2xl:grid-cols-2">
-			<div><h3 class="mb-1 text-sm font-medium">Never shown (newest first)</h3><DataTable rows={data.coverage.neverShown.sample} cols={[{ key: 'url', label: 'URL', type: 'link' }, { key: 'lastmod', label: 'Sitemap date', type: 'text' }, { key: 'index', label: 'Indexed?', type: 'text' }]} sortKey="lastmod" filterable={false} pageSize={10} empty="Every sitemap URL has been shown at least once." /></div>
-			<div><h3 class="mb-1 text-sm font-medium">Earning clicks but missing from every sitemap</h3><DataTable rows={data.coverage.notInSitemap.sample} cols={[{ key: 'url', label: 'URL', type: 'link' }, { key: 'clicks', label: 'Clicks', type: 'int' }, { key: 'impressions', label: 'Impressions', type: 'int' }]} sortKey="clicks" filterable={false} pageSize={10} empty="Every page that earns clicks is in a sitemap." /></div>
+		<section class="card flex items-center gap-4 p-4 sm:col-span-2" aria-labelledby="cov-h">
+				<ScoreRing value={cv.shown} max={Math.max(1, cv.totalUrls)} size={76} color="var(--st-good)" label="{cv.totalUrls ? Math.round((cv.shown / cv.totalUrls) * 100) : 0}%" sub="shown" title="{cv.shown} of {cv.totalUrls} sitemap URLs shown in Search" />
+				<div class="min-w-0 flex-1">
+					<h3 id="cov-h" class="text-sm font-medium">URLs in sitemaps <span class="tnum font-normal text-muted-foreground">· {cv.totalUrls.toLocaleString('en-US')}</span>{#if cv.truncated}<span class="ml-1 text-[11px] font-normal text-warn">cut off at the limit</span>{/if}</h3>
+					<div class="mt-2"><SegBar tall={false} title="Sitemap URLs" parts={[{ label: 'Shown in Search', value: cv.shown, color: 'var(--st-good)' }, { label: 'Never shown', value: cv.neverShown.count, color: 'var(--bad)' }, { label: 'Too new to judge', value: cv.neverShown.tooNew ?? 0, color: 'var(--border)' }]} /></div>
+				</div>
+			</section>
+			<div class="card px-4 py-3"><div class="text-xs text-muted-foreground">Earn clicks, not in sitemap</div><div class="tnum text-2xl font-semibold {cv.notInSitemap.count ? 'text-warn' : ''}">{cv.notInSitemap.count.toLocaleString('en-US')}</div><div class="text-[11px] text-muted-foreground">{cv.notInSitemap.clicks.toLocaleString('en-US')} clicks</div></div>
+	{/if}
+			<section class="card space-y-2.5 p-4 text-sm" aria-label="Automatic submission">
+				<form method="POST" action="?/sitemapAuto" use:enhance class="flex flex-wrap items-center gap-2">
+					<input type="hidden" name="on" value={data.sitemapAuto ? '0' : '1'} />
+					<span class="chip {data.sitemapAuto ? 'chip-on' : ''}">Auto resubmit: {data.sitemapAuto ? 'on' : 'off'}</span>
+					<button class="btn btn-xs {data.sitemapAuto ? '' : 'btn-primary'}">{data.sitemapAuto ? 'Switch off' : 'Resubmit when pages change'}</button>
+					<details class="w-full text-xs text-muted-foreground"><summary class="cursor-pointer select-none">What this does</summary><p class="mt-1">After a sitemap read finds new or changed pages, submit the sitemaps to Search Console again (once a day at most). Google decides when it reads them, so this is a nudge, not a guarantee.</p></details>
+				</form>
+				{#if data.bingLinked}
+					<form method="POST" action="?/bingAuto" use:enhance class="flex flex-wrap items-center gap-2 border-t pt-2.5">
+						<input type="hidden" name="on" value={data.bingAuto ? '0' : '1'} />
+						<span class="chip {data.bingAuto ? 'chip-on' : ''}">Send to Bing: {data.bingAuto ? 'on' : 'off'}</span>
+						<button class="btn btn-xs {data.bingAuto ? '' : 'btn-primary'}">{data.bingAuto ? 'Switch off' : 'Send new pages to Bing'}</button>
+						<details class="w-full text-xs text-muted-foreground"><summary class="cursor-pointer select-none">What this does</summary><p class="mt-1">Sends the new and changed pages to Bing's URL submission, within its daily allowance. No key file needed; skipped while IndexNow auto-submit is on.</p></details>
+					</form>
+				{/if}
+			</section>
+	</div>
+	{#if cv.synced}
+		<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+			<div class="min-w-0"><h3 class="mb-1 text-sm font-medium">Never shown (newest first)</h3><DataTable rows={cv.neverShown.sample} cols={[{ key: 'url', label: 'URL', type: 'link' }, { key: 'lastmod', label: 'Sitemap date', type: 'text' }, { key: 'index', label: 'Indexed?', type: 'text' }]} sortKey="lastmod" filterable={false} pageSize={8} empty="Every sitemap URL has been shown at least once." /></div>
+			<div class="min-w-0"><h3 class="mb-1 text-sm font-medium">Earning clicks but missing from every sitemap</h3><DataTable rows={cv.notInSitemap.sample} cols={[{ key: 'url', label: 'URL', type: 'link' }, { key: 'clicks', label: 'Clicks', type: 'int' }, { key: 'impressions', label: 'Impressions', type: 'int' }]} sortKey="clicks" filterable={false} pageSize={8} empty="Every page that earns clicks is in a sitemap." /></div>
 		</div>
 		<p class="mt-2 text-[11px] text-muted-foreground">URLs are compared without scheme, www, query string or trailing slash. A page missing from the sitemap may be a parameter or canonical variant rather than a real omission.</p>
 	{/if}
@@ -161,15 +186,18 @@
 	<h2 class="mb-1 font-medium">Weak and dead URLs</h2>
 	<p class="mb-2 max-w-3xl text-xs text-muted-foreground">Every page Search Console has shown, classed by how it is doing against the previous {data.days} days (cut-offs are my own, chosen to be conservative). A page that never got an impression is invisible to Search Console; compare with your sitemap to find those.</p>
 	{#if !data.classes.comparable}<p class="mb-2 text-xs text-warn">“Dead” and “fading” are not judged yet: {data.classes.reason}</p>{/if}
-	<div class="seg mb-3" role="group" aria-label="Which problems">
-		<button class="seg-item {cls === 'all' ? 'seg-on' : ''}" aria-pressed={cls === 'all'} onclick={() => (cls = 'all')}>All problems {Object.entries(data.classes.counts).filter(([k]) => k !== 'healthy').reduce((a, [, n]) => a + n, 0)}</button>
-		{#each Object.keys(labels) as k}
-			{@const n = data.classes.counts[k as keyof typeof data.classes.counts]}
-			<button class="seg-item {cls === k ? 'seg-on' : ''}" aria-pressed={cls === k} onclick={() => (cls = k)} title={help[k]}>{labels[k]} {n}{#if data.classes.lost[k]} <span class="text-bad">(−{data.classes.lost[k].toLocaleString('en-US')} clicks)</span>{/if}</button>
-		{/each}
-		<span class="chip text-muted-foreground">Healthy {data.classes.counts.healthy}</span>
+	<div class="card mb-3 p-4">
+		<SegBar title="Pages by class" format={(v) => `${v} page${v === 1 ? '' : 's'}`} parts={[...Object.keys(labels).map((k) => ({ label: labels[k], value: data.classes.counts[k as keyof typeof data.classes.counts], color: CLS_COLOR[k], hint: help[k] })), { label: 'Healthy', value: data.classes.counts.healthy, color: 'var(--st-good)' }]} legend={false} />
+		<div class="seg mt-3" role="group" aria-label="Which problems">
+			<button class="seg-item {cls === 'all' ? 'seg-on' : ''}" aria-pressed={cls === 'all'} onclick={() => (cls = 'all')}>All problems {problemCount}</button>
+			{#each Object.keys(labels) as k}
+				{@const n = data.classes.counts[k as keyof typeof data.classes.counts]}
+				<button class="seg-item gap-1.5 {cls === k ? 'seg-on' : ''}" aria-pressed={cls === k} onclick={() => (cls = k)} title={help[k]}><span class="size-2 rounded-full" style="background:{CLS_COLOR[k]}" aria-hidden="true"></span>{labels[k]} {n}{#if data.classes.lost[k]} <span class="text-bad">(−{data.classes.lost[k].toLocaleString('en-US')} clicks)</span>{/if}</button>
+			{/each}
+			<span class="chip gap-1.5 text-muted-foreground"><span class="size-2 rounded-full" style="background:var(--st-good)" aria-hidden="true"></span>Healthy {data.classes.counts.healthy}</span>
+		</div>
 	</div>
 	{#if cls !== 'all'}<p class="mb-2 text-xs text-muted-foreground">{help[cls]}.</p>{/if}
-	<DataTable {rows} cols={[{ key: 'page', label: 'Page', type: 'link' }, { key: 'label', label: 'Class', type: 'text' }, { key: 'clicks', label: 'Clicks', type: 'int' }, { key: 'prevClicks', label: 'Before', type: 'int' }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'position', label: 'Position', type: 'pos' }, { key: 'index', label: 'Indexed?', type: 'text' }]} sortKey="prevClicks" empty="No problem pages in this period." />
+	<DataTable {rows} cols={[{ key: 'page', label: 'Page', type: 'link' }, { key: 'label', label: 'Class', type: 'text' }, { key: 'clicks', label: 'Clicks', type: 'int' }, { key: 'prevClicks', label: 'Before', type: 'int' }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'position', label: 'Position', type: 'pos' }, { key: 'index', label: 'Indexed?', type: 'text' }]} sortKey="prevClicks" pageSize={15} empty="No problem pages in this period." />
 </section>
 {/if}
