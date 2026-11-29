@@ -95,7 +95,6 @@
 
 	{#if d.top.length}
 		<h2 id="top" class="mb-1 flex scroll-mt-20 items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><ListChecks class="size-3.5" /></span>Do this first</h2>
-		{@const maxImpact = Math.max(1, ...d.top.map((t) => t.impact ?? 0))}
 		<div class="card mb-5 overflow-hidden [&>button]:mb-3 [&>button]:ml-3">
 			<ShowMore items={d.top} limit={5} noun="items">
 				{#snippet children(rows)}
@@ -104,7 +103,7 @@
 							<tr><td class="td tnum !py-2 w-8 text-muted-foreground">{i + 1}</td>
 								<td class="td !py-2"><a class="hover:underline" class:pii={NAMES_TARGETS.has(t.type as ActionType)} href={t.href}>{t.title}</a>{#if t.blocking}<span class="ml-2"><StatusPill tone="bad">blocking</StatusPill></span>{/if}</td>
 								<td class="td !py-2 text-xs text-muted-foreground"><div class="flex items-center gap-2"><SiteAvatar name={t.site} siteId={t.siteId} class="!size-5 !rounded-md !text-[10px]" /><span class="pii">{t.site}</span></div></td>
-								<td class="td tnum !py-2 whitespace-nowrap text-right text-xs {t.impact != null ? 'cellbar' : ''}" style="--w:{(t.impact ?? 0) / maxImpact}">{t.impact != null ? `≈ ${fmtInt(t.impact)} clicks / 28d` : 'no estimate'}</td></tr>
+								<td class="td tnum !py-2 whitespace-nowrap text-right text-xs">{t.impact != null ? `≈ ${fmtInt(t.impact)} clicks / 28d` : 'no estimate'}</td></tr>
 						{/each}
 					</tbody></table></div>
 				{/snippet}
