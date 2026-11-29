@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { Bell, BellOff, Mail, Pencil, Plus, RefreshCw, Send, ShieldCheck, Sliders, Trash2, Webhook } from '@lucide/svelte';
+	import { Bell, BellOff, Check, Mail, MonitorSmartphone, Pencil, Plus, RefreshCw, Send, ShieldCheck, Sliders, Trash2, Webhook, X } from '@lucide/svelte';
 	import AlertList from '$lib/components/AlertList.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
 	let { data } = $props();
 	let checking = $state(false);
 	let kind = $state('clicks_drop');
@@ -34,11 +36,21 @@
 	const onCount = $derived(data.rules.filter((r) => r.enabled).length);
 	let adding = $state(false);
 	let editing = $state<number | null>(null);
+	/** Colour per alert state, for the history bar. */
+	const TAB_COLOR: Record<string, string> = { open: 'var(--bad)', resolved: 'var(--good)', dismissed: 'var(--muted-foreground)', cleared: 'var(--ord-3)' };
+	const shownTabs = $derived(tabs.filter(([key]) => key !== 'cleared' || data.counts.cleared || data.show === 'cleared'));
+	const totalAlerts = $derived(tabs.reduce((a, [key]) => a + (data.counts[key] ?? 0), 0));
+	const goodNews = $derived(data.rules.filter((r) => r.positive).length);
+	const channels = $derived([
+		{ label: 'In the app', on: true, icon: MonitorSmartphone, note: 'always' },
+		{ label: data.webhook.site ? 'Own webhook' : data.webhook.global ? 'Default webhook' : 'Webhook', on: !!(data.webhook.site || data.webhook.global), icon: Webhook, note: data.webhook.site || data.webhook.global ? FORMAT[data.webhook.format ?? ''] ?? 'on' : 'not set' },
+		{ label: 'Email', on: !!(data.email.configured && data.email.recipients), icon: Mail, note: data.email.configured ? (data.email.recipients ? `${data.email.recipients} recipient${data.email.recipients === 1 ? '' : 's'}` : 'no recipients') : 'not set up' }
+	]);
 	const windowText = (r: { kind: string; windowDays: number }) => (r.kind === 'deindexed' ? `last ${r.windowDays} days` : `over ${r.windowDays} days`);
 </script>
 
 {#snippet ruleRow(r: (typeof data.rules)[number])}
-	<form id="rule-{r.id}" method="POST" action="?/rule" use:enhance={() => async ({ update }) => { await update({ reset: false }); editing = null; }} class="scroll-mt-20 target:bg-accent/60 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
+	<form id="rule-{r.id}" method="POST" action="?/rule" use:enhance={() => async ({ update }) => { await update({ reset: false }); editing = null; }} class="scroll-mt-20 target:bg-accent/60 flex h-full flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2">
 		<input type="hidden" name="id" value={r.id} />
 		<label class="relative inline-flex shrink-0 cursor-pointer items-center" title={r.enabled ? 'On: click to switch off' : 'Off: click to switch on'}>
 			<input type="hidden" name="enabled" value="0" />
@@ -75,31 +87,59 @@
 	<p>An alert is sent once when it opens and ends by itself when the condition stops. Resolve or dismiss it to close it sooner; the rule then stays quiet until the condition has ended and starts again. Only Slack and Discord addresses can be set here; any other webhook goes in DIGEST_WEBHOOK_URL. With SMTP set up in .env, alerts are emailed as well.</p>
 </PageHeader>
 
-<div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-	<nav class="seg" aria-label="Which alerts">
-		{#each tabs as [key, label] (key)}
-			{#if key !== 'cleared' || data.counts.cleared || data.show === 'cleared'}
-				<a class="seg-item {data.show === key ? 'seg-on' : ''}" aria-current={data.show === key ? 'page' : undefined} href={showHref(key)} data-sveltekit-noscroll>{label} · <span class="tnum">{data.counts[key]}</span></a>
-			{/if}
-		{/each}
-	</nav>
-	<div class="flex items-center gap-1.5 text-xs text-muted-foreground sm:ml-auto">
-		{#if destination.length}
-			{#if data.webhook.site || data.webhook.global}<Webhook class="size-3.5 shrink-0" />{:else}<Mail class="size-3.5 shrink-0" />{/if}
-			<span>Alerts post to <span class="font-medium text-foreground">{destination.join(' and ')}</span></span>
-		{:else}
-			<BellOff class="size-3.5 shrink-0" /><span>Alerts show here only</span>
-		{/if}
-		<span aria-hidden="true">·</span><a class="text-link hover:underline" href="#where">Change</a>
-	</div>
+<!-- At a glance: how many alerts and of which kind (the chips switch the list below), the rules that are on, and where alerts go. -->
+<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<section class="card p-4 sm:col-span-2" aria-labelledby="hist-h">
+		<div class="mb-2 flex items-baseline gap-2">
+			<h2 id="hist-h" class="text-sm font-medium">Alerts</h2>
+			<span class="tnum text-2xl leading-none font-semibold tracking-tight {data.openNow.problems ? 'text-bad' : ''}">{data.openNow.open}</span><span class="text-xs text-muted-foreground">open{#if data.openNow.problems} · {data.openNow.problems} problem{data.openNow.problems === 1 ? '' : 's'}{/if} · {totalAlerts} in all</span>
+		</div>
+		{#if totalAlerts}<SegBar tall={false} legend={false} title="Alerts by state" format={(v) => `${v} alert${v === 1 ? '' : 's'}`} parts={shownTabs.map(([key, label]) => ({ label, value: data.counts[key] ?? 0, color: TAB_COLOR[key] }))} />
+		{:else}<div class="h-2 rounded-full bg-muted" aria-hidden="true"></div>{/if}
+		<nav class="seg mt-2.5" aria-label="Which alerts">
+			{#each shownTabs as [key, label] (key)}
+				<a class="seg-item gap-1.5 {data.show === key ? 'seg-on' : ''}" aria-current={data.show === key ? 'page' : undefined} href={showHref(key)} data-sveltekit-noscroll><span class="size-2 rounded-full" style="background:{TAB_COLOR[key]}" aria-hidden="true"></span>{label} · <span class="tnum">{data.counts[key]}</span></a>
+			{/each}
+		</nav>
+	</section>
+	<section class="card flex items-center gap-4 p-4" aria-labelledby="rules-h">
+		<ScoreRing value={onCount} max={Math.max(1, data.rules.length)} size={68} color="var(--good)" label={String(onCount)} sub="of {data.rules.length} on" title="{onCount} of {data.rules.length} rules on" />
+		<div class="min-w-0 text-sm">
+			<h2 id="rules-h" class="font-medium">Rules</h2>
+			<div class="tnum mt-0.5 text-xs text-muted-foreground">{builtin.length} built-in · {custom.length} custom</div>
+			<div class="tnum mt-0.5 text-xs text-muted-foreground">{goodNews} for good news · checked hourly</div>
+		</div>
+	</section>
+	<section class="card p-4" aria-labelledby="dest-h">
+		<div class="mb-2 flex items-baseline gap-2"><h2 id="dest-h" class="text-sm font-medium">Delivery</h2><a class="ml-auto text-xs text-link hover:underline" href="#where">Change</a></div>
+		<ul class="space-y-1.5 text-xs">
+			{#each channels as c (c.label)}
+				{@const I = c.icon}
+				<li class="flex items-center gap-2 {c.on ? '' : 'text-muted-foreground'}"><I class="size-3.5 shrink-0" aria-hidden="true" /><span class="font-medium">{c.label}</span><span class="ml-auto">{c.note}</span>{#if c.on}<Check class="size-3.5 text-good" aria-label="on" />{:else}<X class="size-3.5" aria-label="off" />{/if}</li>
+			{/each}
+		</ul>
+		<div class="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+			{#if destination.length}<span>Alerts post to <span class="font-medium text-foreground">{destination.join(' and ')}</span></span>{:else}<BellOff class="size-3 shrink-0" aria-hidden="true" /><span>Alerts show here only</span>{/if}
+		</div>
+	</section>
 </div>
 
-<AlertList alerts={data.alerts} cards={data.cards} showSite={false} empty={EMPTY[data.show]} />
+{#if data.alerts.length}
+	<AlertList alerts={data.alerts} cards={data.cards} showSite={false} empty={EMPTY[data.show]} />
+{:else}
+	<div class="card flex items-center gap-3 px-4 py-3">
+		<span class="ibadge ibadge-sm tone-green shrink-0" aria-hidden="true"><Check class="size-3.5" /></span>
+		<div class="min-w-0"><div class="text-sm font-medium">{EMPTY[data.show]}</div><div class="text-xs text-muted-foreground">Rules are checked every hour; anything that crosses a threshold shows up here.</div></div>
+	</div>
+{/if}
 
-<h3 class="mt-6 mb-2 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><ShieldCheck class="size-3.5" /></span>Built-in rules <span class="font-normal text-muted-foreground">· on for every site; switch one off or edit its threshold</span></h3>
-<div class="divide-y rounded-xl border bg-card" style="border-color:var(--border)">{#each builtin as r (r.id)}{@render ruleRow(r)}{/each}</div>
+<h3 class="mt-6 mb-2 flex flex-wrap items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><ShieldCheck class="size-3.5" /></span>Built-in rules <span class="font-normal text-muted-foreground">· on for every site; switch one off or edit its threshold</span></h3>
+<div class="grid grid-cols-1 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-2" style="border-color:var(--border)">{#each builtin as r (r.id)}<div class="bg-card">{@render ruleRow(r)}</div>{/each}{#if builtin.length % 2}<div class="hidden bg-card lg:block" aria-hidden="true"></div>{/if}</div>
 
-<h3 class="mt-6 mb-2 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Sliders class="size-3.5" /></span>Custom alerts <span class="font-normal text-muted-foreground">· {custom.length} of 20; watch part of the site</span></h3>
+<div class="mt-6 grid grid-cols-1 gap-x-4 gap-y-6 lg:grid-cols-2">
+<div class="min-w-0">
+
+<h3 class="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Sliders class="size-3.5" /></span>Custom alerts <span class="font-normal text-muted-foreground">· {custom.length} of 20; watch part of the site</span></h3>
 {#if custom.length}
 	<div class="mb-3 divide-y rounded-xl border bg-card" style="border-color:var(--border)">
 		{#each custom as r (r.id)}
@@ -137,7 +177,9 @@
 </form>
 {/if}
 
-<h3 id="where" class="mt-6 mb-2 flex scroll-mt-20 items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><Send class="size-3.5" /></span>Where alerts go</h3>
+</div>
+<div class="min-w-0">
+<h3 id="where" class="mb-2 flex scroll-mt-20 items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><Send class="size-3.5" /></span>Where alerts go</h3>
 <div class="card p-4 text-sm">
 	<div class="mb-3 flex flex-wrap gap-2">
 		<StatusPill tone="info">In the app</StatusPill>
@@ -151,7 +193,7 @@
 	</p>
 	{#if data.canAdmin}
 		<form method="POST" action="?/webhook" use:enhance class="flex flex-wrap items-center gap-2">
-			<input class="input w-[min(32rem,100%)] font-mono text-xs" name="url" type="url" placeholder="https://hooks.slack.com/services/… or https://discord.com/api/webhooks/…" aria-label="Slack or Discord webhook for this site" />
+			<input class="input min-w-0 flex-1 basis-64 font-mono text-xs" name="url" type="url" placeholder="https://hooks.slack.com/services/… or https://discord.com/api/webhooks/…" aria-label="Slack or Discord webhook for this site" />
 			<button class="btn">Use for this site</button>
 			{#if data.webhook.site}<button class="btn text-muted-foreground" name="remove" value="1">Use the default</button>{/if}
 		</form>
@@ -159,7 +201,7 @@
 		<div class="mt-4 border-t pt-3" style="border-color:var(--border)">
 			{#if data.email.configured}
 				<form method="POST" action="?/emails" use:enhance class="flex flex-wrap items-center gap-2">
-					<input class="input w-[min(32rem,100%)] text-xs" name="emails" value={data.email.site} placeholder={data.email.defaults ? `Empty = the ${data.email.defaults} default address${data.email.defaults === 1 ? '' : 'es'} (ALERT_EMAIL_TO)` : 'you@example.com, team@example.com'} aria-label="Email this site's alerts to" />
+					<input class="input min-w-0 flex-1 basis-64 text-xs" name="emails" value={data.email.site} placeholder={data.email.defaults ? `Empty = the ${data.email.defaults} default address${data.email.defaults === 1 ? '' : 'es'} (ALERT_EMAIL_TO)` : 'you@example.com, team@example.com'} aria-label="Email this site's alerts to" />
 					<button class="btn">Save emails</button>
 				</form>
 				<p class="mt-1 text-xs text-muted-foreground">Alerts are also emailed, one message per site per check, up to 10 addresses.</p>
@@ -169,4 +211,5 @@
 		</div>
 	{:else}<p class="text-xs text-muted-foreground">An admin can send this site's alerts to its own Slack channel or Discord.</p>{/if}
 </div>
-
+</div>
+</div>

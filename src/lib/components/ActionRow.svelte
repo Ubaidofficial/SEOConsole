@@ -10,8 +10,9 @@
 	/**
 	 * One finding as a single row of a list: rank, kind, title, the estimate as a bar on the list's shared scale, and the controls. What
 	 * to do and why open under it on click, so a long list scans in one screen. `sameAs` points to an earlier row with the same steps.
+	 * `site` (with `siteHref`) names the site the finding belongs to, for lists that mix sites: a chip from md up, plain text on a phone.
 	 */
-	let { a, rank, max = null, restore = false, sameAs = null, note = '' }: { a: ActionItem; rank: number; max?: number | null; restore?: boolean; sameAs?: number | null; note?: string } = $props();
+	let { a, rank, max = null, restore = false, sameAs = null, note = '', site = null, siteHref = null }: { a: ActionItem; rank: number; max?: number | null; restore?: boolean; sameAs?: number | null; note?: string; site?: string | null; siteHref?: string | null } = $props();
 	let open = $state(false);
 	const names = $derived(NAMES_TARGETS.has(a.type));
 	const conf = { high: 'text-good', medium: 'text-muted-foreground', low: 'text-warn' } as const;
@@ -30,11 +31,13 @@
 			<span class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
 				{#if a.blocking}<Tip text={BLOCKING_EXPLAIN}><span class="font-medium text-bad">Blocking</span></Tip><span aria-hidden="true">·</span>{/if}
 				<span>{TYPE_LABEL[a.type]}</span>
+				{#if site}<span class="inline-flex min-w-0 items-center gap-x-1.5 md:hidden"><span aria-hidden="true">·</span><span class="pii max-w-40 truncate">{site}</span></span>{/if}
 				<span class="hidden items-center gap-x-1.5 sm:inline-flex"><span aria-hidden="true">·</span><Tip text={CONFIDENCE_EXPLAIN[a.confidence]}><span class={conf[a.confidence]}>{a.confidence} confidence</span></Tip><span aria-hidden="true">·</span><Tip text={EFFORT_EXPLAIN[a.effort]}><span>{a.effort} effort</span></Tip></span>
 				{#if a.impact != null}<span class="tnum sm:hidden">· ≈ {fmtCompact(Math.round(a.impact))} clicks</span>{/if}
 				{#if note}<span aria-hidden="true">·</span><span>{note}</span>{/if}
 			</span>
 		</button>
+		{#if site}<a class="chip pii hidden max-w-44 shrink-0 truncate md:inline-block" href={siteHref ?? '#'} title={site}>{site}</a>{/if}
 		<Tip text={IMPACT_EXPLAIN}>
 			<span class="hidden w-28 shrink-0 text-right sm:block">
 				{#if a.impact != null}
