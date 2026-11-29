@@ -663,6 +663,10 @@ describe('the Actions pages', () => {
 		}
 		expect(g).toMatch(/All sites/);
 		expect(s).not.toMatch(/\{t\}<\/button>/); // the raw type slug is no longer the label
-		expect(readFileSync('src/lib/components/ActionCard.svelte', 'utf8')).toMatch(/<details[^>]*>.*evidence \(/s);
+		// both pages list findings as compact rows; why and the evidence stay folded until the row is opened
+		for (const t of [g, s]) expect(t).toMatch(/<ActionRow\b/);
+		const row = readFileSync('src/lib/components/ActionRow.svelte', 'utf8');
+		expect(row).toMatch(/aria-expanded=\{open\}/);
+		expect(row).toMatch(/\{#if open\}[\s\S]*a\.why[\s\S]*a\.evidence/);
 	});
 });
