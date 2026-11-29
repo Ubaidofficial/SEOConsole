@@ -2,13 +2,16 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import { X, Plus, Target, Lightbulb, ListPlus, Download, Search } from '@lucide/svelte';
+	import { X, Plus, Target, Lightbulb, ListPlus, Download, Search, ChevronDown, ChevronUp } from '@lucide/svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import RankSpark from '$lib/components/RankSpark.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { isBranded } from '$lib/analytics';
 	import { pagePath } from '$lib/rules';
 	import { fmtInt } from '$lib/format';
+	import { POSITION_BUCKETS } from '$lib/plan';
 	let { data } = $props();
 
 	let sort = $state<'latest' | 'change' | 'clicks' | 'query'>('latest');
@@ -55,6 +58,9 @@
 				: (a.week ?? a.latest?.position ?? 999) - (b.week ?? b.latest?.position ?? 999)
 			);
 	});
+	const PAGE = 15;
+	let showAll = $state(false);
+	const shown = $derived(showAll ? rows : rows.slice(0, PAGE));
 	const pos = (p: number | null | undefined) => (p == null ? '–' : p.toFixed(1));
 	/** A move in places, in words: positive is better (moved up), as rankReport gives it. */
 	const moved = (c: number | null | undefined) =>
@@ -75,6 +81,19 @@
 		{ label: '21+', color: 'var(--ord-4)' }
 	];
 	const NONE_COLOR = 'var(--muted)';
+	/** Every tracked search by its last-7-day position band (the same weeks as the summary), and by its move against the 7 days before. */
+	const mix = $derived.by(() => {
+		const m = { bands: [0, 0, 0, 0], none: 0, up: 0, down: 0, same: 0 };
+		for (const r of data.rows) {
+			if (r.week == null) m.none++;
+			else m.bands[POSITION_BUCKETS.findIndex((b) => r.week! <= b.max)]++;
+			if (r.change == null) continue;
+			if (Math.abs(r.change) < 0.05) m.same++;
+			else if (r.change > 0) m.up++;
+			else m.down++;
+		}
+		return m;
+	});
 	const dayTitle = (d: { date: string; bands: number[]; none: number }) => `${d.date}: ${BANDS.map((b, i) => `${b.label} ${d.bands[i]}`).join(', ')}, not shown ${d.none}`;
 	/** Google updates that began in the window, placed under the day they began (or the first day, if earlier). */
 	const marks = $derived(
@@ -114,24 +133,26 @@
 </PageHeader>
 
 {#if data.rows.length}
-	<section class="card mb-4 grid gap-5 p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" aria-label="Summary">
-		<div class="grid content-start gap-4 sm:grid-cols-3 md:grid-cols-1">
-			<div>
-				<div class="tnum text-2xl font-semibold tracking-tight">{fmtInt(sum.tracked)}</div>
-				<div class="text-xs text-muted-foreground">searches tracked</div>
+	<!-- At a glance: how many are on page one, where they sit and which way they moved, and the bands day by day. -->
+	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Summary">
+		<section class="card flex items-center gap-4 p-4" aria-labelledby="rk-h">
+			<ScoreRing value={mix.bands[0] + mix.bands[1]} max={Math.max(1, sum.tracked)} size={76} color="var(--ord-1)" label={fmtInt(sum.tracked)} sub="tracked" title="{mix.bands[0] + mix.bands[1]} of {sum.tracked} tracked searches on page one (last 7 days)" />
+			<div class="min-w-0 text-sm">
+				<h3 id="rk-h" class="font-medium">Searches tracked</h3>
+				<div class="tnum mt-1 text-xs text-muted-foreground">avg position <b class="text-foreground">{pos(sum.position)}</b>{#if sum.change != null}, <span class="font-medium {avgMove.cls}">{avgMove.text}</span>{/if}</div>
+				<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{fmtInt(sum.top3)}</b> in the top 3, <span class="font-medium {top3Diff > 0 ? 'text-good' : top3Diff < 0 ? 'text-bad' : ''}">{top3Diff > 0 ? `+${top3Diff}` : top3Diff < 0 ? `−${-top3Diff}` : 'no change'}</span></div>
+				<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{mix.bands[0] + mix.bands[1]}</b> on page one</div>
 			</div>
-			<div>
-				<div class="tnum text-2xl font-semibold tracking-tight">{pos(sum.position)}</div>
-				<div class="text-xs text-muted-foreground">average position{#if sum.change != null}, <span class="font-medium {avgMove.cls}">{avgMove.text}</span>{/if}</div>
-			</div>
-			<div>
-				<div class="tnum text-2xl font-semibold tracking-tight">{fmtInt(sum.top3)}</div>
-				<div class="text-xs text-muted-foreground">in the top 3, <span class="tnum font-medium {top3Diff > 0 ? 'text-good' : top3Diff < 0 ? 'text-bad' : ''}">{top3Diff > 0 ? `+${top3Diff}` : top3Diff < 0 ? `−${-top3Diff}` : 'no change'}</span></div>
-			</div>
-		</div>
-		<div class="min-w-0">
-			<div class="mb-2 text-xs font-medium text-muted-foreground">Last {data.bands.length} days</div>
-			<div class="flex h-28 items-stretch {data.bands.length <= 120 ? 'gap-px' : ''}" role="img" aria-label="Tracked searches by position band, per day">
+		</section>
+		<section class="card p-4" aria-labelledby="mix-h">
+			<h3 id="mix-h" class="mb-2 text-sm font-medium">Position, last 7 days</h3>
+			<SegBar tall={false} title="Tracked searches by position, last 7 days" parts={[...BANDS.map((b, i) => ({ label: b.label, value: mix.bands[i], color: b.color })), ...(mix.none ? [{ label: 'Not shown', value: mix.none, color: NONE_COLOR }] : [])]} />
+			<h3 class="mt-3 mb-2 text-sm font-medium">Against the 7 before</h3>
+			<SegBar tall={false} title="Tracked searches by move against the 7 days before" parts={[{ label: 'Better', value: mix.up, color: 'var(--good)' }, { label: 'Same', value: mix.same, color: 'var(--muted-foreground)' }, { label: 'Worse', value: mix.down, color: 'var(--bad)' }]} />
+		</section>
+		<section class="card min-w-0 p-4 sm:col-span-2" aria-labelledby="days-h">
+			<div id="days-h" class="mb-2 text-sm font-medium">Last {data.bands.length} days</div>
+			<div class="flex h-24 items-stretch {data.bands.length <= 120 ? 'gap-px' : ''}" role="img" aria-label="Tracked searches by position band, per day">
 				{#each data.bands as d (d.date)}
 					<div class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[2px]" title={dayTitle(d)}>
 						{#each BANDS as b, i}{#if d.bands[i]}<div style="flex:{d.bands[i]} 1 0;background:{b.color}"></div>{/if}{/each}
@@ -151,8 +172,8 @@
 				<span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-sm border" style="background:{NONE_COLOR};border-color:var(--border)" aria-hidden="true"></span>Not shown</span>
 				{#if marks.length}<span class="inline-flex items-center gap-1"><span class="size-2 rotate-45 rounded-[1px]" style="background:var(--warn)" aria-hidden="true"></span>Google update</span>{/if}
 			</div>
-		</div>
-	</section>
+		</section>
+	</div>
 
 	<div class="mb-2 flex flex-wrap items-center gap-2">
 		<div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by bucket">
@@ -193,10 +214,10 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each rows as r (r.query)}
+				{#each shown as r (r.query)}
 					{@const m = moved(r.change)}
 					<tr class="border-b last:border-0" style="border-color:var(--border)">
-						<td class="max-w-96 px-3 py-2">
+						<td class="max-w-96 px-3 py-1.5">
 							<div class="flex min-w-0 items-center gap-1.5">
 								<a class="truncate hover:underline {isBranded(r.query, data.brandTerms) ? 'pii' : ''}" href="queries?re={encodeURIComponent('^' + r.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')}">{r.query}</a>
 								{#each r.buckets as b}<span class="pill pill-muted shrink-0 !px-1.5 !py-0 !text-[10px]" title="Followed because it is one of the 8 biggest searches of this keyword bucket">{b}</span>{/each}
@@ -217,21 +238,22 @@
 			</tbody>
 		</table>
 	</div>
+	{#if rows.length > PAGE}<button type="button" class="btn btn-sm mt-3" onclick={() => (showAll = !showAll)}>{#if showAll}<ChevronUp class="size-3.5" aria-hidden="true" />Show fewer{:else}<ChevronDown class="size-3.5" aria-hidden="true" />Show all {rows.length}{/if}</button>{/if}
 {:else}
-	<EmptyState icon={Target} tone="blue" title="No searches tracked yet." text="Add some below, or pick from the suggestions.">
+	<div class="card"><EmptyState compact icon={Target} tone="blue" title="No searches tracked yet." text="Add some below, or pick from the suggestions.">
 		<a class="btn btn-primary btn-sm" href="#rank-add"><Plus class="size-3.5" aria-hidden="true" />Track searches</a>
-	</EmptyState>
+	</EmptyState></div>
 {/if}
 
-<div class="mt-5 grid gap-4 lg:grid-cols-2">
-	<form method="POST" action="?/add" use:enhance class="card p-4">
+<div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+	<form method="POST" action="?/add" use:enhance class="card min-w-0 p-4">
 		<label class="flex items-center gap-2 text-sm font-medium" for="rank-add"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><ListPlus class="size-3.5" /></span>Track searches</label>
 		<p class="mb-2 text-xs text-muted-foreground">One per line, up to {data.max.atOnce} at a time. Written as people search; case does not matter.</p>
-		<textarea id="rank-add" name="queries" rows="5" class="input w-full font-mono text-xs" placeholder={'running shoes\nbest trail running shoes'}></textarea>
+		<textarea id="rank-add" name="queries" rows="4" class="input w-full font-mono text-xs" placeholder={'running shoes\nbest trail running shoes'}></textarea>
 		<button class="btn btn-primary mt-2"><Plus class="size-3.5" aria-hidden="true" />Track</button>
 	</form>
 	{#if data.suggestions.length}
-		<form method="POST" action="?/add" use:enhance class="card p-4">
+		<form method="POST" action="?/add" use:enhance class="card min-w-0 p-4">
 			<div class="flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Lightbulb class="size-3.5" /></span>Suggestions</div>
 			<p class="mb-2 text-xs text-muted-foreground">Your biggest searches on page one or two in the last 28 days, not tracked yet.</p>
 			<ul class="max-h-56 space-y-1 overflow-y-auto text-sm">

@@ -4,6 +4,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import ShowMore from '$lib/components/ShowMore.svelte';
 	import { page as nav } from '$app/state';
 	import { ConfirmButton } from '$lib/components/ui/confirm';
 	import { enhance } from '$app/forms';
@@ -11,6 +12,8 @@
 	import { SYNC_RUNS_EXPLAIN, syncModeLabel } from '$lib/explain';
 	let { data: page, form } = $props();
 	let saving = $state(false);
+	const maxRunRows = $derived(Math.max(1, ...page.runs.map((r) => r.rows)));
+	const failedRuns = $derived(page.runs.filter((r) => r.error).length);
 	const base = $derived(`/sites/${nav.params.id}`);
 	/**
 	 * Settings, grouped as onsite.so does: this page's own sections first (jump links), then the settings that live on other tabs,
@@ -46,7 +49,7 @@
 	</ul>
 </nav>
 <div class="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-	<section id="general" class="card scroll-mt-20 p-4">
+	<section id="general" class="card scroll-mt-20 self-start p-4">
 		<h3 class="mb-3 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><SlidersHorizontal class="size-3.5" /></span>Site preferences{#if page.site?.hidden}<StatusPill tone="warn">hidden</StatusPill>{/if}</h3>
 		<form method="POST" action="?/save" use:enhance={() => { saving = true; return async ({ update }) => { await update({ reset: false }); saving = false; }; }} class="space-y-4 text-sm">
 			<label class="block"><span class="text-xs text-muted-foreground">Display name</span><input class="input w-full" name="label" value={page.site?.label ?? ''} /></label>
@@ -57,31 +60,47 @@
 		</form>
 	</section>
 
+	<div class="grid min-w-0 grid-cols-1 content-start gap-4">
 	<section id="stored" class="card scroll-mt-20 p-4 text-sm">
-		<h3 class="mb-3 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Database class="size-3.5" /></span>Stored data</h3>
-		<p class="tnum">{fmtInt(page.stored.days)} days of totals · {fmtInt(page.stored.detail)} query/page rows</p>
-		<p class="mt-1 text-xs text-muted-foreground">Per-day detail is capped at {fmtInt(page.maxRowsPerDay)} rows (MAX_ROWS_PER_DAY). Long-tail rows beyond the cap are not stored; totals are always complete.</p>
-		<form method="POST" action="?/resync" use:enhance class="mt-3">
-			<ConfirmButton class="btn" destructive={false} title="Reset and re-pull history?" description="The locally stored data for this site is deleted and downloaded again from Google. This can take a while." confirmLabel="Reset and re-pull">Reset &amp; re-pull history</ConfirmButton>
-		</form>
+		<div class="mb-2 flex flex-wrap items-center gap-2">
+			<h3 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Database class="size-3.5" /></span>Stored data</h3>
+			<form method="POST" action="?/resync" use:enhance class="ml-auto">
+				<ConfirmButton class="btn btn-sm" destructive={false} title="Reset and re-pull history?" description="The locally stored data for this site is deleted and downloaded again from Google. This can take a while." confirmLabel="Reset and re-pull">Reset &amp; re-pull history</ConfirmButton>
+			</form>
+		</div>
+		<div class="grid grid-cols-2 gap-3">
+			<div class="rounded-lg bg-muted/40 px-3 py-2"><div class="tnum text-xl font-semibold tracking-tight">{fmtInt(page.stored.days)}</div><div class="text-[11px] text-muted-foreground">days of totals</div></div>
+			<div class="rounded-lg bg-muted/40 px-3 py-2"><div class="tnum text-xl font-semibold tracking-tight">{fmtInt(page.stored.detail)}</div><div class="text-[11px] text-muted-foreground">query/page rows</div></div>
+		</div>
+		<p class="mt-2 text-xs text-muted-foreground">Per-day detail is capped at {fmtInt(page.maxRowsPerDay)} rows (MAX_ROWS_PER_DAY). Long-tail rows beyond the cap are not stored; totals are always complete.</p>
 	</section>
 
-	<section id="syncs" class="card scroll-mt-20 overflow-x-auto xl:col-span-2">
-		<h3 class="flex items-center gap-2 p-4 pb-1 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><History class="size-3.5" /></span>Recent syncs</h3>
-		<div class="px-4 pb-2"><Explainer lead="Each run re-pulls the newest days, and pulls more history until it is complete."><p>{SYNC_RUNS_EXPLAIN}</p></Explainer></div>
-		<table class="w-full">
-			<thead><tr><th class="th">Started</th><th class="th">Mode</th><th class="th text-right">Days</th><th class="th text-right">Rows</th><th class="th">Result</th></tr></thead>
-			<tbody>
-				{#each page.runs as r}
-					<tr>
-						<td class="td">{ago(r.started_at)}</td><td class="td">{syncModeLabel(r.mode)}</td>
-						<td class="td tnum text-right">{r.days}</td><td class="td tnum text-right">{fmtInt(r.rows)}</td>
-						<td class="td">{#if r.error}<StatusPill tone="bad">failed</StatusPill> <span class="text-xs text-bad">{r.error}</span>{:else if !r.finished_at}<StatusPill tone="info" pulse>running</StatusPill>{:else}<StatusPill tone="good">ok</StatusPill>{#if r.truncated_days}<span class="ml-1 text-xs text-muted-foreground">{r.truncated_days} day(s) capped</span>{/if}{/if}</td>
-					</tr>
-				{:else}<tr><td colspan="5"><EmptyState compact icon={History} title="No syncs yet." text="The first sync starts by itself a moment after a site is added." /></td></tr>{/each}
-			</tbody>
-		</table>
+	<section id="syncs" class="card scroll-mt-20 overflow-hidden [&>button]:mb-3 [&>button]:ml-4">
+		<div class="flex flex-wrap items-baseline gap-x-2 p-4 pb-1">
+			<h3 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><History class="size-3.5" /></span>Recent syncs</h3>
+			{#if page.runs.length}<span class="tnum text-xs text-muted-foreground">{page.runs.filter((r) => !r.error && r.finished_at).length} ok{#if failedRuns}{' · '}<span class="text-bad">{failedRuns} failed</span>{/if} · last {ago(page.runs[0].started_at)}</span>{/if}
+		</div>
+		<div class="px-4"><Explainer lead="Each run re-pulls the newest days, and pulls more history until it is complete."><p>{SYNC_RUNS_EXPLAIN}</p></Explainer></div>
+		<ShowMore items={page.runs} limit={5} noun="syncs">
+			{#snippet children(rows)}
+				<div class="overflow-x-auto">
+				<table class="w-full">
+					<thead><tr><th class="th">Started</th><th class="th">Mode</th><th class="th text-right">Days</th><th class="th text-right">Rows</th><th class="th">Result</th></tr></thead>
+					<tbody>
+						{#each rows as r}
+							<tr>
+								<td class="td !py-1.5 whitespace-nowrap">{ago(r.started_at)}</td><td class="td !py-1.5">{syncModeLabel(r.mode)}</td>
+								<td class="td tnum !py-1.5 text-right">{r.days}</td><td class="td tnum cellbar !py-1.5 text-right" style="--w:{r.rows / maxRunRows}">{fmtInt(r.rows)}</td>
+								<td class="td !py-1.5">{#if r.error}<StatusPill tone="bad">failed</StatusPill> <span class="text-xs text-bad">{r.error}</span>{:else if !r.finished_at}<StatusPill tone="info" pulse>running</StatusPill>{:else}<StatusPill tone="good">ok</StatusPill>{#if r.truncated_days}<span class="ml-1 text-xs text-muted-foreground">{r.truncated_days} day(s) capped</span>{/if}{/if}</td>
+							</tr>
+						{:else}<tr><td colspan="5"><EmptyState compact icon={History} title="No syncs yet." text="The first sync starts by itself a moment after a site is added." /></td></tr>{/each}
+					</tbody>
+				</table>
+				</div>
+			{/snippet}
+		</ShowMore>
 	</section>
+	</div>
 
 	<section id="danger" class="card scroll-mt-20 p-4 text-sm xl:col-span-2" style="border-color:var(--bad)">
 		<h3 class="mb-1 flex items-center gap-2 font-medium text-bad"><span class="ibadge ibadge-sm tone-red" aria-hidden="true"><TriangleAlert class="size-3.5" /></span>Danger zone</h3>

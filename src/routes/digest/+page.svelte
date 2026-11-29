@@ -4,13 +4,39 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import SiteAvatar from '$lib/components/SiteAvatar.svelte';
-	import { Bell, Calendar, History, LayoutList, ListChecks, Megaphone, RefreshCw, Send, Sparkles } from '@lucide/svelte';
+	import { Bell, Calendar, ChevronRight, History, LayoutList, ListChecks, Megaphone, RefreshCw, Send, Sparkles, TriangleAlert } from '@lucide/svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import SegBar from '$lib/components/viz/SegBar.svelte';
+	import ShowMore from '$lib/components/ShowMore.svelte';
 	import { enhance } from '$app/forms';
 	import { ago, fmtInt, fmtSigned } from '$lib/format';
 	import { NAMES_TARGETS, type ActionType } from '$lib/actions';
 	import { monthSentence } from '$lib/digest';
 	let { data, form } = $props();
 	const d = $derived(data.shown?.digest ?? null);
+	type S = NonNullable<typeof d>['sites'][number];
+	/** Each site's state this week, for the split in the summary and the dot on its row. */
+	const trendOf = (s: S) => (!s.comparable || s.clicks.change == null ? 'none' : !s.clicks.significant ? 'flat' : s.clicks.change > 0 ? 'up' : 'down');
+	const TRENDS = [
+		{ key: 'up', label: 'Up', color: 'var(--good)' },
+		{ key: 'down', label: 'Down', color: 'var(--bad)' },
+		{ key: 'flat', label: 'Normal wobble', color: 'var(--ord-3)' },
+		{ key: 'none', label: 'Not compared', color: 'var(--muted-foreground)' }
+	];
+	const sites = $derived(d?.sites ?? []);
+	const clicksNow = $derived(sites.reduce((a, s) => a + s.clicks.now, 0));
+	const cmp = $derived(sites.filter((s) => s.comparable));
+	const clicksChange = $derived.by(() => {
+		const now = cmp.reduce((a, s) => a + s.clicks.now, 0), prev = cmp.reduce((a, s) => a + s.clicks.prev, 0);
+		return prev > 0 ? now / prev - 1 : null;
+	});
+	const maxClicks = $derived(Math.max(1, ...sites.map((s) => s.clicks.now)));
+	const openTotal = $derived(sites.reduce((a, s) => a + s.openActions, 0));
+	const blockingTotal = $derived(sites.reduce((a, s) => a + s.blockingActions, 0));
+	const eventsTotal = $derived(sites.reduce((a, s) => a + s.events.length, 0));
+	const testsTotal = $derived(sites.reduce((a, s) => a + s.decidedTests.length, 0));
+	const updatesNow = $derived([...new Set(sites.flatMap((s) => s.updates.filter((u) => u.startedThisWeek || !u.end || u.endedThisWeek).map((u) => u.name)))]);
+	const hasDetail = (s: S) => !!(s.queryWinners.length || s.queryLosers.length || s.events.length || s.decidedTests.length);
 	const label = (k: string) => ({ deindexed: 'dropped from index', indexed: 'now indexed', canonical_changed: 'canonical changed', blocked: 'blocked by robots.txt', unblocked: 'unblocked', fetch_error: 'fetch problem' })[k] ?? k;
 </script>
 
@@ -28,48 +54,101 @@
 	</EmptyState>
 {:else}
 	<p class="mb-2 text-xs text-muted-foreground">Week ending {d.weekEnd} · made {ago(data.shown!.createdAt)}{data.shown!.delivery === 'sent' ? ' · sent to the webhook' : data.shown!.delivery === 'failed' ? ` · sending failed: ${data.shown!.message}` : ''}</p>
+	<!-- At a glance: clicks across the sites and which way each went, the work waiting, what else changed, and the alerts. -->
+	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+		<section class="card p-4" aria-labelledby="wk-h">
+			<div class="flex items-baseline gap-2"><h2 id="wk-h" class="text-sm font-medium">Clicks this week</h2><span class="text-xs text-muted-foreground">{sites.length} site{sites.length === 1 ? '' : 's'}</span></div>
+			<div class="mt-1 flex items-baseline gap-2"><span class="tnum text-2xl font-semibold tracking-tight">{fmtInt(clicksNow)}</span>{#if clicksChange != null}<span class="tnum text-sm {clicksChange >= 0 ? 'text-good' : 'text-bad'}">{fmtSigned(clicksChange)}</span>{/if}</div>
+			<div class="mt-2"><SegBar tall={false} title="Sites by change in clicks" format={(v) => `${v} site${v === 1 ? '' : 's'}`} parts={TRENDS.map((t) => ({ label: t.label, value: sites.filter((s) => trendOf(s) === t.key).length, color: t.color })).filter((p) => p.value)} /></div>
+		</section>
+		<a href={d.top.length ? '#top' : '#sites'} class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30" aria-label="{openTotal} open actions, {blockingTotal} blocking">
+			<ScoreRing value={blockingTotal} max={Math.max(1, openTotal)} size={64} color="var(--bad)" label={String(openTotal)} sub="open" title="{openTotal} open actions across the sites, {blockingTotal} blocking" />
+			<div class="min-w-0 text-sm">
+				<div class="font-medium">To do</div>
+				<div class="tnum mt-0.5 text-xs {blockingTotal ? 'text-bad' : 'text-muted-foreground'}">{blockingTotal ? `${blockingTotal} blocking` : 'nothing blocking'}</div>
+				{#if d.top[0]?.impact != null}<div class="tnum mt-1 text-xs text-muted-foreground">Biggest: <b class="text-foreground">≈ {fmtInt(d.top[0].impact)}</b> clicks / 28d</div>{/if}
+			</div>
+		</a>
+		<section class="card p-4" aria-labelledby="chg-h">
+			<h2 id="chg-h" class="text-sm font-medium">Also this week</h2>
+			<div class="mt-2 grid grid-cols-3 gap-2">
+				<div><div class="tnum text-2xl font-semibold tracking-tight">{eventsTotal}</div><div class="text-[11px] text-muted-foreground">indexing changes</div></div>
+				<div><div class="tnum text-2xl font-semibold tracking-tight">{testsTotal}</div><div class="text-[11px] text-muted-foreground">tests decided</div></div>
+				<div><div class="tnum text-2xl font-semibold tracking-tight {updatesNow.length ? 'text-warn' : ''}">{updatesNow.length}</div><div class="text-[11px] text-muted-foreground">Google updates</div></div>
+			</div>
+			{#if updatesNow.length}<div class="mt-1 truncate text-[11px] text-muted-foreground" title={updatesNow.join(', ')}>{updatesNow.join(', ')}</div>{/if}
+		</section>
+		<a href="#alerts" class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30">
+			<span class="ibadge ibadge-lg {data.urgent.length ? 'tone-red' : 'tone-green'} shrink-0" aria-hidden="true">{#if data.urgent.length}<TriangleAlert class="size-5" />{:else}<Bell class="size-5" />{/if}</span>
+			<div class="min-w-0 text-sm">
+				<div class="font-medium">Alerts</div>
+				<div class="tnum mt-0.5 text-xs text-muted-foreground">{#if data.urgent.length}<b class="text-foreground">{data.urgent.length}</b> recent · last {ago(data.urgent[0].createdAt)}{:else}None so far{/if}</div>
+				<div class="mt-1 text-xs text-muted-foreground">{data.webhook.configured ? `Sent to your webhook (${data.webhook.format})` : 'In the app only: no webhook'}</div>
+			</div>
+		</a>
+	</div>
+
 	<section class="card mb-4 p-4">
 		<ul class="pii space-y-1.5 text-sm">{#each d.headline as h}<li>• {h}</li>{/each}</ul>
 		{#if data.webhook.configured}<form method="POST" action="?/send" use:enhance class="mt-3"><input type="hidden" name="id" value={data.shown!.id} /><button class="btn btn-sm"><Send class="size-3.5" />Send this digest to the webhook</button></form>{/if}
 	</section>
 
 	{#if d.top.length}
-		<h2 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><ListChecks class="size-3.5" /></span>Do this first</h2>
-		<div class="card mb-5 overflow-x-auto"><table class="w-full"><tbody>
-			{#each d.top as t, i}
-				<tr><td class="td tnum w-8 text-muted-foreground">{i + 1}</td>
-					<td class="td"><a class="hover:underline" class:pii={NAMES_TARGETS.has(t.type as ActionType)} href={t.href}>{t.title}</a>{#if t.blocking}<span class="ml-2"><StatusPill tone="bad">blocking</StatusPill></span>{/if}</td>
-					<td class="td text-xs text-muted-foreground"><div class="flex items-center gap-2"><SiteAvatar name={t.site} siteId={t.siteId} class="!size-5 !rounded-md !text-[10px]" /><span class="pii">{t.site}</span></div></td>
-					<td class="td tnum whitespace-nowrap text-right text-xs">{t.impact != null ? `≈ ${fmtInt(t.impact)} clicks / 28d` : 'no estimate'}</td></tr>
-			{/each}
-		</tbody></table></div>
+		<h2 id="top" class="mb-1 flex scroll-mt-20 items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><ListChecks class="size-3.5" /></span>Do this first</h2>
+		<div class="card mb-5 overflow-hidden [&>button]:mb-3 [&>button]:ml-3">
+			<ShowMore items={d.top} limit={5} noun="items">
+				{#snippet children(rows)}
+					<div class="overflow-x-auto"><table class="w-full"><tbody>
+						{#each rows as t, i}
+							<tr><td class="td tnum !py-2 w-8 text-muted-foreground">{i + 1}</td>
+								<td class="td !py-2"><a class="hover:underline" class:pii={NAMES_TARGETS.has(t.type as ActionType)} href={t.href}>{t.title}</a>{#if t.blocking}<span class="ml-2"><StatusPill tone="bad">blocking</StatusPill></span>{/if}</td>
+								<td class="td !py-2 text-xs text-muted-foreground"><div class="flex items-center gap-2"><SiteAvatar name={t.site} siteId={t.siteId} class="!size-5 !rounded-md !text-[10px]" /><span class="pii">{t.site}</span></div></td>
+								<td class="td tnum !py-2 whitespace-nowrap text-right text-xs">{t.impact != null ? `≈ ${fmtInt(t.impact)} clicks / 28d` : 'no estimate'}</td></tr>
+						{/each}
+					</tbody></table></div>
+				{/snippet}
+			</ShowMore>
+		</div>
 	{/if}
 
-	<h2 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><LayoutList class="size-3.5" /></span>Site by site</h2>
-	<div class="stagger space-y-3">
-		{#each d.sites as s (s.siteId)}
-			<article class="card p-4 text-sm">
-				<div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-					<span class="flex items-center gap-2 self-center"><SiteAvatar name={s.name} siteId={s.siteId} class="!size-5 !rounded-md !text-[10px]" /><a class="pii font-medium hover:underline" href="/sites/{s.siteId}/actions">{s.name}</a></span>
-					{#if s.comparable}
-						<span class="tnum">{fmtInt(s.clicks.now)} clicks <span class="{s.clicks.change == null ? '' : s.clicks.significant ? (s.clicks.change > 0 ? 'text-good' : 'text-bad') : 'text-muted-foreground'}">{s.clicks.change == null ? '' : fmtSigned(s.clicks.change)}</span> <span class="text-xs text-muted-foreground">{s.clicks.significant ? 'a real change' : 'within normal wobble'}</span></span>
-					{:else}<span class="text-xs text-muted-foreground">not compared yet (previous week still downloading or empty)</span>{/if}
-					<span class="ml-auto text-xs text-muted-foreground">{s.openActions} open {#if s.blockingActions}· <StatusPill tone="bad">{s.blockingActions} blocking</StatusPill>{/if}</span>
-				</div>
-				{#if s.queryWinners.length || s.queryLosers.length}
-					<div class="mt-2 grid gap-x-6 gap-y-1 text-xs md:grid-cols-2">
-						{#if s.queryWinners.length}<div><span class="text-good">Up:</span> {#each s.queryWinners as m}<span class="pii mr-2">{m.key} (+{m.change})</span>{/each}</div>{/if}
-						{#if s.queryLosers.length}<div><span class="text-bad">Down:</span> {#each s.queryLosers as m}<span class="pii mr-2">{m.key} ({m.change})</span>{/each}</div>{/if}
-					</div>
+	<h2 id="sites" class="mb-1 flex scroll-mt-20 items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><LayoutList class="size-3.5" /></span>Site by site</h2>
+	<ul class="card divide-y overflow-hidden">
+		{#each sites as s (s.siteId)}
+			{@const tr = TRENDS.find((t) => t.key === trendOf(s))}
+			{#snippet row()}
+				<span class="size-2 shrink-0 rounded-full" style="background:{tr?.color}" title={tr?.label} aria-hidden="true"></span>
+				<span class="flex min-w-0 items-center gap-2 sm:w-80 sm:shrink-0"><SiteAvatar name={s.name} siteId={s.siteId} class="!size-5 !rounded-md !text-[10px]" /><a class="pii truncate font-medium hover:underline" href="/sites/{s.siteId}/actions" title={s.name}>{s.name}</a></span>
+				{#if s.comparable}
+					<span class="hidden h-1.5 w-24 shrink-0 rounded-full bg-muted md:block" aria-hidden="true"><span class="block h-full rounded-full" style="width:{Math.max(3, (s.clicks.now / maxClicks) * 100)}%; background:var(--chart-1)"></span></span>
+					<span class="tnum min-w-0">{fmtInt(s.clicks.now)} clicks <span class="{s.clicks.change == null ? '' : s.clicks.significant ? (s.clicks.change > 0 ? 'text-good' : 'text-bad') : 'text-muted-foreground'}">{s.clicks.change == null ? '' : fmtSigned(s.clicks.change)}</span> <span class="hidden text-xs text-muted-foreground lg:inline">{s.clicks.significant ? 'a real change' : 'within normal wobble'}</span></span>
+				{:else}<span class="min-w-0 truncate text-xs text-muted-foreground" title="not compared yet (previous week still downloading or empty)">not compared yet<span class="hidden md:inline">{' '}(previous week still downloading or empty)</span></span>{/if}
+				<span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">{s.openActions} open{#if s.blockingActions}<StatusPill tone="bad">{s.blockingActions} blocking</StatusPill>{/if}</span>
+			{/snippet}
+			<li class="text-sm">
+				{#if hasDetail(s)}
+					<details class="group">
+						<summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-accent/30"><ChevronRight class="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />{@render row()}</summary>
+						<div class="space-y-1 px-4 pb-3 pl-11 text-xs">
+							{#if s.queryWinners.length || s.queryLosers.length}
+								<div class="grid gap-x-6 gap-y-1 md:grid-cols-2">
+									{#if s.queryWinners.length}<div><span class="text-good">Up:</span> {#each s.queryWinners as m}<span class="pii mr-2">{m.key} (+{m.change})</span>{/each}</div>{/if}
+									{#if s.queryLosers.length}<div><span class="text-bad">Down:</span> {#each s.queryLosers as m}<span class="pii mr-2">{m.key} ({m.change})</span>{/each}</div>{/if}
+								</div>
+							{/if}
+							{#if s.events.length}<div class="text-muted-foreground">Indexing: {#each s.events.slice(0, 4) as e}<span class="pii mr-2">{label(e.kind)}: {e.url.replace(/^https?:\/\/(www\.)?/, '')}</span>{/each}</div>{/if}
+							{#each s.decidedTests as t}<div><span class={t.verdict === 'positive' ? 'text-good' : 'text-bad'}>Test “{t.name}” likely {t.verdict === 'positive' ? 'worked' : 'hurt'}</span>{t.lift != null ? ` (${fmtSigned(t.lift)} vs control)` : ''}</div>{/each}
+						</div>
+					</details>
+				{:else}
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 pl-[2.6rem]">{@render row()}</div>
 				{/if}
-				{#if s.events.length}<div class="mt-2 text-xs text-muted-foreground">Indexing: {#each s.events.slice(0, 4) as e}<span class="pii mr-2">{label(e.kind)}: {e.url.replace(/^https?:\/\/(www\.)?/, '')}</span>{/each}</div>{/if}
-				{#each s.decidedTests as t}<div class="mt-1 text-xs"><span class={t.verdict === 'positive' ? 'text-good' : 'text-bad'}>Test “{t.name}” likely {t.verdict === 'positive' ? 'worked' : 'hurt'}</span>{t.lift != null ? ` (${fmtSigned(t.lift)} vs control)` : ''}</div>{/each}
-			</article>
+			</li>
 		{/each}
-	</div>
+	</ul>
 {/if}
 
-<section id="monthly" class="mt-8 scroll-mt-20">
+<div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
+<section id="monthly" class="min-w-0 scroll-mt-20 lg:col-span-2">
 	<div class="mb-1 flex flex-wrap items-center gap-3">
 		<h2 class="flex items-center gap-2 text-base font-semibold"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><Calendar class="size-3.5" /></span>Monthly report</h2>
 		<form method="POST" action="?/monthly" use:enhance class="ml-auto"><button class="btn btn-sm"><Sparkles class="size-3.5" />Make last month's report</button></form>
@@ -82,7 +161,7 @@
 		<p class="mb-2 text-xs text-muted-foreground">{m.label} · made {ago(data.monthly.shown.createdAt)}{data.monthly.shown.delivery === 'sent' ? ' · sent to the webhook' : data.monthly.shown.delivery === 'failed' ? ` · sending failed: ${data.monthly.shown.message}` : ''}</p>
 		<div class="card p-4 text-sm">
 			<ul class="pii space-y-1.5">{#each m.headline as h}<li>• {h}</li>{/each}</ul>
-			{#if m.sites.length}<ul class="pii mt-3 space-y-1.5 border-t pt-3 text-xs" style="border-color:var(--border)">{#each m.sites as s (s.siteId)}<li>{monthSentence(s, m.month)}</li>{/each}</ul>{/if}
+			{#if m.sites.length}<details class="mt-3 border-t pt-2 text-xs" style="border-color:var(--border)"><summary class="cursor-pointer text-muted-foreground">Site by site ({m.sites.length})</summary><ul class="pii mt-2 space-y-1.5">{#each m.sites as s (s.siteId)}<li>{monthSentence(s, m.month)}</li>{/each}</ul></details>{/if}
 			{#if data.webhook.configured}<form method="POST" action="?/sendMonthly" use:enhance class="mt-3"><input type="hidden" name="id" value={data.monthly.shown.id} /><button class="btn btn-sm"><Send class="size-3.5" />Send this report to the webhook</button></form>{/if}
 		</div>
 		{#if data.monthly.history.length > 1}<p class="mt-2 text-xs text-muted-foreground">Earlier: {#each data.monthly.history.slice(1) as h (h.id)}<a class="mr-3 hover:underline" href="?month={h.id}#monthly">{h.label}</a>{/each}</p>{/if}
@@ -93,8 +172,8 @@
 	{/if}
 </section>
 
-<div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-	<section>
+<div class="min-w-0 space-y-4">
+	<section id="alerts" class="scroll-mt-20">
 		<div class="mb-1 flex items-center gap-2"><h2 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-red" aria-hidden="true"><Bell class="size-3.5" /></span>Alerts</h2><form method="POST" action="?/check" use:enhance class="ml-auto"><button class="btn btn-sm"><RefreshCw class="size-3.5" />Check now</button></form></div>
 		<div class="card p-3 text-sm">
 			{#each data.urgent as a (a.id)}
@@ -109,4 +188,5 @@
 			{#each data.history as h (h.id)}<div class="flex items-center gap-2 py-1"><a class="hover:underline" href="?id={h.id}">{h.weekKey ? 'Week of ' + h.weekKey : 'Made by hand, ' + ago(h.createdAt)}</a><span class="ml-auto">{#if h.delivery === 'sent'}<StatusPill tone="good">sent</StatusPill>{:else if h.delivery === 'failed'}<StatusPill tone="bad">send failed</StatusPill>{/if}</span></div>{:else}<EmptyState compact icon={History} title="None yet." text="Each week's digest is kept here." />{/each}
 		</div>
 	</section>
+</div>
 </div>

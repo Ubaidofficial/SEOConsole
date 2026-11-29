@@ -3,7 +3,6 @@
 	import { enhance } from '$app/forms';
 	import { ago } from '$lib/format';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { BookOpen, History, Key, KeyRound, Plus } from '@lucide/svelte';
 	import McpGuide from '$lib/components/McpGuide.svelte';
@@ -30,7 +29,7 @@
 	</div>
 {/if}
 
-<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
 	<section id="create-key" class="card scroll-mt-20 p-4">
 		<h2 class="mb-2 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><KeyRound class="size-3.5" /></span>Create a key</h2>
 		<form method="POST" action="?/create" use:enhance class="space-y-3 text-sm">
@@ -44,8 +43,9 @@
 			<fieldset class="space-y-1.5 rounded border p-2 text-xs" style="border-color:var(--border)">
 				<legend class="px-1 text-muted-foreground">What may the key do?</legend>
 				<label class="flex items-start gap-2"><input type="radio" name="permission" value="read" checked class="mt-0.5" /> <span><b>Read only</b> (default).</span></label>
-				<label class="flex items-start gap-2"><input type="radio" name="permission" value="submit" class="mt-0.5" disabled={data.readOnly} /> <span><b>Submit</b>: also send URLs and sitemaps to search engines, set up IndexNow, ask for checks and record Request-list actions ({data.writeTools.submit.join(', ')}). Limited per day by <code>MCP_SUBMIT_PER_KEY_DAY</code>.</span></label>
+				<label class="flex items-start gap-2"><input type="radio" name="permission" value="submit" class="mt-0.5" disabled={data.readOnly} /> <span><b>Submit</b>: also send URLs and sitemaps to search engines, set up IndexNow, ask for checks and record Request-list actions. Limited per day by <code>MCP_SUBMIT_PER_KEY_DAY</code>.</span></label>
 				<label class="flex items-start gap-2"><input type="radio" name="permission" value="delete" class="mt-0.5" disabled={data.readOnly} /> <span><b>Submit and delete</b>: also {data.writeTools.delete.join(' and ')}. Each needs a second, confirming call with a single-use token.</span></label>
+				<details class="pl-6 text-muted-foreground"><summary class="cursor-pointer select-none hover:text-foreground">The {data.writeTools.submit.length} tools Submit allows</summary><p class="mt-1 font-mono leading-relaxed break-words">{data.writeTools.submit.join(', ')}</p></details>
 				{#if data.readOnly}<p class="text-warn"><b>Disabled: this server runs with READ_ONLY=1.</b></p>{/if}
 			</fieldset>
 			<button class="btn btn-primary">Create key</button>
@@ -76,12 +76,12 @@
 					<td class="td text-xs text-muted-foreground">{k.lastUsedAt ? ago(k.lastUsedAt) : 'never'}</td>
 					<td class="td text-right"><form method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={k.id} /><ConfirmButton title="Revoke this API key?" description="Anything using this key (an agent, a script) loses access immediately." confirmLabel="Revoke key">Revoke</ConfirmButton></form></td>
 				</tr>
-			{:else}<tr><td class="td" colspan="6"><EmptyState compact icon={Key} title="No keys yet." text="Create one above, then add it to your AI app."><a class="btn btn-primary btn-sm" href="#create-key"><Plus class="size-3.5" />Create a key</a></EmptyState></td></tr>{/each}
+			{:else}<tr><td class="td" colspan="6"><div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 py-2 text-sm"><Key class="size-4 text-muted-foreground" aria-hidden="true" /><span><b class="font-medium">No keys yet.</b> <span class="text-muted-foreground">Create one above, then add it to your AI app.</span></span><a class="btn btn-primary btn-sm" href="#create-key"><Plus class="size-3.5" />Create a key</a></div></td></tr>{/each}
 		</tbody>
 	</table>
 </div>
 
-<h2 class="mt-8 mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><History class="size-3.5" /></span>Agent activity</h2>
+<h2 class="mt-6 mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><History class="size-3.5" /></span>Agent activity</h2>
 <p class="mb-2 text-xs text-muted-foreground">Every change an agent made through the MCP, and every time a key or sign-in was given or taken away the right to make changes. Newest first.</p>
 <div class="card overflow-x-auto">
 	<table class="w-full">
@@ -94,7 +94,7 @@
 					<td class="td text-xs"><span class="pii">{a.siteId ? nameOf(a.siteId) : ''}</span></td>
 					<td class="td max-w-[40rem] truncate text-xs text-muted-foreground"><span class="pii" title={a.detail ?? ''}>{a.detail ?? ''}</span></td>
 				</tr>
-			{:else}<tr><td class="td" colspan="4"><EmptyState compact icon={History} title="Nothing yet." text="Changes an app makes through a key with the submit permission show up here." /></td></tr>{/each}
+			{:else}<tr><td class="td" colspan="4"><div class="flex flex-wrap items-center justify-center gap-x-2 py-2 text-sm"><History class="size-4 text-muted-foreground" aria-hidden="true" /><b class="font-medium">Nothing yet.</b><span class="text-muted-foreground">Changes an app makes through a key with the submit permission show up here.</span></div></td></tr>{/each}
 		</tbody>
 	</table>
 </div>

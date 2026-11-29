@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { AlertTriangle, ArrowRight, Bell, Bot, Cable, Check, Copy, ListChecks, LoaderCircle, Plug, RefreshCw, ScanSearch, Sparkles, Tag, Users } from '@lucide/svelte';
+	import { AlertTriangle, ArrowRight, Bell, Bot, Cable, Check, ChevronDown, Copy, ListChecks, LoaderCircle, Plug, RefreshCw, ScanSearch, Sparkles, Tag, Users } from '@lucide/svelte';
 	import { PHASES, type OnboardingStep, type StepId } from '$lib/onboarding';
 
 	let { steps, progress, running }: {
@@ -17,7 +18,8 @@
 	const index = $derived(steps.indexOf(current));
 	const CurrentIcon = $derived(ICON[current.id]);
 	const nextAfter = $derived(steps.slice(index + 1).find((s) => !s.done) ?? steps.find((s) => !s.done && s.id !== current.id) ?? null);
-	let reviewing = $state(false);
+	/** Folded to one row (progress, the next step and its action) once the data is connected; "All steps" opens the full guide. */
+	let open = $state(untrack(() => !progress.complete && progress.next?.phase === 'connect'));
 	let busy = $state(false);
 
 	// Progress ring: required steps done.
@@ -28,32 +30,60 @@
 	const stateOf = (s: OnboardingStep) => (s.done ? 'done' : s.blocked ? 'blocked' : s.id === progress.next?.id ? 'next' : 'todo');
 </script>
 
-<section class="card mb-6 overflow-hidden" aria-labelledby="gs-h">
-	<header class="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
-		<svg viewBox="0 0 44 44" class="size-11 shrink-0 -rotate-90" role="img" aria-label="{progress.done} of {progress.total} steps done">
-			<circle cx="22" cy="22" r={R} fill="none" stroke="var(--border)" stroke-width="4" />
-			<circle cx="22" cy="22" r={R} fill="none" stroke="var(--good)" stroke-width="4" stroke-linecap="round" stroke-dasharray={C} stroke-dashoffset={C * (1 - frac)} class="transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none" />
-			<text x="22" y="22" transform="rotate(90 22 22)" text-anchor="middle" dominant-baseline="central" class="fill-foreground text-[11px] font-semibold tnum">{progress.done}/{progress.total}</text>
-		</svg>
-		<div class="min-w-0 flex-1">
-			<h2 id="gs-h" class="text-base font-semibold tracking-tight">{progress.complete ? 'SEOConsole is set up' : 'Set up SEOConsole'}</h2>
-			<p class="text-sm text-muted-foreground">
-				{#if progress.complete}Everything that needs you is done; the rest runs by itself.
-				{:else}{progress.total - progress.done} step{progress.total - progress.done === 1 ? '' : 's'} left{progress.minutesLeft ? `, about ${progress.minutesLeft} minutes` : ''}. Each one ticks itself off when it is done.{/if}
-			</p>
+<section class="card mb-4 overflow-hidden" aria-labelledby="gs-h">
+	<header class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-5">
+		<div class="flex min-w-0 items-center gap-3">
+			<svg viewBox="0 0 44 44" class="size-9 shrink-0 -rotate-90" role="img" aria-label="{progress.done} of {progress.total} steps done">
+				<circle cx="22" cy="22" r={R} fill="none" stroke="var(--border)" stroke-width="4" />
+				<circle cx="22" cy="22" r={R} fill="none" stroke="var(--good)" stroke-width="4" stroke-linecap="round" stroke-dasharray={C} stroke-dashoffset={C * (1 - frac)} class="transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none" />
+				<text x="22" y="22" transform="rotate(90 22 22)" text-anchor="middle" dominant-baseline="central" class="fill-foreground text-[11px] font-semibold tnum">{progress.done}/{progress.total}</text>
+			</svg>
+			<div class="min-w-0">
+				<h2 id="gs-h" class="text-sm font-semibold tracking-tight">{progress.complete ? 'SEOConsole is set up' : 'Set up SEOConsole'}</h2>
+				<!-- one tick per step, in order: done, up next, or still to do -->
+				<div class="mt-1 flex items-center gap-0.5" aria-hidden="true">
+					{#each steps as s (s.id)}{@const st = stateOf(s)}<span class="h-1.5 w-4 rounded-full sm:w-5" style="background:{st === 'done' ? 'var(--good)' : st === 'blocked' ? 'var(--warn)' : st === 'next' ? 'var(--link)' : 'var(--border)'}" title={s.title}></span>{/each}
+				</div>
+			</div>
 		</div>
-		{#if progress.complete}<button type="button" class="btn btn-sm" aria-expanded={reviewing} onclick={() => (reviewing = !reviewing)}>{reviewing ? 'Close' : 'Review steps'}</button>{/if}
-		<form method="POST" action="?/hideOnboarding" use:enhance><button class="btn btn-sm" title="Hide the guide. “Set-up guide” at the bottom of the dashboard brings it back.">Hide</button></form>
+		<p class="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">
+			{#if progress.complete}Everything that needs you is done; the rest runs by itself.
+			{:else}{progress.total - progress.done} step{progress.total - progress.done === 1 ? '' : 's'} left{progress.minutesLeft ? `, about ${progress.minutesLeft} minutes` : ''}. Each one ticks itself off when it is done.{/if}
+		</p>
+		{#if !progress.complete && !open && progress.next}
+			{@const nx = progress.next}
+			{@const NextIcon = ICON[nx.id]}
+			<!-- the next step and its one action, so the guide can stay folded -->
+			<div class="flex min-w-0 flex-wrap items-center gap-2">
+				<span class="inline-flex min-w-0 items-center gap-1.5 text-sm"><span class="text-xs text-muted-foreground">Next:</span>{#if nx.blocked}<AlertTriangle class="size-3.5 shrink-0 text-warn" aria-label="Setup required" />{:else}<NextIcon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />{/if}<span class="truncate font-medium">{nx.title}</span>{#if nx.minutes}<span class="tnum text-xs text-muted-foreground">{nx.minutes} min</span>{/if}</span>
+				{#if nx.inline?.kind === 'form'}
+					{@const inl = nx.inline}
+					<form method="POST" action="?/{inl.action}" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; picked = null; }; }}>
+						{#each Object.entries(inl.fields) as [k, v]}<input type="hidden" name={k} value={v} />{/each}
+						<button class="btn btn-primary btn-sm" disabled={busy}>{#if busy}<LoaderCircle class="size-3.5 animate-spin" />{/if}<span class="pii">{inl.label}</span></button>
+					</form>
+				{:else if nx.inline}
+					{@const inl = nx.inline}
+					<button type="button" class="btn btn-primary btn-sm" onclick={() => copy(inl.value, inl.label.replace(/^Copy the /, '').replace(/^./, (c) => c.toUpperCase()))}><Copy class="size-3.5" />{inl.label}</button>
+				{:else if nx.href}
+					<a class="btn btn-primary btn-sm" href={nx.href}>{nx.cta}<ArrowRight class="size-3.5" /></a>
+				{/if}
+			</div>
+		{/if}
+		<div class="flex items-center gap-2 {progress.complete || open ? 'ml-auto' : ''}">
+			<button type="button" class="btn btn-sm" aria-expanded={open} aria-controls="gs-body" onclick={() => (open = !open)}>{#if open}Close{:else}{progress.complete ? 'Review steps' : 'All steps'}{/if}<ChevronDown class="size-3.5 transition-transform {open ? 'rotate-180' : ''}" /></button>
+			<form method="POST" action="?/hideOnboarding" use:enhance><button class="btn btn-sm" title="Hide the guide. “Set-up guide” at the bottom of the dashboard brings it back.">Hide</button></form>
+		</div>
 	</header>
 
-	{#if progress.complete && !reviewing}
-		{#if running.length}
+	{#if !open}
+		{#if progress.complete && running.length}
 			<ul class="flex flex-wrap gap-2 border-t px-4 py-3 text-xs sm:px-5" style="border-color:var(--border)" aria-label="What is running">
 				{#each running as r}<li class="chip gap-1.5"><Check class="size-3 text-good" />{r}</li>{/each}
 			</ul>
 		{/if}
 	{:else}
-		<div class="grid border-t lg:grid-cols-[minmax(0,1fr)_19rem]" style="border-color:var(--border)">
+		<div id="gs-body" class="grid border-t lg:grid-cols-[minmax(0,1fr)_19rem]" style="border-color:var(--border)">
 			<!-- the step in focus -->
 			<div class="flex min-w-0 flex-col p-4 sm:p-5" aria-live="polite">
 				<p class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

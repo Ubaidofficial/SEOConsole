@@ -4,7 +4,8 @@
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { LoaderCircle, Play, Trash2, Sparkles, KeyRound, Megaphone, Quote, MessageSquareText, Plus, Save } from '@lucide/svelte';
+	import { LoaderCircle, Play, Trash2, Sparkles, KeyRound, Megaphone, Quote, MessageSquareText, Plus, Save, ChevronRight } from '@lucide/svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import { ago } from '$lib/format';
 	import { ENGINE_LABEL } from '$lib/aivis';
 	let { data, form } = $props();
@@ -42,19 +43,22 @@
 	<section id="ai-setup" class="card mb-4 scroll-mt-20 p-4 text-sm">
 		<h3 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><KeyRound class="size-3.5" /></span>{r.engines.length ? 'How each assistant is asked' : 'Keys for each assistant'}</h3>
 		{#if r.engines.length}<p class="mb-2 text-xs text-muted-foreground">Set a key in <code>.env</code> and restart: an assistant's own API key, or one DataForSEO login for all four (ChatGPT and Gemini as seen in their apps).</p>{/if}
-		<ul class="space-y-1 text-xs">{#each data.setup as s (s.engine)}<li><b>{ENGINE_LABEL[s.engine]}</b>: {#if s.route}<StatusPill tone="good">{s.routeLabel}</StatusPill>{s.model ? ` · model ${s.model}` : ''}{:else}<StatusPill tone="muted">not set up</StatusPill> ({s.keyEnv ? `${s.keyEnv} or ` : ''}DataForSEO){/if}</li>{/each}</ul>
+		<ul class="flex flex-wrap gap-x-5 gap-y-1 text-xs">{#each data.setup as s (s.engine)}<li><b>{ENGINE_LABEL[s.engine]}</b>: {#if s.route}<StatusPill tone="good">{s.routeLabel}</StatusPill>{s.model ? ` · model ${s.model}` : ''}{:else}<StatusPill tone="muted">not set up</StatusPill> ({s.keyEnv ? `${s.keyEnv} or ` : ''}DataForSEO){/if}</li>{/each}</ul>
 	</section>
 {:else}
 	<p class="mb-3 text-xs text-muted-foreground">{#each data.setup.filter((x) => x.route) as s, i (s.engine)}{i ? ' · ' : ''}<b>{ENGINE_LABEL[s.engine]}</b>: {s.routeLabel}{/each} · DataForSEO location {data.dataForSeo.location.location_code}, language {data.dataForSeo.location.language_code}{#if r.reportedCost > 0} · DataForSEO cost, last {r.days} days: {usd(r.reportedCost, 2)}{/if}</p>
 {/if}
 
 {#if r.summary.runs}
-	<div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 		{#each r.summary.byEngine as e (e.engine)}
-			<div class="card p-3 text-sm">
-				<div class="text-xs text-muted-foreground">{ENGINE_LABEL[e.engine]} · {e.runs} answer{e.runs === 1 ? '' : 's'}, last {r.days} days</div>
-				<div class="mt-1 flex flex-wrap gap-x-4"><span title="Answers that name your brand or domain"><b class="tnum text-base">{pct(e.mentionRate)}</b> mention you</span><span title="Answers that cite one of your pages as a source"><b class="tnum text-base">{pct(e.citationRate)}</b> cite you</span></div>
-				{#if e.avgPosition != null}<div class="mt-0.5 text-xs text-muted-foreground" title="Where your domain ranks among the cited sites, when cited (1 = first)">cited at rank {e.avgPosition.toFixed(1)} on average</div>{/if}
+			<div class="card flex items-center gap-3 p-3 text-sm">
+				<ScoreRing value={e.mentionRate * 100} size={56} color="var(--violet)" label={String(Math.round(e.mentionRate * 100))} sub="% mention" title="{pct(e.mentionRate)} of {ENGINE_LABEL[e.engine]}'s answers name your brand or domain" />
+				<div class="min-w-0 flex-1">
+					<div class="text-sm font-medium">{ENGINE_LABEL[e.engine]} <span class="text-xs font-normal text-muted-foreground">· {e.runs} answer{e.runs === 1 ? '' : 's'}, {r.days}d</span></div>
+					<div class="mt-1.5 flex items-center gap-2 text-xs" title="Answers that cite one of your pages as a source"><span class="h-1.5 flex-1 rounded-full bg-muted" aria-hidden="true"><span class="block h-full rounded-full" style="width:{Math.max(2, e.citationRate * 100)}%; background:var(--chart-1)"></span></span><span class="tnum shrink-0"><b>{pct(e.citationRate)}</b> cite you</span></div>
+					<div class="mt-1 text-[11px] text-muted-foreground" title="Where your domain ranks among the cited sites, when cited (1 = first)">{e.avgPosition != null ? `cited at rank ${e.avgPosition.toFixed(1)} on average` : 'never cited'}</div>
+				</div>
 			</div>
 		{/each}
 	</div>
@@ -62,68 +66,92 @@
 		<section class="card p-3 text-sm">
 			<h3 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><Megaphone class="size-3.5" /></span>Share of voice</h3>
 			<table class="w-full"><thead><tr><th class="th">Domain</th><th class="th text-right" title="Share of answers that name it">Mentioned</th><th class="th text-right" title="Share of answers that cite one of its pages">Cited</th></tr></thead>
-				<tbody>{#each r.summary.voice as v (v.domain)}<tr><td class="td pii {v.ours ? 'font-medium' : ''}">{v.domain}{v.ours ? ' (you)' : ''}</td><td class="td tnum cellbar text-right" style="--w:{v.mentionShare / maxMention}">{pct(v.mentionShare)}</td><td class="td tnum text-right">{pct(v.citationShare)}</td></tr>{/each}</tbody></table>
+				<tbody>{#each r.summary.voice as v (v.domain)}<tr><td class="td !py-1.5 pii {v.ours ? 'font-medium' : ''}">{v.domain}{v.ours ? ' (you)' : ''}</td><td class="td tnum cellbar !py-1.5 text-right" style="--w:{v.mentionShare / maxMention}">{pct(v.mentionShare)}</td><td class="td tnum !py-1.5 text-right">{pct(v.citationShare)}</td></tr>{/each}</tbody></table>
 			{#if !r.competitors.length}<p class="mt-2 text-xs text-muted-foreground">Add competitors below to compare.</p>{/if}
 		</section>
 		<section class="card p-3 text-sm">
 			<h3 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><Quote class="size-3.5" /></span>Most-cited sites</h3>
 			<table class="w-full"><thead><tr><th class="th">Domain</th><th class="th text-right" title="Answers that cite it at least once">Answers</th></tr></thead>
-				<tbody>{#each r.summary.topCited as t (t.domain)}<tr><td class="td pii">{t.domain}{#if t.ours}<span class="chip chip-on ml-2">you</span>{:else if t.competitor}<span class="chip ml-2">competitor</span>{/if}</td><td class="td tnum cellbar text-right" style="--w:{t.answers / maxCited}">{t.answers}</td></tr>{:else}<tr><td class="td text-muted-foreground" colspan="2">No citations yet.</td></tr>{/each}</tbody></table>
+				<tbody>{#each r.summary.topCited as t (t.domain)}<tr><td class="td pii !py-1.5">{t.domain}{#if t.ours}<span class="chip chip-on ml-2">you</span>{:else if t.competitor}<span class="chip ml-2">competitor</span>{/if}</td><td class="td tnum cellbar !py-1.5 text-right" style="--w:{t.answers / maxCited}">{t.answers}</td></tr>{:else}<tr><td class="td text-muted-foreground" colspan="2">No citations yet.</td></tr>{/each}</tbody></table>
 		</section>
 	</div>
 {/if}
 
 <h3 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><MessageSquareText class="size-3.5" /></span>Prompts</h3>
-<div class="stagger mb-5 space-y-2">
-	{#each r.prompts as p (p.id)}
-		<article class="card p-3 text-sm">
-			<div class="flex items-start gap-2">
-				<span class="pii min-w-0 flex-1 font-medium">{p.prompt}</span>
-				<form method="POST" action="?/deletePrompt" use:enhance><input type="hidden" name="id" value={p.id} /><button class="btn btn-xs" title="Remove this prompt and its answers" aria-label="Remove prompt"><Trash2 class="size-3.5" /></button></form>
-			</div>
-			<div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
-				{#each p.answers as a (a.engine)}
-					<div class="rounded border p-2 text-xs" style="border-color:var(--border)">
-						<div class="mb-1 flex flex-wrap items-center gap-1.5"><b>{ENGINE_LABEL[a.engine]}</b>
-							{#if !a.ran}<StatusPill tone="muted">not asked yet</StatusPill>
-							{:else if !a.ok}<StatusPill tone="bad" title={a.error ?? ''}>failed</StatusPill>
-							{:else if a.verdict}
-								<span class="chip {a.verdict.mentioned ? 'chip-on' : ''}">{a.verdict.mentioned ? 'mentioned' : 'not mentioned'}</span>
-								<span class="chip {a.verdict.cited ? 'chip-on' : ''}">{a.verdict.cited ? `cited #${a.verdict.position}` : 'not cited'}</span>
-							{/if}
+{#if r.prompts.length}
+	{@const engines = r.prompts[0].answers.map((a) => a.engine)}
+	<div class="card mb-5 overflow-hidden text-sm">
+		<div class="hidden items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground lg:flex" style="border-color:var(--border)">
+			<span class="w-3.5 shrink-0" aria-hidden="true"></span><span class="flex-1">Prompt <span class="opacity-70">· click one for the answers</span></span>
+			{#each engines as en (en)}<span class="w-28 shrink-0">{ENGINE_LABEL[en]}</span>{/each}<span class="w-7 shrink-0" aria-hidden="true"></span>
+		</div>
+		<ul class="divide-y">
+			{#each r.prompts as p (p.id)}
+				<li class="flex items-start gap-2 px-3 py-2">
+					<details class="group min-w-0 flex-1">
+						<summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1.5 lg:flex-nowrap">
+							<ChevronRight class="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
+							<span class="pii min-w-0 basis-[calc(100%-1.5rem)] font-medium lg:flex-1 lg:basis-auto lg:truncate" title={p.prompt}>{p.prompt}</span>
+							{#each p.answers as a (a.engine)}
+								<span class="inline-flex shrink-0 items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[11px] lg:w-28 lg:border-0 lg:px-0" style="border-color:var(--border)">
+									<span class="lg:hidden font-medium">{ENGINE_LABEL[a.engine]}</span>
+									{#if !a.ran}<span class="size-2 rounded-full border" style="border-color:var(--muted-foreground)" aria-hidden="true"></span><span class="text-muted-foreground">not asked</span>
+									{:else if !a.ok}<span class="size-2 rounded-full" style="background:var(--bad)" aria-hidden="true"></span><span class="text-bad">failed</span>
+									{:else if a.verdict?.cited}<span class="size-2 rounded-full" style="background:var(--good)" aria-hidden="true"></span><span>cited #{a.verdict.position}</span>
+									{:else if a.verdict?.mentioned}<span class="size-2 rounded-full" style="background:var(--violet)" aria-hidden="true"></span><span>mentioned</span>
+									{:else}<span class="size-2 rounded-full opacity-40" style="background:var(--muted-foreground)" aria-hidden="true"></span><span class="text-muted-foreground">not mentioned</span>{/if}
+								</span>
+							{/each}
+						</summary>
+						<div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
+							{#each p.answers as a (a.engine)}
+								<div class="rounded border p-2 text-xs" style="border-color:var(--border)">
+									<div class="mb-1 flex flex-wrap items-center gap-1.5"><b>{ENGINE_LABEL[a.engine]}</b>
+										{#if !a.ran}<StatusPill tone="muted">not asked yet</StatusPill>
+										{:else if !a.ok}<StatusPill tone="bad" title={a.error ?? ''}>failed</StatusPill>
+										{:else if a.verdict}
+											<span class="chip {a.verdict.mentioned ? 'chip-on' : ''}">{a.verdict.mentioned ? 'mentioned' : 'not mentioned'}</span>
+											<span class="chip {a.verdict.cited ? 'chip-on' : ''}">{a.verdict.cited ? `cited #${a.verdict.position}` : 'not cited'}</span>
+										{/if}
+									</div>
+									{#if a.ran}
+										<div class="text-muted-foreground">{ago(a.at)}{a.model ? ` · ${a.model}` : ''}{a.via === 'dataforseo-scraper' ? ' · in the app, via DataForSEO' : a.via === 'dataforseo-responses' ? ' · via DataForSEO' : ''}{a.cost != null ? ` · ${usd(a.cost, 4)}` : ''}</div>
+										{#if !a.ok}<div class="mt-1 text-bad">{a.error}</div>{/if}
+										{#if a.ok && a.verdict && (a.verdict.competitorsMentioned.length || a.verdict.competitorsCited.length)}<div class="pii mt-1">Competitors: {[...new Set([...a.verdict.competitorsMentioned, ...a.verdict.competitorsCited])].join(', ')}</div>{/if}
+										{#if a.ok && a.answer}
+											<details class="mt-1"><summary class="cursor-pointer text-muted-foreground">Answer and {a.citations.length} source{a.citations.length === 1 ? '' : 's'}</summary>
+												<p class="pii mt-1 max-h-48 overflow-auto whitespace-pre-wrap">{a.answer}</p>
+												{#if a.citations.length}<ul class="mt-1 space-y-0.5">{#each a.citations as c}<li class="pii break-all"><a class="hover:underline" href={c.url} target="_blank" rel="noreferrer noopener nofollow">{c.title || c.url}</a></li>{/each}</ul>{/if}
+											</details>
+										{/if}
+									{/if}
+								</div>
+							{/each}
 						</div>
-						{#if a.ran}
-							<div class="text-muted-foreground">{ago(a.at)}{a.model ? ` · ${a.model}` : ''}{a.via === 'dataforseo-scraper' ? ' · in the app, via DataForSEO' : a.via === 'dataforseo-responses' ? ' · via DataForSEO' : ''}{a.cost != null ? ` · ${usd(a.cost, 4)}` : ''}</div>
-							{#if !a.ok}<div class="mt-1 text-bad">{a.error}</div>{/if}
-							{#if a.ok && a.verdict && (a.verdict.competitorsMentioned.length || a.verdict.competitorsCited.length)}<div class="pii mt-1">Competitors: {[...new Set([...a.verdict.competitorsMentioned, ...a.verdict.competitorsCited])].join(', ')}</div>{/if}
-							{#if a.ok && a.answer}
-								<details class="mt-1"><summary class="cursor-pointer text-muted-foreground">Answer and {a.citations.length} source{a.citations.length === 1 ? '' : 's'}</summary>
-									<p class="pii mt-1 max-h-48 overflow-auto whitespace-pre-wrap">{a.answer}</p>
-									{#if a.citations.length}<ul class="mt-1 space-y-0.5">{#each a.citations as c}<li class="pii break-all"><a class="hover:underline" href={c.url} target="_blank" rel="noreferrer noopener nofollow">{c.title || c.url}</a></li>{/each}</ul>{/if}
-								</details>
-							{/if}
-						{/if}
-					</div>
-				{/each}
-			</div>
-		</article>
-	{:else}
+					</details>
+					<form method="POST" action="?/deletePrompt" use:enhance class="shrink-0"><input type="hidden" name="id" value={p.id} /><button class="btn btn-xs" title="Remove this prompt and its answers" aria-label="Remove prompt"><Trash2 class="size-3.5" /></button></form>
+				</li>
+			{/each}
+		</ul>
+	</div>
+{:else}
+	<div class="mb-5">
 		<EmptyState icon={MessageSquareText} tone="violet" title="No prompts yet." text="Add the questions a customer would ask an assistant before buying what you sell.">
 			<a class="btn btn-primary btn-sm" href="#add-prompts"><Plus class="size-3.5" />Add prompts</a>
 		</EmptyState>
-	{/each}
-</div>
+	</div>
+{/if}
 
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
 	<form id="add-prompts" method="POST" action="?/addPrompts" use:enhance class="card scroll-mt-20 p-3 text-sm">
 		<label class="grid gap-1.5 text-xs font-medium text-muted-foreground">Add prompts, one per line (up to {r.limits.maxPrompts} per site)
-			<textarea class="input min-h-24 py-2 text-foreground" name="prompts" placeholder="best garden tools for a small yard&#10;is greenleaf or acme better for beginners?"></textarea>
+			<textarea class="input min-h-20 py-2 text-foreground" name="prompts" placeholder="best garden tools for a small yard&#10;is greenleaf or acme better for beginners?"></textarea>
 		</label>
 		<button class="btn btn-sm mt-2"><Plus class="size-3.5" />Add</button>
 	</form>
 	<form method="POST" action="?/competitors" use:enhance class="card p-3 text-sm">
 		<label class="grid gap-1.5 text-xs font-medium text-muted-foreground">Competitors to compare with (domains, comma or line separated, up to 10)
-			<textarea class="input min-h-24 py-2 text-foreground" name="competitors" placeholder="acme.com, example-rival.com">{r.competitors.join('\n')}</textarea>
+			<textarea class="input min-h-20 py-2 text-foreground" name="competitors" placeholder="acme.com, example-rival.com">{r.competitors.join('\n')}</textarea>
 		</label>
 		<button class="btn btn-sm mt-2"><Save class="size-3.5" />Save</button>
 	</form>
