@@ -65,6 +65,9 @@
 	const found = $derived(sections.filter((t) => !t.missing && t.rows.length));
 	const none = $derived(sections.filter((t) => !t.missing && !t.rows.length));
 	const needs = $derived(sections.filter((t) => t.missing));
+	/** Tiles counted in clicks share one bar scale; engaged visits and key events are not comparable with them, so they get no bar. */
+	const family = (unit: string) => (unit.startsWith('clicks') ? 'clicks' : unit);
+	const maxClicks = $derived(Math.max(1, ...found.filter((t) => t.best != null && family(t.unit) === 'clicks').map((t) => t.best!)));
 	/** The tiles pick which list is shown under them; the first kind found is shown to start with. */
 	let picked = $state<string | null>(null);
 	const sel = $derived(found.find((t) => t.id === picked) ?? found[0] ?? null);
@@ -93,7 +96,7 @@
 	{/snippet}
 </PageHeader>
 
-<div class="mb-6 grid grid-cols-1 gap-4 xl:grid-cols-5">
+<div class="mb-4 grid grid-cols-1 gap-3 xl:grid-cols-5">
 	<section class="card p-4 xl:col-span-3" aria-labelledby="scatter-h">
 		<h3 id="scatter-h" class="flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><ChartScatter class="size-3.5" /></span>Where the opportunities are</h3>
 		<p class="mb-2 text-xs text-muted-foreground">Each dot is a search: further left ranks higher, higher up is seen more, bigger is worth more. Hover for details.</p>
@@ -109,12 +112,16 @@
 {#if !found.length}
 	<div class="mb-6"><EmptyState icon={Lightbulb} tone="amber" title="No opportunities found this period." text="Try a longer period, or link more sources (see below)." /></div>
 {/if}
-<div class="stagger mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+<div class="stagger mb-4 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 	{#each found as t (t.id)}
-		<button type="button" onclick={() => pick(t.id)} aria-pressed={sel?.id === t.id} aria-controls="op-list" class="card block p-4 text-left transition-colors hover:border-[color:var(--link)] {sel?.id === t.id ? 'border-[color:var(--link)] ring-1 ring-[color:var(--link)]' : ''}">
-			<div class="flex items-baseline gap-2"><span class="font-medium">{t.title}</span><span class="chip ml-auto">{fmtInt(t.rows.length)}</span></div>
-			<p class="mt-1 line-clamp-2 text-xs text-muted-foreground">{t.blurb}</p>
-			{#if t.best != null}<p class="tnum mt-2 text-sm"><span class="text-muted-foreground">Biggest:</span> <b>≈ {fmtInt(Math.round(t.best))}</b> <span class="text-muted-foreground">{t.unit}</span></p>{/if}
+		<button type="button" onclick={() => pick(t.id)} aria-pressed={sel?.id === t.id} aria-controls="op-list" title={t.blurb} class="card flex min-w-0 flex-col p-3 text-left transition-colors hover:border-[color:var(--link)] {sel?.id === t.id ? 'border-[color:var(--link)] ring-1 ring-[color:var(--link)]' : ''}">
+			<span class="flex items-baseline gap-2"><span class="min-w-0 text-sm leading-snug font-medium">{t.title}</span><span class="tnum ml-auto shrink-0 text-xs text-muted-foreground">{fmtInt(t.rows.length)}</span></span>
+			{#if t.best != null}
+				<span class="tnum mt-1.5 text-lg leading-tight font-semibold">≈ {fmtInt(Math.round(t.best))} <span class="text-xs font-normal text-muted-foreground">{t.unit}</span></span>
+				{#if family(t.unit) === 'clicks'}<span class="mt-1.5 h-1.5 w-full rounded-full bg-muted" aria-hidden="true"><span class="block h-full rounded-full" style="width:{Math.max(4, (t.best / maxClicks) * 100)}%; background:var(--chart-1)"></span></span>{:else}<span class="mt-1.5 h-1.5" aria-hidden="true"></span>{/if}
+			{:else}
+				<span class="tnum mt-1.5 text-lg leading-tight font-semibold">{fmtInt(t.rows.length)} <span class="text-xs font-normal text-muted-foreground">found</span></span>
+			{/if}
 		</button>
 	{/each}
 </div>
@@ -124,7 +131,7 @@
 		<div class="mb-1 flex flex-wrap items-baseline gap-2"><h3 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Lightbulb class="size-3.5" /></span>{sel.title}</h3><span class="chip">{fmtInt(sel.rows.length)}</span>{#if sel.best != null}<span class="tnum ml-auto text-xs text-muted-foreground">biggest ≈ {fmtInt(Math.round(sel.best))} {sel.unit}</span>{/if}</div>
 		<p class="mb-3 max-w-3xl text-xs text-muted-foreground">{sel.blurb}</p>
 		{#if bell}<div class="mb-4 max-w-3xl">{#key sel.id}<Dumbbell rows={bell.rows} better={bell.better} beforeLabel={bell.before} afterLabel={bell.after} format={bell.format} change={bell.change} unit={bell.unit} />{/key}</div>{/if}
-		{#key sel.id}<DataTable rows={sel.rows} cols={sel.cols} sortKey={sel.sort} pageSize={15} />{/key}
+		{#key sel.id}<DataTable rows={sel.rows} cols={sel.cols} sortKey={sel.sort} pageSize={8} />{/key}
 	</section>
 {/if}
 {#if data.openseo}

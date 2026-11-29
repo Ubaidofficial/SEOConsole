@@ -3,6 +3,8 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import BarList from '$lib/components/viz/BarList.svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
@@ -32,11 +34,12 @@
 	};
 	const maxOrphanImpr = $derived(Math.max(1, ...data.orphans.map((o) => o.impressions)));
 	const tiles = $derived([
-		{ l: 'Pages crawled', v: data.summary.pagesCrawled, n: data.summary.pagesFailed ? `${fmtInt(data.summary.pagesFailed)} could not be read` : '' },
-		{ l: 'Internal links found', v: data.summary.linksFound, n: 'same-site links on the crawled pages' },
-		{ l: 'Suggestions', v: data.summary.suggestions, n: `for ${fmtInt(data.groups.length)} of ${fmtInt(data.summary.targets)} pages close to ranking better` },
-		{ l: 'Pages nothing links to', v: data.summary.orphans, n: 'pages with impressions, no link in' }
+		{ l: 'Pages crawled', v: data.summary.pagesCrawled, n: data.summary.pagesFailed ? `${fmtInt(data.summary.pagesFailed)} could not be read` : '', href: '' },
+		{ l: 'Internal links found', v: data.summary.linksFound, n: 'same-site links on the crawled pages', href: '' },
+		{ l: 'Pages nothing links to', v: data.summary.orphans, n: 'pages with impressions, no link in', href: data.orphans.length ? '#orphans' : '' }
 	]);
+	const maxPrize = $derived(Math.max(1, ...data.groups.map((g) => g.prize)));
+	const prizes = $derived(data.groups.map((g) => ({ label: path(g.target), value: g.prize, note: `${g.rows.length} to link from`, pii: true })));
 </script>
 
 <PageHeader tab="/links" title="Internal links" lead="Which of your pages should link to a page that is close to ranking better, and with which words.">
@@ -57,55 +60,63 @@
 {#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 {#if data.crawl?.error && !running}<p class="mb-3 text-xs text-bad">{data.crawl.error}</p>{/if}
 {#if data.crawl?.finishedAt || data.summary.pagesCrawled}
-	<section class="card mb-4 p-4">
-		<h3 class="sr-only">Crawl summary</h3>
-		<div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-			{#each tiles as t}
-				<div class="rounded-lg border px-3 py-2" style="border-color:var(--border)">
-					<div class="text-xs text-muted-foreground">{t.l}</div>
-					<div class="tnum text-xl font-semibold">{fmtInt(t.v)}</div>
-					{#if t.n}<div class="text-[11px] text-muted-foreground">{t.n}</div>{/if}
-				</div>
-			{/each}
-		</div>
-	</section>
+	<!-- At a glance: how much of the shortlist has a page to link from, which targets are worth most, and what the crawl saw. -->
+	<div class="stagger mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+		<section class="card flex items-center gap-4 p-4" aria-labelledby="ln-cov-h">
+			<ScoreRing value={data.groups.length} max={Math.max(1, data.summary.targets)} size={76} color="var(--good)" label="{data.groups.length}/{data.summary.targets}" sub="pages" title="{fmtInt(data.summary.suggestions)} suggestions for {fmtInt(data.groups.length)} of {fmtInt(data.summary.targets)} pages close to ranking better" />
+			<div class="min-w-0 text-sm">
+				<h2 id="ln-cov-h" class="font-medium"><span class="tnum">{fmtInt(data.summary.suggestions)}</span> suggestions</h2>
+				<div class="tnum mt-0.5 text-xs text-muted-foreground">for <b class="text-foreground">{fmtInt(data.groups.length)}</b> of {fmtInt(data.summary.targets)} pages close to ranking better</div>
+				{#if data.done.length}<div class="tnum mt-1 text-xs text-muted-foreground">{fmtInt(data.done.length)} marked done</div>{/if}
+			</div>
+		</section>
+		<section class="card p-4 md:col-span-2" aria-labelledby="ln-prize-h">
+			<div class="mb-2.5 flex flex-wrap items-baseline gap-x-2"><h2 id="ln-prize-h" class="text-sm font-medium">Clicks at stake per page to link to</h2><span class="text-xs text-muted-foreground">≈ / {data.days}d at position 3</span></div>
+			{#if prizes.length}<BarList items={prizes} limit={4} format={(v) => `≈ ${fmtInt(Math.round(v))}`} />{:else}<p class="text-sm text-muted-foreground">No suggestions yet.</p>{/if}
+		</section>
+		<section class="card p-4" aria-labelledby="ln-crawl-h">
+			<h2 id="ln-crawl-h" class="mb-2 text-sm font-medium">The crawl</h2>
+			<dl class="tnum grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-sm">
+				{#each tiles as t}<dt class="min-w-0 text-muted-foreground" title={t.n}>{t.l}{#if t.n}<span class="block truncate text-[11px]">{t.n}</span>{/if}</dt><dd class="text-right font-semibold">{#if t.href}<a class="hover:underline" href={t.href}>{fmtInt(t.v)}</a>{:else}{fmtInt(t.v)}{/if}</dd>{/each}
+			</dl>
+		</section>
+	</div>
 {/if}
 
 {#if data.groups.length}
+	<div class="mb-2 flex items-center gap-2 text-sm"><b>{fmtInt(data.groups.length)}</b> pages to link to, best suggestion first<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Copy the anchor, add the link, press Done</span></div>
 	<ShowMore items={data.groups} limit={4} step={1} noun="pages to link to">
 	{#snippet children(groups)}
-	<div class="stagger space-y-4">
+	<div class="stagger grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
 		{#each groups as g (g.target)}
 			<section class="card p-4">
 				<div class="flex flex-wrap items-center gap-2">
 					<h3 class="pii min-w-0 truncate text-sm font-medium" title={g.target}>Link to <a class="hover:underline" href={g.target} target="_blank" rel="noreferrer noopener">{path(g.target)}</a></h3>
-					<span class="chip" title="Estimated extra clicks per {data.days} days if this page reached position 3 for its best search. A link alone will not do that.">≈ {fmtInt(Math.round(g.prize))} clicks at stake</span>
-					<span class="chip">{g.rows.length} page{g.rows.length === 1 ? '' : 's'} to link from</span>
+					<span class="chip ml-auto" title="Estimated extra clicks per {data.days} days if this page reached position 3 for its best search. A link alone will not do that.">≈ {fmtInt(Math.round(g.prize))} clicks at stake</span>
 				</div>
-				<div class="mt-3 overflow-x-auto">
-					<table class="w-full text-sm">
-						<thead><tr><th class="th">From page</th><th class="th">Anchor text, in its sentence</th><th class="th">Search</th><th class="th relative"><span class="sr-only">Actions</span></th></tr></thead>
-						<tbody>
-							{#each g.rows as s (s.key)}
-								{@const [before, hit, after] = parts(s.snippet, s.anchor)}
-								<tr>
-									<td class="td pii max-w-56 align-top">
-										<div class="flex items-center gap-1"><a class="truncate hover:underline" href={s.source} target="_blank" rel="noreferrer noopener" title={s.source}>{path(s.source)}</a><button class="tap shrink-0 text-muted-foreground hover:text-foreground" title="Copy the page URL" aria-label="Copy the page URL" onclick={() => copy(s.source, 'URL')}><Copy class="size-3.5" /></button></div>
-										<div class="text-[11px] text-muted-foreground">{fmtInt(s.sourceClicks)} clicks · {fmtInt(s.sourceImpressions)} impr.</div>
-									</td>
-									<td class="td pii align-top text-xs leading-relaxed">
-										<div class="mb-1 flex flex-wrap items-center gap-1.5"><span class="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">{s.anchor}</span><button class="btn !h-6 !px-2 text-[11px]" onclick={() => copy(s.anchor, 'Anchor text')}><Copy class="size-3" />Copy</button>{#if s.match === 'words'}<span class="text-muted-foreground" title="All the main words of the search, close together but not as one phrase">words, not the exact phrase</span>{/if}</div>
-										<span class="text-muted-foreground">{before}<b class="text-foreground underline decoration-[color:var(--link)] decoration-2 underline-offset-2">{hit}</b>{after}</span>
-									</td>
-									<td class="td pii align-top text-xs">{s.query}<div class="text-[11px] text-muted-foreground">position {s.position.toFixed(1)} · ≈ {fmtInt(Math.round(s.prize))} clicks</div></td>
-									<td class="td align-top text-right">
-										<form method="POST" action="?/done" use:enhance><input type="hidden" name="key" value={s.key} /><button class="btn btn-xs !px-2.5" title="Hide it: the link is in place (the next crawl will see it too)"><Check class="size-3" />Done</button></form>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+				<div class="mt-2 flex items-center gap-2"><div class="h-1.5 flex-1 rounded-full bg-muted" aria-hidden="true"><div class="h-full rounded-full" style="width:{Math.max(3, (g.prize / maxPrize) * 100)}%; background:var(--chart-1)"></div></div><span class="shrink-0 text-xs text-muted-foreground">{g.rows.length} page{g.rows.length === 1 ? '' : 's'} to link from</span></div>
+				<ShowMore items={g.rows} limit={2} step={1} noun="pages to link from">
+				{#snippet children(rows)}
+				<ul class="mt-2 divide-y">
+					{#each rows as s (s.key)}
+						{@const [before, hit, after] = parts(s.snippet, s.anchor)}
+						<li class="py-2.5">
+							<div class="flex items-start gap-2">
+								<div class="pii min-w-0 flex-1 text-sm">
+									<div class="flex items-center gap-1"><span class="shrink-0 text-[11px] text-muted-foreground">From</span><a class="truncate hover:underline" href={s.source} target="_blank" rel="noreferrer noopener" title={s.source}>{path(s.source)}</a><button class="tap shrink-0 text-muted-foreground hover:text-foreground" title="Copy the page URL" aria-label="Copy the page URL" onclick={() => copy(s.source, 'URL')}><Copy class="size-3.5" /></button></div>
+									<div class="tnum text-[11px] text-muted-foreground">{fmtInt(s.sourceClicks)} clicks · {fmtInt(s.sourceImpressions)} impr. · for <span title="The search this page is close to ranking better for">“{s.query}”</span>, position {s.position.toFixed(1)} · ≈ {fmtInt(Math.round(s.prize))} clicks</div>
+								</div>
+								<form method="POST" action="?/done" use:enhance class="shrink-0"><input type="hidden" name="key" value={s.key} /><button class="btn btn-xs !px-2.5" title="Hide it: the link is in place (the next crawl will see it too)"><Check class="size-3" />Done</button></form>
+							</div>
+							<div class="pii mt-1.5 text-xs leading-relaxed">
+								<div class="mb-1 flex flex-wrap items-center gap-1.5"><span class="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">{s.anchor}</span><button class="btn !h-6 !px-2 text-[11px]" onclick={() => copy(s.anchor, 'Anchor text')}><Copy class="size-3" />Copy</button>{#if s.match === 'words'}<span class="text-muted-foreground" title="All the main words of the search, close together but not as one phrase">words, not the exact phrase</span>{/if}</div>
+								<span class="text-muted-foreground">{before}<b class="text-foreground underline decoration-[color:var(--link)] decoration-2 underline-offset-2">{hit}</b>{after}</span>
+							</div>
+						</li>
+					{/each}
+				</ul>
+				{/snippet}
+				</ShowMore>
 			</section>
 		{/each}
 	</div>
@@ -132,7 +143,7 @@
 {/if}
 
 {#if data.orphans.length}
-	<section class="card mt-4 p-4">
+	<section id="orphans" class="card mt-4 scroll-mt-20 p-4">
 		<h3 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Unlink class="size-3.5" /></span>Pages nothing links to</h3>
 		<p class="mt-1 text-xs text-muted-foreground">They earn impressions, but none of the {fmtInt(data.summary.pagesCrawled)} crawled pages links to them. Link to them from a related page, or check they are meant to exist.</p>
 		<ShowMore items={data.orphans} limit={10} noun="pages">
