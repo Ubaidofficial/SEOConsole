@@ -184,7 +184,9 @@
 {:else}
 <section>
 	<h2 class="mb-1 font-medium">Weak and dead URLs</h2>
-	<p class="mb-2 max-w-3xl text-xs text-muted-foreground">Every page Search Console has shown, classed by how it is doing against the previous {data.days} days (cut-offs are my own, chosen to be conservative). A page that never got an impression is invisible to Search Console; compare with your sitemap to find those.</p>
+	<Explainer lead="Every page Search Console has shown, classed against the previous {data.days} days.">
+	<p>Every page Search Console has shown, classed by how it is doing against the previous {data.days} days (cut-offs are my own, chosen to be conservative). A page that never got an impression is invisible to Search Console; compare with your sitemap to find those.</p>
+</Explainer>
 	{#if !data.classes.comparable}<p class="mb-2 text-xs text-warn">“Dead” and “fading” are not judged yet: {data.classes.reason}</p>{/if}
 	<div class="card mb-3 p-4">
 		<SegBar title="Pages by class" format={(v) => `${v} page${v === 1 ? '' : 's'}`} parts={[...Object.keys(labels).map((k) => ({ label: labels[k], value: data.classes.counts[k as keyof typeof data.classes.counts], color: CLS_COLOR[k], hint: help[k] })), { label: 'Healthy', value: data.classes.counts.healthy, color: 'var(--st-good)' }]} legend={false} />

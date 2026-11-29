@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Explainer from '$lib/components/Explainer.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
-	import { fmtInt, fmtSigned } from '$lib/format';
+	import { fmtInt, fmtSigned, fmtCompact } from '$lib/format';
 	import { isBranded } from '$lib/analytics';
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
@@ -10,6 +10,9 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { Sparkles, Plus, FolderTree, Tags, Languages, Swords, CalendarRange } from '@lucide/svelte';
+	import Donut from '$lib/components/viz/Donut.svelte';
+	import BarList from '$lib/components/viz/BarList.svelte';
+	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	let { data, form } = $props();
 	let suggesting = $state(false);
 	const isAdmin = $derived(page.data.user?.role === 'owner' || page.data.user?.role === 'admin');
@@ -27,6 +30,15 @@
 	const href = (o: Record<string, string | number>) => `?${new URLSearchParams({ days: String(data.days), view: data.view, depth: String(data.depth), by: data.by, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
 	const monthLabel = (m: string) => new Date(m + '-01T00:00:00Z').toLocaleDateString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 	const cell = (v: number, max: number) => (max > 0 ? Math.min(1, v / max) : 0);
+	const fmtCompactInt = (n: number) => fmtCompact(Math.round(n));
+	const SHARE_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--violet)', 'var(--warn)'];
+	/** The five biggest parts by value and the rest as one: for a donut of things that do not overlap (folders, topic clusters). */
+	function top5<T>(list: T[], label: (x: T) => string, value: (x: T) => number) {
+		const sorted = [...list].sort((a, b) => value(b) - value(a));
+		const rest = sorted.slice(5).reduce((a, x) => a + value(x), 0);
+		return [...sorted.slice(0, 5).map((x, i) => ({ label: label(x), value: value(x), color: SHARE_COLORS[i] })), ...(rest > 0 ? [{ label: 'Other', value: rest, color: 'var(--muted-foreground)' }] : [])];
+	}
+	const fmtPct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 1 : 0)}%`;
 </script>
 
 <PageHeader tab="/groups" title="Groups" lead="Your keyword buckets and page groups, plus pages by folder and queries by topic, to see which part of the site is growing or shrinking.">
@@ -63,12 +75,12 @@
 					{#if isAdmin}<button class="btn btn-sm">Use as brand terms</button>{:else}<span class="text-xs text-muted-foreground">An admin can set these in Settings.</span>{/if}
 				</form>
 			{/if}
-			<form method="POST" action="?/acceptSuggestions" use:enhance={() => async ({ update }) => { await update(); }} class="grid gap-4 lg:grid-cols-2">
+			<form method="POST" action="?/acceptSuggestions" use:enhance={() => async ({ update }) => { await update(); }} class="grid gap-4 lg:grid-cols-3">
 				{#each [['bucket', 'Keyword buckets', sg.buckets, 'searches'], ['pages', 'Page groups', sg.pageGroups, 'pages']] as const as [kind, label, list, unit]}
-					<div>
-						<h4 class="mb-1.5 text-sm font-medium">{label}</h4>
+					<div class="min-w-0 {kind === 'bucket' ? 'lg:col-span-2' : ''}">
+						<h4 class="mb-1.5 text-sm font-medium">{label} <span class="tnum font-normal text-muted-foreground">· {list.length}</span></h4>
 						{#if list.length}
-							<ul class="space-y-1.5">
+							<ul class="grid gap-x-4 gap-y-1.5 {kind === 'bucket' ? 'sm:grid-cols-2' : ''}">
 								{#each list as x}
 									<li><label class="flex items-start gap-2 text-sm"><input type="checkbox" name="pick" value={JSON.stringify({ kind, name: x.name, set: x.set })} checked class="mt-1" /><span class="min-w-0 flex-1"><b class="font-medium">{x.name}</b> <span class="tnum text-xs text-muted-foreground">· {x.matches} {unit}, {x.clicks.toLocaleString('en-US')} clicks</span><span class="pii block truncate text-xs text-muted-foreground">{x.examples.join(' · ')}</span></span></label></li>
 								{/each}
@@ -76,16 +88,45 @@
 						{:else}<p class="text-xs text-muted-foreground">None to suggest.</p>{/if}
 					</div>
 				{/each}
-				{#if sg.buckets.length + sg.pageGroups.length}<div class="lg:col-span-2"><button class="btn btn-primary"><Plus class="size-3.5" />Add the ticked ones</button></div>{/if}
+				{#if sg.buckets.length + sg.pageGroups.length}<div class="lg:col-span-3"><button class="btn btn-primary"><Plus class="size-3.5" />Add the ticked ones</button></div>{/if}
 			</form>
 		</section>
 	{/if}
 	{#if editing === 'new'}<div class="mb-4"><RuleGroupEditor kind={data.mine.kind} onDone={() => (editing = null)} /></div>{/if}
 	{#if data.mine.rows.length}
-		{#if !data.mine.comparable}<p class="mb-2 text-xs text-warn">Change against the previous period is hidden: that period is not downloaded yet.</p>{/if}
+		{@const named = data.mine.rows.filter((r) => r.id != null)}
 		{@const none = data.mine.rows.find((r) => r.id == null)}
-		<DataTable rows={data.mine.rows.filter((r) => r.id != null)} onRowClick={showChart} cols={[{ key: 'name', label: bucket ? 'Bucket' : 'Group', type: 'text', pii: false }, { key: 'members', label: bucket ? 'Searches' : 'Pages', type: 'int' }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'deltaPct', label: 'Δ clicks', type: 'delta' }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'ctr', label: 'CTR', type: 'pct' }, { key: 'position', label: 'Position', type: 'pos' }, { key: 'summary', label: 'Rules', type: 'text', pii: true }]} sortKey="clicks" />
-		{#if none}<p class="tnum mt-2 text-xs text-muted-foreground">{bucket ? 'In no bucket' : 'In no group'}: {none.members.toLocaleString('en-US')} {bucket ? 'searches' : 'pages'}, {none.clicks.toLocaleString('en-US')} clicks.</p>{/if}
+		{@const moves = named.filter((r) => r.deltaPct != null).sort((x, y) => (y.deltaPct ?? 0) - (x.deltaPct ?? 0))}
+		{@const maxMove = Math.max(0.01, ...moves.map((r) => Math.min(1, Math.abs(r.deltaPct ?? 0))))}
+		{@const tracked = data.mine.groups.filter((g) => g.track).length}
+		<!-- At a glance: how many, what sits in none, and which ones grow or shrink. -->
+		<div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+			<section class="card flex items-center gap-4 p-4" aria-labelledby="mine-h">
+				<span class="ibadge ibadge-lg tone-blue" aria-hidden="true">{#if bucket}<Tags class="size-5" />{:else}<FolderTree class="size-5" />{/if}</span>
+				<div class="min-w-0 text-sm">
+					<h3 id="mine-h" class="font-medium"><span class="tnum text-2xl font-semibold tracking-tight">{named.length}</span> {bucket ? (named.length === 1 ? 'bucket' : 'buckets') : named.length === 1 ? 'page group' : 'page groups'}</h3>
+					{#if bucket}<div class="tnum text-xs text-muted-foreground">{tracked} rank-tracked</div>{/if}
+					{#if none}<div class="tnum mt-0.5 text-xs text-muted-foreground">{bucket ? 'In no bucket' : 'In no group'}: {none.members.toLocaleString('en-US')} {bucket ? 'searches' : 'pages'}, {none.clicks.toLocaleString('en-US')} clicks.</div>{/if}
+				</div>
+			</section>
+			<section class="card min-w-0 p-4 md:col-span-2" aria-labelledby="moves-h">
+				<h3 id="moves-h" class="mb-2 text-sm font-medium">Clicks against the previous {data.days} days</h3>
+				{#if !data.mine.comparable}<p class="text-xs text-warn">Change against the previous period is hidden: that period is not downloaded yet.</p>
+				{:else if moves.length}
+					<ul class="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 text-xs">
+						{#each moves as r (r.id)}
+							{@const d = r.deltaPct ?? 0}
+							<li class="grid grid-cols-[minmax(0,7rem)_1fr_3.5rem] items-center gap-2" title="{r.name}: {fmtInt(r.prevClicks)} → {fmtInt(r.clicks)} clicks">
+								<span class="truncate">{r.name}</span>
+								<span class="relative h-2 rounded-full bg-muted" aria-hidden="true"><span class="absolute inset-y-0 left-1/2 w-px bg-border"></span><span class="absolute inset-y-0 {d >= 0 ? 'left-1/2 rounded-r-full' : 'right-1/2 rounded-l-full'}" style="width:{Math.max(1, (Math.min(1, Math.abs(d)) / maxMove) * 50)}%;background:{d >= 0 ? 'var(--good)' : 'var(--bad)'}"></span></span>
+								<span class="tnum text-right font-medium {d > 0 ? 'text-good' : d < 0 ? 'text-bad' : 'text-muted-foreground'}">{fmtPct(d)}</span>
+							</li>
+						{/each}
+					</ul>
+				{:else}<p class="text-xs text-muted-foreground">No clicks to compare yet.</p>{/if}
+			</section>
+		</div>
+		<DataTable rows={named} onRowClick={showChart} pageSize={10} cols={[{ key: 'name', label: bucket ? 'Bucket' : 'Group', type: 'text', pii: false }, { key: 'members', label: bucket ? 'Searches' : 'Pages', type: 'int' }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'deltaPct', label: 'Δ clicks', type: 'delta' }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'ctr', label: 'CTR', type: 'pct' }, { key: 'position', label: 'Position', type: 'pos' }, { key: 'summary', label: 'Rules', type: 'text', pii: true }]} sortKey="clicks" />
 		{#if chartFor}
 			<div class="card mt-3 p-4">
 				<div class="mb-2 flex flex-wrap items-center gap-2"><span class="font-medium">{chartFor.name}</span><span class="text-xs text-muted-foreground">all stored history</span>
@@ -95,19 +136,21 @@
 			</div>
 		{/if}
 		<h3 class="mt-6 mb-2 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true">{#if bucket}<Tags class="size-3.5" />{:else}<FolderTree class="size-3.5" />{/if}</span>{bucket ? 'Your buckets' : 'Your page groups'}</h3>
-		<ul class="divide-y rounded-xl border bg-card" style="border-color:var(--border)">
+		<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 			{#each data.mine.groups as g (g.id)}
-				<li class="px-4 py-2.5">
-					<div class="flex flex-wrap items-center gap-2 text-sm">
-						<span class="font-medium">{g.name}</span>
-						<a class="text-xs text-muted-foreground hover:underline" href="{bucket ? 'queries' : 'pages'}?days={data.days}&{bucket ? 'bucket' : 'group'}={g.id}">open in {bucket ? 'Queries' : 'Pages'}</a>
-						{#if bucket}<a class="text-xs text-muted-foreground hover:underline" href="rank?days={data.days}" title="Its 8 biggest searches are followed on the Rank tracking tab">{g.track ? 'top 8 rank-tracked' : 'not rank-tracked'}</a>{/if}
-						{#if canEdit}
-							{#if bucket}<form method="POST" action="?/toggleTrack" use:enhance class="ml-auto"><input type="hidden" name="id" value={g.id} /><input type="hidden" name="on" value={g.track ? '0' : '1'} /><button class="btn btn-sm" aria-pressed={g.track}>{g.track ? 'Stop tracking' : 'Track top 8'}</button></form>{/if}
-							<button class="btn btn-sm {bucket ? '' : 'ml-auto'}" onclick={() => (editing = editing === g.id ? null : g.id)}>{editing === g.id ? 'Close' : 'Edit'}</button>
-							<form method="POST" action="?/deleteGroup" use:enhance><input type="hidden" name="id" value={g.id} /><button class="btn btn-sm text-muted-foreground">Remove</button></form>
-						{/if}
+				<li class="card min-w-0 px-3 py-2.5 {editing === g.id ? 'sm:col-span-2 lg:col-span-3 xl:col-span-4' : ''}">
+					<div class="flex min-w-0 items-baseline gap-2 text-sm">
+						<span class="truncate font-medium">{g.name}</span>
+						<a class="shrink-0 text-xs text-muted-foreground hover:underline" href="{bucket ? 'queries' : 'pages'}?days={data.days}&{bucket ? 'bucket' : 'group'}={g.id}">open in {bucket ? 'Queries' : 'Pages'}</a>
 					</div>
+					{#if bucket}<a class="text-xs text-muted-foreground hover:underline {g.track ? '' : 'opacity-70'}" href="rank?days={data.days}" title="Its 8 biggest searches are followed on the Rank tracking tab">{g.track ? 'top 8 rank-tracked' : 'not rank-tracked'}</a>{/if}
+					{#if canEdit}
+						<div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+							{#if bucket}<form method="POST" action="?/toggleTrack" use:enhance><input type="hidden" name="id" value={g.id} /><input type="hidden" name="on" value={g.track ? '0' : '1'} /><button class="btn btn-xs" aria-pressed={g.track}>{g.track ? 'Stop tracking' : 'Track top 8'}</button></form>{/if}
+							<button class="btn btn-xs" onclick={() => (editing = editing === g.id ? null : g.id)}>{editing === g.id ? 'Close' : 'Edit'}</button>
+							<form method="POST" action="?/deleteGroup" use:enhance><input type="hidden" name="id" value={g.id} /><button class="btn btn-xs btn-ghost">Remove</button></form>
+						</div>
+					{/if}
 					{#if editing === g.id}<div class="mt-2"><RuleGroupEditor kind={data.mine.kind} group={g} onDone={() => (editing = null)} /></div>{/if}
 				</li>
 			{/each}
@@ -118,15 +161,37 @@
 		</EmptyState>
 	{/if}
 {:else if data.view === 'folders' && data.groups}
-	<p class="mb-3 text-xs text-muted-foreground">Pages grouped by the folder they live in (<code>/blog/post</code> → <code>/blog/</code>); pages directly under the root share “/”. Compared with the previous {data.days} days. Use it to see which section of the site is growing or shrinking, rather than reading page by page.</p>
+	<Explainer lead="Pages grouped by the folder they live in, compared with the previous {data.days} days.">
+	<p>Pages grouped by the folder they live in (<code>/blog/post</code> → <code>/blog/</code>); pages directly under the root share “/”. Compared with the previous {data.days} days. Use it to see which section of the site is growing or shrinking, rather than reading page by page.</p>
+</Explainer>
 	{#if data.comparable === false}<p class="mb-2 text-xs text-warn">Change against the previous period is hidden: {data.reason}</p>{/if}
-	<DataTable rows={data.groups} cols={[{ key: 'key', label: 'Folder', type: 'text', pii: true }, { key: 'pages', label: 'Pages', type: 'int' }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'deltaPct', label: 'Δ clicks', type: 'delta' }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'position', label: 'Position', type: 'pos' }]} sortKey="clicks" />
+	<div class="grid grid-cols-1 gap-4 {data.groups.length ? 'lg:grid-cols-[18rem_minmax(0,1fr)]' : ''}">
+		{#if data.groups.length}
+			<section class="card min-w-0 self-start p-4" aria-labelledby="fold-h">
+				<h3 id="fold-h" class="mb-3 text-sm font-medium">Clicks by folder</h3>
+				<Donut size={104} capitalize={false} center={fmtCompactInt(data.groups.reduce((a, g) => a + g.clicks, 0))} sub="clicks" parts={top5(data.groups, (g) => g.key, (g) => g.clicks)} />
+			</section>
+		{/if}
+		<div class="min-w-0"><DataTable rows={data.groups} pageSize={15} cols={[{ key: 'key', label: 'Folder', type: 'text', pii: true }, { key: 'pages', label: 'Pages', type: 'int' }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'deltaPct', label: 'Δ clicks', type: 'delta' }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'position', label: 'Position', type: 'pos' }]} sortKey="clicks" /></div>
+	</div>
 {:else if data.view === 'topics' && data.topics}
 	<Explainer lead="Queries grouped by their most telling shared word.">
 	<p>Queries grouped by their most telling shared word (brand terms and words in nearly every query are skipped). It is a transparent word match, not a semantic model, so queries that mean the same with different words are not merged.
 		{(data.topics.unclusteredShare * 100).toFixed(0)}% of impressions sit in queries outside any cluster.</p>
 </Explainer>
-	<DataTable rows={data.topics.clusters.map((c) => ({ ...c, examples: c.top.join(' · ') }))} cols={[{ key: 'topic', label: 'Topic word', type: 'text' }, { key: 'queries', label: 'Queries', type: 'int' }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'position', label: 'Position', type: 'pos' }, { key: 'examples', label: 'Top queries', type: 'text', pii: (r: { top: string[] }) => r.top.some((q) => isBranded(q, data.brandTerms ?? [])) }]} sortKey="clicks" empty="Not enough queries to form clusters yet." />
+	<div class="grid grid-cols-1 gap-4 {data.topics.clusters.length ? 'lg:grid-cols-[18rem_minmax(0,1fr)]' : ''}">
+		{#if data.topics.clusters.length}
+			<section class="card min-w-0 self-start p-4" aria-labelledby="topic-h">
+				<div class="mb-4 flex items-center gap-3">
+					<ScoreRing value={(1 - data.topics.unclusteredShare) * 100} size={56} color="var(--chart-1)" label="{((1 - data.topics.unclusteredShare) * 100).toFixed(0)}%" title="{((1 - data.topics.unclusteredShare) * 100).toFixed(0)}% of impressions in a cluster" />
+					<div class="text-xs text-muted-foreground"><b class="text-foreground">of impressions</b> sit in a cluster; {(data.topics.unclusteredShare * 100).toFixed(0)}% outside any</div>
+				</div>
+				<h3 id="topic-h" class="mb-3 text-sm font-medium">Clicks by topic</h3>
+				<Donut size={104} capitalize={false} center={fmtCompactInt(data.topics.clusters.reduce((a, c) => a + c.clicks, 0))} sub="clicks" parts={top5(data.topics.clusters, (c) => c.topic, (c) => c.clicks)} />
+			</section>
+		{/if}
+		<div class="min-w-0"><DataTable rows={data.topics.clusters.map((c) => ({ ...c, examples: c.top.join(' · ') }))} pageSize={15} cols={[{ key: 'topic', label: 'Topic word', type: 'text' }, { key: 'queries', label: 'Queries', type: 'int' }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'position', label: 'Position', type: 'pos' }, { key: 'examples', label: 'Top queries', type: 'text', pii: (r: { top: string[] }) => r.top.some((q) => isBranded(q, data.brandTerms ?? [])) }]} sortKey="clicks" empty="Not enough queries to form clusters yet." /></div>
+	</div>
 {:else if data.view === 'heatmap' && data.heatmap}
 	<div class="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
 		<span>Rows:</span>
@@ -161,5 +226,15 @@
 	<DataTable rows={data.locales.map((l) => ({ ...l, top: l.topCountries.map((c) => `${c.country.toUpperCase()} ${(c.share * 100).toFixed(0)}%`).join(' · '), flag: l.mismatch ? '⚠ check hreflang' : '' }))} cols={[{ key: 'folder', label: 'Folder', type: 'text', pii: true }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'homeShare', label: 'From own country', type: 'pct' }, { key: 'top', label: 'Top countries', type: 'text' }, { key: 'flag', label: '', type: 'text' }]} sortKey="clicks" filterable={false} empty="No locale folders found in this site's URLs." />
 	<h3 class="mt-6 mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Swords class="size-3.5" /></span>Cannibalization within a country</h3>
 	<p class="mb-2 text-xs text-muted-foreground">Queries where two or more pages compete for the same people in the <i>same</i> country. The same query answered by different pages in different countries is normal for a localised site and is not listed.</p>
-	<DataTable rows={data.cannibal.map((g) => ({ country: g.country.toUpperCase(), query: g.query, severity: g.severity, clicksAtStake: Math.round(g.potentialClicks), pages: g.pages.length, winner: g.winner, totalClicks: g.totalClicks }))} cols={[{ key: 'country', label: 'Country', type: 'text' }, { key: 'query', label: 'Query', type: 'text', pii: (r: { query: string }) => isBranded(r.query, data.brandTerms ?? []) }, { key: 'severity', label: 'Severity', type: 'text' }, { key: 'clicksAtStake', label: 'Clicks at stake', type: 'int' }, { key: 'pages', label: 'Pages', type: 'int' }, { key: 'winner', label: 'Winning page', type: 'link' }]} sortKey="clicksAtStake" empty="No page competes with another inside one country." />
+	<div class="grid grid-cols-1 gap-4 {data.cannibal.length ? 'lg:grid-cols-[18rem_minmax(0,1fr)]' : ''}">
+	{#if data.cannibal.length}
+		{@const byCountry = Object.entries(data.cannibal.reduce<Record<string, number>>((m, g) => ((m[g.country.toUpperCase()] = (m[g.country.toUpperCase()] ?? 0) + Math.round(g.potentialClicks)), m), {})).map(([label, value]) => ({ label, value }))}
+		<section class="card min-w-0 self-start p-4" aria-labelledby="cc-h">
+			<h3 id="cc-h" class="mb-1 text-sm font-medium">Clicks at stake by country</h3>
+			<p class="tnum mb-3 text-xs text-muted-foreground">{data.cannibal.length} search{data.cannibal.length === 1 ? '' : 'es'} split between pages</p>
+			<BarList items={byCountry} color="var(--warn)" limit={6} />
+		</section>
+	{/if}
+	<div class="min-w-0"><DataTable pageSize={10} rows={data.cannibal.map((g) => ({ country: g.country.toUpperCase(), query: g.query, severity: g.severity, clicksAtStake: Math.round(g.potentialClicks), pages: g.pages.length, winner: g.winner, totalClicks: g.totalClicks }))} cols={[{ key: 'country', label: 'Country', type: 'text' }, { key: 'query', label: 'Query', type: 'text', pii: (r: { query: string }) => isBranded(r.query, data.brandTerms ?? []) }, { key: 'severity', label: 'Severity', type: 'text' }, { key: 'clicksAtStake', label: 'Clicks at stake', type: 'int' }, { key: 'pages', label: 'Pages', type: 'int' }, { key: 'winner', label: 'Winning page', type: 'link' }]} sortKey="clicksAtStake" empty="No page competes with another inside one country." /></div>
+	</div>
 {/if}
