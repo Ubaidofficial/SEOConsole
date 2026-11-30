@@ -1,0 +1,32 @@
+# Checks every 5 minutes, from outside the server, that app.seoconsole.app/login and seoconsole.app answer
+# (scripts/uptime-check.sh). When one fails three tries in a row it opens one GitHub issue labelled "uptime", so the owner
+# is told by GitHub's own notification email; when everything answers again it comments with the time and closes it.
+# GitHub may run a scheduled workflow a few minutes late, and pauses schedules in a repository with no activity for 60 days.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/uptime-check.sh
+          sparse-checkout-cone-mode: false
+      - name: Check the dashboard and the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/uptime-check.sh
