@@ -109,7 +109,7 @@
 	{:else}
 		<Verdict tone="good" text="Nothing moved by more than noise: change nothing." />
 	{/if}
-	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		{#each moverSummary as s (s.label)}
 			<section class="card p-4" aria-label="{s.label} that moved">
 				<div class="flex items-baseline gap-2"><h2 class="text-sm font-medium">{s.label}</h2><span class="tnum ml-auto text-xs text-muted-foreground"><b class="text-good">{s.winners}</b> up · <b class="text-bad">{s.losers}</b> down</span></div>
@@ -152,7 +152,7 @@
 		</div>
 	{/if}
 {:else if data.view === 'new' && data.added}
-	{#if data.added.length || data.lost.length}<Verdict tone={addedClicks >= lostClicks ? 'info' : 'warn'} text="{fmtInt(data.added.length)} new and {fmtInt(data.lost.length)} lost queries: the new ones bring {fmtInt(addedClicks)} clicks, the lost ones brought {fmtInt(lostClicks)}." /><div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+	{#if data.added.length || data.lost.length}<Verdict tone={addedClicks >= lostClicks ? 'info' : 'warn'} text="{fmtInt(data.added.length)} new and {fmtInt(data.lost.length)} lost queries: the new ones bring {fmtInt(addedClicks)} clicks, the lost ones brought {fmtInt(lostClicks)}." /><div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
 		<section class="card p-4" aria-label="New and lost queries">
 			<div class="flex items-baseline gap-2"><h2 class="text-sm font-medium">Queries</h2><span class="tnum ml-auto text-xs text-muted-foreground"><b class="text-good">{data.added.length}</b> new · <b class="text-foreground">{data.lost.length}</b> lost</span></div>
 			<div class="mt-2"><SegBar tall={false} title="New and lost queries" format={(v) => `${fmtInt(v)} queries`} parts={[{ label: 'New', value: data.added.length, color: 'var(--good)' }, { label: 'Lost', value: data.lost.length, color: 'var(--muted-foreground)' }]} legend={false} /></div>
@@ -178,7 +178,7 @@
 			{#if pageOne.diff == null}<Verdict tone="info" text="{fmtInt(pageOne.now)} non-branded queries are on page one (positions 1–10)." />
 			{:else}<Verdict tone={pageOne.diff > 0 ? 'good' : pageOne.diff < 0 ? 'warn' : 'info'} text="{fmtInt(pageOne.now)} non-branded queries are on page one, {pageOne.diff === 0 ? 'the same as' : `${fmtInt(Math.abs(pageOne.diff))} ${pageOne.diff > 0 ? 'more' : 'fewer'} than`} the period before." />{/if}
 		{/if}
-		<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
+		<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
 			<section class="card p-4 lg:col-span-2" aria-labelledby="bands-h">
 				<h2 id="bands-h" class="mb-3 text-sm font-medium">Non-branded queries by position band</h2>
 				<div class="space-y-3">
@@ -198,7 +198,7 @@
 		<DataTable rows={bandRows} cols={[{ key: 'band', label: 'Position band', type: 'text' }, { key: 'queries', label: 'Queries', type: 'int', bar: true }, { key: 'prevQueries', label: 'Previous', type: 'int' }, { key: 'qDelta', label: 'Change', type: 'int' }, { key: 'clicks', label: 'Clicks', type: 'int' }, { key: 'impressions', label: 'Impressions', type: 'int' }]} sortKey="band" sortDir="asc" filterable={false} />
 	</details>
 {:else if data.view === 'questions' && data.questions}
-	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
 		<section class="card p-4" aria-label="Question-style queries">
 			<div class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><MessageCircleQuestion class="size-3.5" /></span>Question-style queries</div>
 			<div class="tnum mt-1 text-2xl font-semibold tracking-tight"><CountUp value={data.questions.count} format={fmtInt} /></div>

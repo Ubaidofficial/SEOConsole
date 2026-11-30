@@ -180,7 +180,7 @@
 	{#if form?.ok}<p class="mb-2 text-xs text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-2 text-xs text-bad">{form.error}</p>{/if}
 {/if}
 {#if data.rows.length}
-	<div class="stagger snap-row relative mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+	<div class="stagger snap-row mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 		<section class="card flex items-center gap-4 p-4 sm:col-span-2 lg:col-span-1" aria-label="Clicks">
 			<ScoreRing value={top10} max={totals.clicks || 1} size={68} color="var(--chart-1)" label="{top10Share}%" sub="top 10" title="The 10 biggest searches bring {top10Share}% of the clicks" />
 			<div class="min-w-0 text-xs text-muted-foreground">

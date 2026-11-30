@@ -97,7 +97,7 @@
 	{/if}
 {/if}
 <!-- Headline numbers, one source per tile -->
-<div class="stagger snap-row relative mt-3 mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+<div class="stagger snap-row mt-3 mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
 	{@render kpi('Google clicks', fmtInt(g.clicks), g.clicksDelta, `Search Console · ${range(g.window)}`, `queries?days=${data.days}`, g.clicks)}
 	{@render kpi('Google impressions', fmtInt(g.impressions), g.impressionsDelta, `CTR ${fmtPct(g.ctr)} · position ${fmtPos(g.position)}`, null, g.impressions)}
 	{#if b}{@render kpi('Bing clicks', fmtInt(b.clicks), b.clicksDelta, `Bing · ${range(b.window)}`, `bing?days=${data.days}`, b.clicks)}{:else}{@render kpi('Bing clicks', '–', undefined, data.dash.linked.bing ? 'Bing: not synced yet' : 'Bing: not linked')}{/if}
@@ -142,7 +142,7 @@
 		{/if}
 		{#if c?.synced && c.referrers.length}
 			<h4 class="mt-4 mb-2 text-xs font-medium text-muted-foreground">Referring pages · Clarity, ~24h to {c.day}</h4>
-			<BarList limit={5} color="var(--chart-2)" items={c.referrers.map((r) => ({ label: r.name, value: r.sessions, pii: true }))} unit="sessions" />
+			<BarList limit={5} color="var(--violet)" items={c.referrers.map((r) => ({ label: r.name, value: r.sessions, pii: true }))} unit="sessions" />
 		{/if}
 	</section>
 </div>
@@ -165,7 +165,7 @@
 			<h4 class="mb-2 text-xs font-medium text-muted-foreground">Clarity sessions{#if c?.synced} · ~24h to {c.day}{/if}</h4>
 			{#if !c}{@render connect('Clarity')}
 			{:else if !c.synced}{@render pending('Appears after the first Clarity sync.')}
-			{:else if c.countries.length}<BarList limit={8} color="var(--chart-3)" items={c.countries.map((r) => ({ label: r.name, value: r.sessions }))} />
+			{:else if c.countries.length}<BarList limit={8} color="var(--violet)" items={c.countries.map((r) => ({ label: r.name, value: r.sessions }))} />
 			{:else}{@render nothing('No sessions in the snapshot.')}{/if}
 		</div>
 	</div>
@@ -200,7 +200,7 @@
 		{#if g.pages.length}<BarList limit={10} items={g.pages.map((r) => ({ label: path(r.page), value: r.clicks, note: `pos ${fmtPos(r.position)}`, pii: true }))} unit="clicks" />{:else}{@render nothing('No clicks in this period.')}{/if}
 		{#if c?.synced && c.pages.length}
 			<h4 class="mt-4 mb-2 text-xs font-medium text-muted-foreground">Most visited · Clarity, ~24h to {c.day}</h4>
-			<BarList limit={5} color="var(--chart-3)" items={c.pages.map((r) => ({ label: path(r.name), value: r.sessions, pii: true }))} unit="visits" />
+			<BarList limit={5} color="var(--violet)" items={c.pages.map((r) => ({ label: path(r.name), value: r.sessions, pii: true }))} unit="visits" />
 		{/if}
 	</section>
 	<section class="card p-4">
@@ -232,7 +232,7 @@
 		{:else if !a.keyEventsByName.events.length}{@render nothing(`No key events in ${range(a.keyEventsByName.window)}.`, Flag)}
 		{:else}
 			<p class="mb-3 text-xs text-muted-foreground">{range(a.keyEventsByName.window)} · {fmtInt(a.keyEventsByName.total)} in all</p>
-			<BarList limit={8} color="var(--chart-3)" items={a.keyEventsByName.events.map((e) => ({ label: e.event, value: e.keyEvents, note: e.keyEventsDelta == null ? '' : `${e.keyEventsDelta >= 0 ? '+' : ''}${fmtPct(e.keyEventsDelta, 0)}` }))} />
+			<BarList limit={8} color="var(--src-ga4)" items={a.keyEventsByName.events.map((e) => ({ label: e.event, value: e.keyEvents, note: e.keyEventsDelta == null ? '' : `${e.keyEventsDelta >= 0 ? '+' : ''}${fmtPct(e.keyEventsDelta, 0)}` }))} />
 		{/if}
 	</section>
 </div>

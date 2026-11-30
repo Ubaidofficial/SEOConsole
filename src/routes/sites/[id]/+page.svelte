@@ -102,7 +102,7 @@
 	const dot = (k: string) => (k === 'experiment' ? 'var(--c-impr)' : k === 'migration' ? 'var(--bad)' : k === 'other' || k === 'detected' ? 'var(--muted-foreground)' : 'var(--warn)');
 </script>
 
-{#if verdict}<Verdict tone={verdict.tone} detail={verdict.detail}>{verdict.text}{#if verdict.diagnose} <a class="underline" href="/sites/{page.params.id}/diagnose?days={data.days}">open Diagnose</a> before changing anything.{/if}</Verdict>{/if}
+{#if verdict}<Verdict tone={verdict.tone} detail={verdict.detail}>{verdict.text}{#if verdict.diagnose}{' '}<a class="underline" href="/sites/{page.params.id}/diagnose?days={data.days}">open Diagnose</a> before changing anything.{/if}</Verdict>{/if}
 
 <!-- The plan comes first: what to do in the next two weeks, from the ranked findings. The chart and the log follow. -->
 <section class="mb-8" aria-labelledby="plan-h">

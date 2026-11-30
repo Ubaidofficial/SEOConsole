@@ -166,7 +166,7 @@
 
 {#if shownSites.length}
 	{#if attention.length}
-		<Verdict tone={attention.some((c) => c.attention === 'look') ? 'bad' : 'warn'} detail={dirLine}>{attention.length} of {shownSites.length} site{shownSites.length === 1 ? '' : 's'} need{attention.length === 1 ? 's' : ''} a look; start with <span class="pii">{title(attention[0])}</span>{#if attention[0].alerts} ({attention[0].alerts} open alert{attention[0].alerts === 1 ? '' : 's'}){/if}.</Verdict>
+		<Verdict tone={attention.some((c) => c.attention === 'look') ? 'bad' : 'warn'} detail={dirLine}>{attention.length} of {shownSites.length} site{shownSites.length === 1 ? '' : 's'} need{attention.length === 1 ? 's' : ''} a look; start with <span class="pii">{title(attention[0])}</span>{#if attention[0].alerts}{' '}({attention[0].alerts} open alert{attention[0].alerts === 1 ? '' : 's'}){/if}.</Verdict>
 	{:else if shownSites.some((c) => c.trend)}
 		<Verdict tone="good" text="No site has a real fall in clicks or an open alert: nothing to chase." detail={dirLine} />
 	{/if}
@@ -189,7 +189,7 @@
 	</div>
 	{/if}
 {:else}
-	<div class="stagger snap-row relative mb-4 grid grid-cols-2 gap-3 {kpis.length === 6 ? 'md:grid-cols-3 xl:grid-cols-6' : kpis.length === 5 ? 'md:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-4'}">
+	<div class="stagger snap-row mb-4 grid grid-cols-2 gap-3 {kpis.length === 6 ? 'md:grid-cols-3 xl:grid-cols-6' : kpis.length === 5 ? 'md:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-4'}">
 		{#each kpis as k}
 			<div class="rounded-2xl border bg-card px-4 py-3 shadow-xs" title={k.title}>
 				<div class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{#if k.color}<span class="size-2 shrink-0 rounded-full" style="background:{k.color}" aria-hidden="true"></span>{/if}{k.label}</div>

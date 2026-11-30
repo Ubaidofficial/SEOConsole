@@ -89,7 +89,7 @@
 </nav>
 {#if rows.length}
 	{#if verdict}<Verdict tone={verdict.tone}>{verdict.lead} <span class="pii">{topSite?.label}</span>.</Verdict>{/if}
-	<div class="stagger snap-row relative mb-3 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.1fr)]">
+	<div class="stagger snap-row mb-3 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.1fr)]">
 		<section class="card flex items-center gap-4 p-4" aria-label="Total">
 			{#if data.tab === 'anomalies'}
 				<ScoreRing value={split.parts[0].value} max={splitTotal || 1} size={72} color="var(--bad)" count={split.parts[0].value} sub="drops" title="{split.parts[0].value} of {splitTotal} unusual days were drops" />

@@ -103,7 +103,7 @@
 		{/if}
 	{/if}
 	<!-- At a glance: sessions and their trend, where they come from, how engaged they are, and GA4 beside Search Console. -->
-	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 		{#if data.channels.length}
 			<section class="card p-4" aria-labelledby="ga-s-h">
 				<div class="flex items-baseline gap-2"><h2 id="ga-s-h" class="text-sm font-medium">Sessions</h2><span class="tnum ml-auto text-xl font-semibold tracking-tight"><CountUp value={total} format={fmtInt} /></span><Delta value={totalDelta} why="No previous period stored." /></div>

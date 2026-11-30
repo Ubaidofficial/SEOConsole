@@ -121,7 +121,7 @@
 			{/if}
 		{/if}
 		<!-- At a glance: how many, what sits in none, and which ones grow or shrink. -->
-		<div class="snap-row relative mb-4 grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-4">
+		<div class="snap-row mb-4 grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-4">
 			<section class="card flex items-center gap-4 p-4" aria-labelledby="mine-h">
 				<span class="ibadge ibadge-lg tone-blue" aria-hidden="true">{#if bucket}<Tags class="size-5" />{:else}<FolderTree class="size-5" />{/if}</span>
 				<div class="min-w-0 text-sm">
