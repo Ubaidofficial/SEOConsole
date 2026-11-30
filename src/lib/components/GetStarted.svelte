@@ -137,6 +137,17 @@
 						<button type="button" class="ml-auto text-muted-foreground hover:text-foreground" aria-label="Copy the question" onclick={() => copy(current.agentPrompt!, 'Question')}><Copy class="size-3.5" /></button>
 					</div>
 				{/if}
+				<!-- the three phases as bars: where you are in the whole set-up, at a glance, in the room the step leaves on wide screens -->
+				<div class="mt-6 hidden max-w-xl grid-cols-3 gap-3 lg:grid" aria-hidden="true">
+					{#each PHASES as ph}
+						{@const xs = steps.filter((s) => s.phase === ph.id)}
+						{@const done = xs.filter((s) => s.done).length}
+						<div class="rounded-xl border bg-background/60 px-3 py-2.5 {ph.id === current.phase ? 'border-[color:var(--link)]/40' : ''}">
+							<div class="flex items-baseline justify-between gap-2 text-xs"><span class="font-medium">{ph.label}</span><span class="tnum text-muted-foreground">{done}/{xs.length}</span></div>
+							<div class="mt-2 flex gap-1">{#each xs as s}<span class="h-1.5 flex-1 rounded-full" style="background:{s.done ? 'var(--good)' : s.id === current.id ? 'var(--link)' : 'var(--border)'}"></span>{/each}</div>
+						</div>
+					{/each}
+				</div>
 				{#if nextAfter && !current.done}
 					<div class="min-h-5 flex-1" aria-hidden="true"></div>
 					<button type="button" onclick={() => (picked = nextAfter.id)} class="group flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t pt-3 text-left text-xs text-muted-foreground hover:text-foreground" style="border-color:var(--border)">

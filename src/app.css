@@ -9,7 +9,7 @@
 :root {
 	color-scheme: light;
 	--radius: 0.75rem;
-	--background: oklch(0.985 0.002 95);
+	--background: oklch(0.978 0.003 95);
 	--foreground: oklch(0.145 0 0);
 	--card: oklch(1 0 0);
 	--card-foreground: oklch(0.145 0 0);
@@ -24,7 +24,7 @@
 	--accent: oklch(0.96 0 0);
 	--accent-foreground: oklch(0.205 0 0);
 	--destructive: oklch(0.577 0.245 27.325);
-	--border: oklch(0.915 0 0);
+	--border: oklch(0.926 0.002 95);
 	--input: oklch(0.915 0 0);
 	--ring: oklch(0.708 0 0);
 	/* app-specific */
@@ -162,6 +162,12 @@
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
 	--radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Surfaces lift off the page with a soft, wide shadow instead of leaning on hairlines, so a page of cards reads calmer. */
+@theme {
+	--shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 2px 10px -4px rgb(15 23 42 / 0.07);
+	--shadow-sm: 0 1px 3px 0 rgb(15 23 42 / 0.06), 0 6px 18px -8px rgb(15 23 42 / 0.12);
 }
 
 @layer base {
@@ -399,6 +405,7 @@ html[data-privacy='on'] .pii {
 	.chip { transition-duration: 0.15s; }
 	button.chip:active { transform: scale(0.96); }
 	.card { transition: box-shadow 0.2s ease, border-color 0.2s ease; }
+	a.card:hover { box-shadow: var(--shadow-sm); }
 	.input { transition-duration: 0.15s; }
 }
 

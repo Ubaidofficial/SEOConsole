@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
@@ -134,7 +135,7 @@
 			{:else}<p class="text-sm text-muted-foreground">Nothing moved by more than noise.</p>{/if}
 		</section>
 	</div>
-	<p class="mb-3 text-xs text-muted-foreground">Compared with the previous {data.days} days. A row appears only if clicks changed by at least 10 and by more than normal day-to-day noise (a Poisson test, the same one the Decay tab uses), so a handful of clicks either way never shows.</p>
+	<p class="mb-3 inline-flex items-center gap-1 text-xs text-muted-foreground">vs the previous {data.days} days · real changes only <InfoTip label="Which rows appear" text="A row appears only if clicks changed by at least 10 and by more than normal day-to-day noise (a Poisson test, the same one the Decay tab uses), so a handful of clicks either way never shows." /></p>
 	{@const blocks = [
 		{ title: 'Query winners', icon: TrendingUp, tone: 'green', rows: data.movers.queries.winners, kind: 'query' as const, asc: false, empty: 'No query moved by more than noise.' },
 		{ title: 'Query losers', icon: TrendingDown, tone: 'red', rows: data.movers.queries.losers, kind: 'query' as const, asc: true, empty: 'No query moved by more than noise.' },

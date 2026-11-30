@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { FileText, Shapes, Sparkles, RefreshCw, Globe, Image, Video, Newspaper, Compass, Rss } from '@lucide/svelte';
@@ -83,9 +84,9 @@
 						<li class="flex min-w-0 items-center gap-2 rounded-lg border border-dashed px-2 py-1.5 text-sm" title={TYPE_HINT[t.type]}><span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><G class="size-3.5" /></span><span class="truncate">{TYPE_LABEL[t.type]}</span></li>
 					{/each}
 				</ul>
-				<p class="mt-2.5 text-[11px] text-muted-foreground">
+				<p class="mt-2.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
 					<span class="sr-only">No traffic in this period from: {empty.map((t) => TYPE_LABEL[t.type]).join(', ')}.</span>
-					If you expect Discover, News or Image traffic and it is missing here, check that this property receives it in Search Console itself.
+					Expected one of these? <InfoTip label="Missing traffic" text="If you expect Discover, News or Image traffic and it is missing here, check that this property receives it in Search Console itself." />
 				</p>
 			</section>
 		{/if}
@@ -110,7 +111,7 @@
 			{:else if shownType}
 				{@const t = shownType}
 				{@const tp = data.typePages.types[t.type]!}
-				<p class="mb-2 text-xs text-muted-foreground">The articles behind each type, for the {data.days} days ending {data.typePages.pulledOn}. A Discover rise or drop is usually a few pages: sort by Δ to find them.</p>
+				<p class="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground">The articles behind each type · {data.days} days ending {data.typePages.pulledOn} <InfoTip label="Tip" text="A Discover rise or drop is usually a few pages: sort by Δ to find them." /></p>
 				{#if pageTypes.length === 1}<h4 class="mb-1 text-sm font-medium">{TYPE_LABEL[t.type]}</h4>{/if}
 				{#key t.type}
 					<DataTable
@@ -133,8 +134,8 @@
 
 	<section class="mt-6" aria-labelledby="appear-h">
 		<h3 id="appear-h" class="mb-1 flex items-center gap-2 text-base font-semibold"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Sparkles class="size-3.5" /></span>Search appearance</h3>
-		<p class="mb-2 text-xs text-muted-foreground">
-			How results were shown (rich results, snippets and similar), for the {data.appearance.pulledOn ? `${data.days} days ending ${data.appearance.pulledOn}` : 'selected period'}. Google reports this on its own: it cannot be split by query, page or country.
+		<p class="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground">
+			Rich results, snippets and similar · {data.appearance.pulledOn ? `${data.days} days ending ${data.appearance.pulledOn}` : 'selected period'} <InfoTip label="About search appearance" text="Google reports this on its own: it cannot be split by query, page or country." />
 		</p>
 		{#if data.appearance.rows.length}
 			<div class="card overflow-x-auto">
