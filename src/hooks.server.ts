@@ -7,6 +7,7 @@ import { sessionUser, SESSION_COOKIE } from '$lib/server/sessions';
 import { OWNER, accessRefusal, refusalText } from '$lib/server/roles';
 import { crossSiteRefused, isLocalRequest, siteFormAllowed } from '$lib/server/guard';
 import { dropPreloadHeader, securityHeaders } from '$lib/server/headers';
+import { INBOUND_PATH } from '$lib/server/gscmail';
 
 let booted: Promise<void> | null = null;
 function boot() {
@@ -28,8 +29,11 @@ export const init: ServerInit = async () => {
  */
 const OAUTH_PROGRAM_ENDPOINTS = new Set(['/oauth/register', '/oauth/token']);
 const isDiscovery = (path: string) => path.startsWith('/.well-known/oauth-');
-/** The MCP endpoint and the REST API: programs that authenticate with an API key, never with a session cookie. */
-const isApi = (path: string) => path === '/api/mcp' || path === '/api/v1' || path.startsWith('/api/v1/');
+/**
+ * The MCP endpoint and the REST API: programs that authenticate with an API key, never with a session cookie. The inbound endpoint for
+ * forwarded Search Console emails is one too: an email service posts to it with INBOUND_EMAIL_TOKEN (src/lib/server/gscmail.ts).
+ */
+const isApi = (path: string) => path === '/api/mcp' || path === '/api/v1' || path.startsWith('/api/v1/') || path === INBOUND_PATH;
 /** The privacy policy, terms and comparison pages are public: Google's OAuth verification and anyone about to sign in must be able to read them. They show no data about the installation. */
 const isLegal = (path: string) => path === '/privacy' || path === '/terms' || path === '/compare' || path.startsWith('/compare/');
 /** Reachable without a session: the sign-in form, Sign in with Google, the hosted-plan waitlist form's target, and invite and password reset links (each with its own attempt limit), and the public pages above. */

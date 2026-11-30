@@ -69,7 +69,7 @@
 	/** The fix link opens the tab on the period this page shows, as the app's own tab links do. */
 	const withDays = (href: string) => {
 		const d = page.url.searchParams.get('days');
-		return d && !/[?&]days=/.test(href) ? `${href}${href.includes('?') ? '&' : '?'}days=${encodeURIComponent(d)}` : href;
+		return d && !/^https?:/.test(href) && !/[?&]days=/.test(href) ? `${href}${href.includes('?') ? '&' : '?'}days=${encodeURIComponent(d)}` : href;
 	};
 </script>
 
@@ -194,7 +194,7 @@
 							<span class="inline-flex items-center gap-1 {a.delivery === 'failed' ? 'text-bad' : ''}" title={a.deliveryMessage ?? undefined}>{#if a.delivery === 'sent'}<Send class="size-3" />{:else if a.delivery === 'failed'}<BellOff class="size-3" />{:else}<Mail class="size-3 opacity-60" />{/if}{DELIVERY[a.delivery] ?? a.delivery}</span>
 						</div>
 						<div class="mt-auto flex flex-wrap items-center gap-x-1.5 gap-y-2 pt-1">
-							{#if c}<a class="btn btn-sm font-semibold" href={withDays(c.fix.href)}>{c.fix.label} <span aria-hidden="true">→</span></a>{/if}
+							{#if c}{@const external = /^https?:/.test(c.fix.href)}<a class="btn btn-sm font-semibold" href={withDays(c.fix.href)} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{c.fix.label} <span aria-hidden="true">{external ? '↗' : '→'}</span></a>{/if}
 							{#if a.status === 'open'}
 								<form method="POST" action="?/resolve" use:enhance><input type="hidden" name="id" value={a.id} /><button class="btn btn-ghost btn-xs" title="Dealt with: close it. The rule stays quiet until this ends and starts again."><Check class="size-3.5" />Resolve</button></form>
 								<form method="POST" action="?/dismiss" use:enhance><input type="hidden" name="id" value={a.id} /><button class="btn btn-ghost btn-xs" title="Not relevant: close it. The rule stays quiet until this ends and starts again."><X class="size-3.5" />Dismiss</button></form>

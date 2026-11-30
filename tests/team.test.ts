@@ -62,7 +62,7 @@ describe('every state-changing route is classified', () => {
 	const PUBLIC_ACTION_ROUTES = new Set(['/login', '/invite/[token]', '/reset/[token]']);
 	// Endpoints for programs, not browsers; each authenticates with its own credential (API key, client registration, PKCE).
 	// endpoints without a session, so without a role: programs with an API key or OAuth client, and the public waitlist form's target (isPublic in hooks.server.ts)
-	const PROGRAM_ENDPOINTS = new Set(['POST /api/mcp', 'POST /api/v1/[...path]', 'POST /oauth/register', 'POST /oauth/token', 'POST /api/waitlist']);
+	const PROGRAM_ENDPOINTS = new Set(['POST /api/mcp', 'POST /api/v1/[...path]', 'POST /oauth/register', 'POST /oauth/token', 'POST /api/waitlist', 'POST /api/inbound/search-console']);
 
 	it('each form action in src/routes has a role in FORM_ACTIONS, and FORM_ACTIONS lists nothing that does not exist', () => {
 		const found = new Map<string, string[]>();

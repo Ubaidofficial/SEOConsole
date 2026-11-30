@@ -11,6 +11,7 @@ import { pagePath } from '../rules';
 import { safeRegex } from '../trends';
 import { chatSafe } from '../digest';
 import { mailConfig, parseRecipients, sendMail } from './mail';
+import { sitemapReport } from './gscnotices';
 
 /**
  * Alerts from rules. Each site has the built-in rules (one per kind, created on first use, thresholds editable, each can be switched
@@ -213,6 +214,16 @@ export function evaluateRule(rd: Reader, r: AlertRule, nowMs = Date.now()): Verd
 	const no = (skip?: string): Verdict => ({ fire: false, title, detail: '', skip });
 	if (!site.synced_through) return no('no data yet');
 
+	if (r.kind === 'sitemap_errors') {
+		const rep = sitemapReport(site.id);
+		if (!rep) return no('sitemap report not read yet');
+		const bad = rep.sitemaps.filter((s) => s.errors > 0);
+		const errors = bad.reduce((n, s) => n + s.errors, 0);
+		if (!bad.length || errors < r.threshold) return no();
+		const each = bad.slice(0, 3).map((s) => `${short(s.path)} (${fmt(s.errors)} error${s.errors === 1 ? '' : 's'})`).join(', ');
+		return { fire: true, title, detail: `Search Console reports errors in ${bad.length} of ${rep.sitemaps.length} sitemap${rep.sitemaps.length === 1 ? '' : 's'}: ${each}${bad.length > 3 ? '…' : ''}. Open the sitemap in Search Console for what each error is.` };
+	}
+
 	if (r.kind === 'deindexed') {
 		const uniq = [...new Set(deindexedSince(site.id, nowMs - r.windowDays * 86_400_000).map((u) => u.url))];
 		return uniq.length >= r.threshold ? { fire: true, title, detail: `${uniq.length} page${uniq.length === 1 ? '' : 's'} dropped out of Google’s index in the last ${r.windowDays} days: ${list(uniq.slice(0, 3), 'page')}${uniq.length > 3 ? '…' : ''}` } : no();
@@ -347,6 +358,9 @@ export async function runAlertRules(o: { siteIds?: number[]; fetchImpl?: typeof 
 }
 
 // ── delivery ─────────────────────────────────────────────────────────────────
+/** Announce the alerts that opened and were not sent yet (webhook and email), without checking the rules: a forwarded Search Console email. */
+export const deliverAlerts = (fetchImpl?: typeof fetch) => deliverPending(fetchImpl, Date.now());
+
 const SLACK_HOSTS = ['hooks.slack.com'];
 const DISCORD_HOSTS = ['discord.com', 'discordapp.com', 'ptb.discord.com', 'canary.discord.com'];
 
@@ -487,11 +501,19 @@ export const ALERT_FIX: Record<AlertKind, { group: string; tab: string; action: 
 	pages_drop: { group: 'Content decay', tab: '/decay', action: 'Open Content decay' },
 	deindexed: { group: 'Indexing', tab: '/inspect', action: 'Inspect' },
 	tracked_drop: { group: 'Rank tracking', tab: '/rank', action: 'Open Rank tracking' },
+	sitemap_errors: { group: 'Sitemaps', tab: '/sitemaps', action: 'Open Sitemaps' },
+	gsc_message: { group: 'Search Console message', tab: '', action: 'Open in Search Console' },
 	access_lost: { group: 'Search Console access', tab: '', action: 'Open Connect' }
 };
-export const alertFix = (kind: AlertKind, siteId: number) => {
+export const alertFix = (kind: AlertKind, siteId: number, alertId?: number) => {
 	// the site's own pages are gone while access is lost: send people to where accounts are reconnected
 	if (kind === 'access_lost') return { group: ALERT_FIX.access_lost.group, href: '/connect', label: ALERT_FIX.access_lost.action };
+	// a forwarded email: its own link into Search Console when it had one, else the property's overview there
+	if (kind === 'gsc_message') {
+		const site = getSite(siteId);
+		const href = (alertId ? messageLink(alertId) : null) ?? (site ? `https://search.google.com/search-console?resource_id=${encodeURIComponent(site.site_url)}` : 'https://search.google.com/search-console');
+		return { group: ALERT_FIX.gsc_message.group, href, label: ALERT_FIX.gsc_message.action };
+	}
 	const f = ALERT_FIX[kind] ?? { group: 'Alert', tab: '/alerts', action: 'Open Alerts' };
 	return { group: f.group, href: `/sites/${siteId}${f.tab}`, label: f.action };
 };
@@ -512,6 +534,27 @@ function ruleOf(a: Pick<AlertEvent, 'siteId' | 'ruleId' | 'kind'>): AlertRule {
 	if (row) return toRule(row);
 	const k = alertKind(a.kind)!;
 	return { id: 0, siteId: a.siteId, kind: a.kind, builtin: true, name: null, threshold: k.threshold, windowDays: k.window, scopeKind: null, scopeValue: null, enabled: true };
+}
+
+/** The link into Search Console of the forwarded email behind an alert, when it had one (only search.google.com links are kept). */
+function messageLink(alertId: number): string | null {
+	const r = db().prepare('SELECT link FROM gsc_messages WHERE alert_id = ? ORDER BY id DESC LIMIT 1').get(alertId) as { link: string | null } | undefined;
+	return r?.link ?? null;
+}
+
+/** The facts of an alert whose rule judges a state rather than two windows (no evidence panel): what it saw now. */
+function stateFacts(a: Pick<AlertEvent, 'siteId' | 'kind'>): AlertFact[] | null {
+	if (a.kind !== 'sitemap_errors') return null;
+	const rep = sitemapReport(a.siteId);
+	if (!rep) return [];
+	const bad = rep.sitemaps.filter((s) => s.errors > 0);
+	const facts: AlertFact[] = [
+		{ label: 'Sitemaps with errors', value: `${fmt(bad.length)} of ${fmt(rep.sitemaps.length)}` },
+		{ label: 'Errors', value: fmt(bad.reduce((n, s) => n + s.errors, 0)) }
+	];
+	const warnings = rep.sitemaps.reduce((n, s) => n + s.warnings, 0);
+	if (warnings) facts.push({ label: 'Warnings', value: fmt(warnings) });
+	return facts;
 }
 
 const windowText = (r: AlertRule) => (r.kind === 'deindexed' ? `last ${r.windowDays} days` : `last ${r.windowDays} days vs ${r.windowDays} before`);
@@ -665,7 +708,13 @@ export function alertCards(alerts: Pick<AlertEvent, 'id' | 'siteId' | 'ruleId' |
 	const rules = new Map<number, AlertRule>();
 	for (const a of alerts) {
 		const k = alertKind(a.kind);
-		if (!k) continue;
+		if (!k) {
+			// raised by a sync or a forwarded email, not by a rule: no rule, no window, just where to deal with it
+			if (!(a.kind in ALERT_FIX)) continue;
+			const f = alertFix(a.kind, a.siteId, a.id);
+			out[a.id] = { group: f.group, fix: { href: f.href, label: f.label }, rule: null, facts: [], evidence: null };
+			continue;
+		}
 		const key = a.ruleId ?? -a.id;
 		if (!rules.has(key)) rules.set(key, ruleOf(a));
 		const r = rules.get(key)!;
@@ -674,7 +723,7 @@ export function alertCards(alerts: Pick<AlertEvent, 'id' | 'siteId' | 'ruleId' |
 		out[a.id] = {
 			...(({ group, href, label }) => ({ group, fix: { href, label } }))(alertFix(a.kind, a.siteId)),
 			rule: r.id ? { name: (r.name || ruleText(k, r.threshold)) + scope, href: `/sites/${a.siteId}/alerts#rule-${r.id}` } : null,
-			facts: e?.facts ?? [{ label: 'Window', value: windowText(r) }],
+			facts: e?.facts ?? stateFacts(a) ?? [{ label: 'Window', value: windowText(r) }],
 			evidence: e
 		};
 	}

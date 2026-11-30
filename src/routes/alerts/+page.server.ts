@@ -1,8 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { ALERT_SHOWS, alertCards, alertCounts, closeAlerts, listAlerts, reopenAlert, runAlertRules, type AlertShow } from '$lib/server/alerts';
-import { requireRole } from '$lib/server/roles';
+import { hasRole, requireRole } from '$lib/server/roles';
 import { config } from '$lib/server/config';
+import { INBOUND_PATH, inboundToken, recentMessages } from '$lib/server/gscmail';
 
 /** Every alert on the sites this person may see: open ones first (problems before good news), then the recently closed. */
 export const load: PageServerLoad = ({ locals, url }) => {
@@ -14,7 +15,10 @@ export const load: PageServerLoad = ({ locals, url }) => {
 	const alerts = listAlerts({ siteIds: scope, status: show, siteId: site, limit: 300 });
 	const all = listAlerts({ siteIds: scope, status: 'all', limit: 2000 });
 	const sites = [...new Map(all.map((a) => [a.siteId, a.site])).entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-	return { alerts, cards: alertCards(alerts), show, site: site ?? null, sites, counts: alertCounts({ siteIds: scope, siteId: site }) };
+	// Forwarded Search Console emails: the setup and the latest arrivals, for admins only (a confirmation code switches forwarding on)
+	const admin = hasRole(locals.user?.role, 'admin');
+	const inbound = admin ? { on: inboundToken().length >= 16, url: `${config.origin}${INBOUND_PATH}?token=`, messages: recentMessages(20) } : null;
+	return { alerts, cards: alertCards(alerts), show, site: site ?? null, sites, counts: alertCounts({ siteIds: scope, siteId: site }), inbound };
 };
 
 const ids = async (request: Request) => (await request.formData()).getAll('id').map(Number).filter((n) => n > 0);
