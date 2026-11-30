@@ -501,6 +501,12 @@ CREATE TABLE IF NOT EXISTS digests (
 	delivery_message TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS digests_week ON digests(kind, week_key) WHERE week_key IS NOT NULL;
+CREATE TABLE IF NOT EXISTS waitlist (               -- people waiting for the hosted plan, from the form on seoconsole.app
+	id INTEGER PRIMARY KEY,
+	email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+	source TEXT,                        -- the page the form was on, when the browser said so
+	created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS alerts_sent (
 	site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
 	key TEXT NOT NULL,
