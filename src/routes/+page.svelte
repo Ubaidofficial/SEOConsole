@@ -180,8 +180,16 @@
 
 {#if data.onboarding && !data.onboarding.hidden}<GetStarted steps={data.onboarding.steps} progress={data.onboarding.progress} running={data.onboarding.running} />{/if}
 
+{#if data.hiddenSites.length && !data.showHidden}
+	<div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4 text-sm shadow-xs" role="status">
+		<EyeOff class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+		<span><b>{data.hiddenSites.length}</b> {data.hiddenSites.length === 1 ? 'site is' : 'sites are'} hidden from the dashboard (<span class="pii">{data.hiddenSites.map((h) => h.name).join(', ')}</span>). Hidden sites stop syncing and leave the totals.</span>
+		<a class="btn ml-auto" href="?days={data.days}&hidden=1">Show hidden sites</a>
+	</div>
+{/if}
+
 {#if data.cards.length === 0}
-	{#if !data.onboarding || data.onboarding.hidden}
+	{#if (!data.onboarding || data.onboarding.hidden) && !data.hiddenSites.length}
 	<div class="card p-10 text-center">
 		<p class="mb-2 text-lg font-semibold">No sites yet</p>
 		<p class="mb-5 text-muted-foreground">Connect a Google account to import every Search Console property it can see.</p>

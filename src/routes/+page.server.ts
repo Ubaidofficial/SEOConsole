@@ -8,7 +8,7 @@ import { listAccounts, syncAccountSites } from '$lib/server/accounts';
 import { displayName } from '$lib/server/clients';
 import { ctrOf, pctChangeMin, positionShift } from '$lib/analytics';
 import { allLinks } from '$lib/server/links';
-import { deleteRemovedNow, hideCoveredDuplicates, hideableDuplicates, purgeRemovedSite, recentlyRemoved, restoreSite, RESTORE_DAYS } from '$lib/server/duplicates';
+import { deleteRemovedNow, hiddenSites, hideCoveredDuplicates, hideableDuplicates, purgeRemovedSite, recentlyRemoved, restoreSite, RESTORE_DAYS } from '$lib/server/duplicates';
 import { onboardingFor, setOnboardingHidden } from '$lib/server/onboarding';
 import { enqueueIndexMonitor } from '$lib/server/jobs';
 import { getSite } from '$lib/server/clients';
@@ -82,6 +82,9 @@ export const load: PageServerLoad = ({ url, locals }) => {
 			.map((a) => ({ id: a.id, label: a.label ?? a.email, status: a.status })),
 		portfolio: portfolioSeries(counted.map((c) => c.site.id), latest, days, totals.comparable, url.searchParams.get('cmp') === 'year' && counted.every((c) => c.site.backfilled_to != null && c.site.backfilled_to <= addDays(c.period.start, -364)) ? 'year' : 'prev', counted.length > 0 && counted.every((c) => c.site.backfilled_to != null && c.site.backfilled_to <= addDays(c.period.start, -364))),
 		removed: hasRole(locals?.user?.role, 'admin') ? recentlyRemoved(scope).map((r) => ({ ...r, name: displayName(r.siteUrl) })) : [],
+		// Named above the cards: a hidden site stops syncing and leaves every total, and behind only the small link at the bottom it
+		// was easy to miss (sourcetrack.ai stayed hidden for two days and looked like lost Search Console access).
+		hiddenSites: hiddenSites(scope).map((h) => ({ id: h.id, name: h.label || displayName(h.siteUrl) })),
 		restoreDays: RESTORE_DAYS,
 		tagList: [...new Set(cards.flatMap((c) => (c.site.tags ? c.site.tags.split(',').filter(Boolean) : [])))].sort(),
 		cards: cards.map((c) => ({
@@ -259,3 +262,4 @@ function portfolioSeries(ids: number[], latest: string | null, days: number, com
 	const prev = mode === 'year' ? sum(addDays(start, -364), addDays(end, -364)) : comparable ? sum(addDays(start, -days), addDays(start, -1)) : null;
 	return { now: sum(start, end), prev, mode, yearOk, updates: updatesBetween(start, end).map((u) => ({ date: u.begin, label: u.name })) };
 }
+
