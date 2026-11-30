@@ -2,6 +2,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import { ScanSearch, ListOrdered, LoaderCircle, Check, CircleX, TriangleAlert, Info, ClipboardCheck, RefreshCw, ExternalLink } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { flip } from 'svelte/animate';
@@ -35,6 +36,8 @@
 		return { n: qs.length, parts: [['Title', share('title')], ['Description', share('description')], ['H1', share('h1')]] as const };
 	});
 	const sorted = $derived([...data.rows].sort((a, b) => (a.score ?? 101) - (b.score ?? 101)).filter((r) => band === 'all' || bandOf(r.score) === band));
+	/** The lowest-scoring checked page, whatever the band filter: the one to fix first. */
+	const lowest = $derived(data.rows.filter((r) => r.score != null).reduce<(typeof data.rows)[number] | null>((b, r) => ((r.score as number) < (b?.score ?? 101) ? r : b), null));
 	const sevCount = (r: (typeof data.rows)[number], sev: 'bad' | 'warn' | 'info') => (r.issues ?? []).filter((i) => i.severity === sev).length;
 	const split = (u: string) => {
 		const x = u.replace(/^https?:\/\/(www\.)?/, '');
@@ -62,6 +65,15 @@
 	{/snippet}
 </PageHeader>
 
+{#if data.rows.length && lowest}
+	{@const lp = split(lowest.url).path}
+	<Verdict tone={bands.poor ? 'bad' : bands.fair ? 'warn' : 'good'}>
+		{#if bands.poor}<b class="tnum">{bands.poor}</b> of {data.rows.length} pages score under 60; start with <span class="pii">{lp}</span> (<span class="tnum">{lowest.score}</span>).
+		{:else if bands.fair}No page scores under 60; <b class="tnum">{bands.fair}</b> need work, lowest <span class="pii">{lp}</span> (<span class="tnum">{lowest.score}</span>).
+		{:else}All {data.rows.length} checked pages score 85 or more: nothing to fix.{/if}
+	</Verdict>
+{/if}
+
 <section class="card mb-4 p-4">
 	<div class="flex flex-wrap items-start gap-3">
 		<form method="POST" action="?/urls" use:enhance={submit('urls')} class="flex min-w-64 flex-1 gap-2"><textarea class="input h-9 min-w-0 flex-1 !py-1.5" name="urls" aria-label="Page URLs to check" placeholder="Paste full URLs to check, one per line (up to 25)"></textarea><button class="btn" disabled={busy !== null}>{#if busy === 'urls'}<LoaderCircle class="size-3.5 animate-spin" />Checking…{:else}<ScanSearch class="size-3.5" />Check{/if}</button></form>
@@ -70,7 +82,7 @@
 </section>
 
 {#if data.rows.length}
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
 		<section class="card flex items-center gap-4 p-4 md:col-span-2 lg:col-span-1" aria-labelledby="bands-h">
 			<ScoreRing value={data.avgScore} size={84} sub="avg score" title="Average score {data.avgScore ?? 'unknown'} out of 100" />
 			<div class="min-w-0 flex-1">

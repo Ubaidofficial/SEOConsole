@@ -455,7 +455,7 @@ html[data-privacy='on'] .pii {
  * into place), so the data starts near the top instead of after a tall stack of cards.
  */
 @media (max-width: 639.98px) {
-	.snap-row { display: grid !important; grid-auto-flow: column; grid-template-columns: none !important; grid-auto-columns: 86%; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: 2px; }
+	.snap-row { position: relative; display: grid !important; grid-auto-flow: column; grid-template-columns: none !important; grid-auto-columns: 86%; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: 2px; }
 	.snap-row::-webkit-scrollbar { display: none; }
 	.snap-row > * { scroll-snap-align: start; grid-column: auto !important; }
 }

@@ -6,6 +6,7 @@
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
@@ -36,6 +37,7 @@
 	const tierCount = (t: number) => q.pending.filter((i) => i.tier === t).length;
 	const verdictCount = (v: string | null) => q.recent.filter((r) => r.verdict === v || (v === 'waiting' && r.verdict !== 'indexed' && r.verdict !== 'still_not_indexed')).length;
 	const short = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '');
+	const fixFirst = $derived(q.problems.length ? `${q.problems.length} other page${q.problems.length === 1 ? '' : 's'} need fixing first: asking would not help.` : '');
 </script>
 
 <PageHeader tab="/request" title="Request indexing" lead="Search Console's Request Indexing button has no API, so no tool can press it. This page prepares the list and tracks the result.">
@@ -45,9 +47,17 @@
 		skips what Google already has, sets aside pages where asking is pointless, links you straight to each, and keeps track of what you asked and whether it worked. It asks Google about the candidates first, which uses URL Inspection quota.</p>
 	<p>The daily list is built for you each morning (it spends URL Inspection quota){data.webhookSet ? ' and posted to your webhook when pages are ready' : '; set DIGEST_WEBHOOK_URL to also get a message'}. It never presses the button for you.</p>
 </PageHeader>
+<!-- The opening sentence: what to do today, from the list, the allowance and the pages set aside. -->
+{#if q.pending.length && q.budget.left === 0}
+	<Verdict tone="warn" text="Today's allowance is used up: {q.pending.length} page{q.pending.length === 1 ? ' waits' : 's wait'}{q.budget.nextSlotAt ? `, next slot ${until(q.budget.nextSlotAt)}` : ''}." detail={fixFirst} />
+{:else if q.pending.length}
+	<Verdict tone={q.problems.length ? 'warn' : 'info'} detail={fixFirst}>{q.pending.length} page{q.pending.length === 1 ? ' is' : 's are'} worth requesting today; start with <span class="pii">{short(q.pending[0].url)}</span>.</Verdict>
+{:else if q.builtAt}
+	<Verdict tone={q.problems.length ? 'warn' : 'good'} text="Nothing is worth requesting right now." detail={fixFirst} />
+{/if}
 
 <!-- At a glance: today's allowance, what is on the list, and how earlier requests turned out. -->
-<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 	<section class="card flex items-center gap-4 p-4" aria-labelledby="budget-h">
 		<ScoreRing value={q.budget.left} max={Math.max(1, q.budget.perDay)} size={72} color={q.budget.left === 0 ? 'var(--warn)' : 'var(--good)'} label={String(q.budget.left)} sub="left" title="{q.budget.left} of about {q.budget.perDay} requests left today" />
 		<div class="min-w-0 text-sm">

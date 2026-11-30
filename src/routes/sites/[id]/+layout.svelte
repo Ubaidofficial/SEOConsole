@@ -140,7 +140,8 @@
 <!-- The toolbar (as onsite.so's): the period on the left; whether the numbers are current, and the site's own actions, on the right. -->
 <div class="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
 	<span class="inline-flex items-center gap-1"><PeriodPicker days={data.days} latest={data.latest} /><InfoTip label="Data delay" text="Search Console reports whole days and runs about two days behind, so the newest day here is {data.latest ?? 'the newest it has'}. GA4 and Bing can be a day fresher." /></span>
-	<span class="tnum text-xs text-muted-foreground">{data.period.start} → {data.period.end}{#if !data.site.backfillDone && data.site.syncedThrough} · backfilling history (back to {data.site.backfilledTo}){/if}</span>
+	<!-- on phones the dates fold away (the period buttons and the delay note stay), so the page's data starts higher -->
+	<span class="tnum text-xs text-muted-foreground"><span class="hidden sm:inline">{data.period.start} → {data.period.end}</span>{#if !data.site.backfillDone && data.site.syncedThrough}<span class="hidden sm:inline"> · </span>backfilling history (back to {data.site.backfilledTo}){/if}</span>
 	<span class="pii hidden truncate text-xs text-muted-foreground lg:inline" title="Property and account">{data.site.url} · {data.account.label ?? data.account.email}</span>
 	<div class="ml-auto flex flex-wrap items-center gap-2">
 		<!-- one glance at whether the numbers are current: synced in the last 7 hours, behind, syncing, or failed -->
@@ -148,8 +149,8 @@
 			<span class="size-2 rounded-full {syncing ? 'animate-pulse' : ''}" style="background:currentColor" aria-hidden="true"></span>{data.site.syncStatus === 'error' ? 'Sync failed' : syncing ? 'Syncing' : fresh ? 'Up to date' : 'Behind'}<span class="hidden text-muted-foreground sm:inline">· {syncing ? data.site.syncStatus : data.site.lastSync ? ago(data.site.lastSync) : 'never'}</span>
 		</span>
 		{#if data.openseo?.url}<a class="btn btn-sm" href={data.openseo.url} target="_blank" rel="noreferrer noopener" title={privacy.on ? undefined : `OpenSEO project: ${data.openseo.name}`}>OpenSEO ↗</a>{/if}
-		<a class="btn btn-sm" href="/chat?draft={encodeURIComponent(`About ${data.site.name}: `)}" title="Open the chat with this site named in the question"><Sparkles class="size-3.5" />Ask about this site</a>
-		<form method="POST" action="{base}/sync" onsubmit={startSync}><button class="btn btn-sm" disabled={syncing}><RefreshCw class="size-3.5 {syncing ? 'animate-spin' : ''}" />{syncing ? 'Syncing…' : 'Sync'}</button></form>
+		<a class="btn btn-sm" href="/chat?draft={encodeURIComponent(`About ${data.site.name}: `)}" title="Open the chat with this site named in the question" aria-label="Ask about this site"><Sparkles class="size-3.5" /><span class="hidden sm:inline">Ask about this site</span></a>
+		<form method="POST" action="{base}/sync" onsubmit={startSync}><button class="btn btn-sm" disabled={syncing} aria-label={syncing ? 'Syncing' : 'Sync this site now'} title="Sync this site now"><RefreshCw class="size-3.5 {syncing ? 'animate-spin' : ''}" /><span class="hidden sm:inline">{syncing ? 'Syncing…' : 'Sync'}</span></button></form>
 	</div>
 	{#if data.site.authority.dr || data.site.authority.da}<div class="w-full text-[11px] text-muted-foreground"><AuthorityCredit dr={!!data.site.authority.dr} da={!!data.site.authority.da} /></div>{/if}
 </div>

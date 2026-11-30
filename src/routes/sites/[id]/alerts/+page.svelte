@@ -5,6 +5,8 @@
 	import AlertList from '$lib/components/AlertList.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	let { data } = $props();
@@ -87,12 +89,22 @@
 	<p>An alert is sent once when it opens and ends by itself when the condition stops. Resolve or dismiss it to close it sooner; the rule then stays quiet until the condition has ended and starts again. Only Slack and Discord addresses can be set here; any other webhook goes in DIGEST_WEBHOOK_URL. With SMTP set up in .env, alerts are emailed as well.</p>
 </PageHeader>
 
+{#if data.openNow.problems}
+	<Verdict tone="bad" text="{data.openNow.problems} open alert{data.openNow.problems === 1 ? ' reports a problem' : 's report a problem'}: read {data.openNow.problems === 1 ? 'it' : 'them'} below and fix or resolve." />
+{:else if data.openNow.open}
+	<Verdict tone="good" text="{data.openNow.open} open alert{data.openNow.open === 1 ? '' : 's'}, all good news: nothing to fix." />
+{:else if onCount}
+	<Verdict tone="good" text="No open alerts; {onCount} of {data.rules.length} rules check this site every hour." />
+{:else}
+	<Verdict tone="warn" text="Every rule is off, so nothing is watching this site." />
+{/if}
+
 <!-- At a glance: how many alerts and of which kind (the chips switch the list below), the rules that are on, and where alerts go. -->
-<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 	<section class="card p-4 sm:col-span-2" aria-labelledby="hist-h">
 		<div class="mb-2 flex items-baseline gap-2">
 			<h2 id="hist-h" class="text-sm font-medium">Alerts</h2>
-			<span class="tnum text-2xl leading-none font-semibold tracking-tight {data.openNow.problems ? 'text-bad' : ''}">{data.openNow.open}</span><span class="text-xs text-muted-foreground">open{#if data.openNow.problems} · {data.openNow.problems} problem{data.openNow.problems === 1 ? '' : 's'}{/if} · {totalAlerts} in all</span>
+			<span class="tnum text-2xl leading-none font-semibold tracking-tight {data.openNow.problems ? 'text-bad' : ''}"><CountUp value={data.openNow.open} /></span><span class="text-xs text-muted-foreground">open{#if data.openNow.problems} · {data.openNow.problems} problem{data.openNow.problems === 1 ? '' : 's'}{/if} · {totalAlerts} in all</span>
 		</div>
 		{#if totalAlerts}<SegBar tall={false} legend={false} title="Alerts by state" format={(v) => `${v} alert${v === 1 ? '' : 's'}`} parts={shownTabs.map(([key, label]) => ({ label, value: data.counts[key] ?? 0, color: TAB_COLOR[key] }))} />
 		{:else}<div class="h-2 rounded-full bg-muted" aria-hidden="true"></div>{/if}

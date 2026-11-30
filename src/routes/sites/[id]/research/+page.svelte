@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import ConnectPreview from '$lib/components/ConnectPreview.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { Telescope, ListOrdered, Swords, Link, Search, LoaderCircle, CircleCheck } from '@lucide/svelte';
 	import { ago, fmtInt, fmtPct, shortUrl } from '$lib/format';
@@ -19,9 +20,9 @@
 </PageHeader>
 
 {#if !data.linked}
-	<EmptyState icon={Telescope} tone="violet" title="This site is not linked to an OpenSEO project." text="Connect OpenSEO on the Connect page; each site is matched to its project by domain.">
+	<ConnectPreview kind="table" icon={Telescope} tone="violet" title="This site is not linked to an OpenSEO project." text="Connect OpenSEO on the Connect page; each site is matched to its project by domain.">
 		<a class="btn btn-primary btn-sm" href="/connect"><Telescope class="size-3.5" />Connect OpenSEO</a>
-	</EmptyState>
+	</ConnectPreview>
 {:else}
 	{#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}
 	{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}

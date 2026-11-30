@@ -6,6 +6,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { LoaderCircle, Play, Trash2, Sparkles, KeyRound, Megaphone, Quote, MessageSquareText, Plus, Save, ChevronRight } from '@lucide/svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import { ago } from '$lib/format';
 	import { ENGINE_LABEL } from '$lib/aivis';
 	let { data, form } = $props();
@@ -14,6 +15,16 @@
 	const usd = (x: number, digits: number) => '$' + x.toFixed(digits);
 	const maxMention = $derived(Math.max(0.0001, ...r.summary.voice.map((v) => v.mentionShare)));
 	const maxCited = $derived(Math.max(1, ...r.summary.topCited.map((t) => t.answers)));
+	/** The opening sentence, from the share-of-voice table: how often assistants name and cite you, and whether a competitor is named more. */
+	const voice = $derived.by(() => {
+		const ours = r.summary.voice.find((v) => v.ours);
+		if (!r.summary.runs || !ours) return null;
+		const rival = r.summary.voice.filter((v) => !v.ours).sort((a, b) => b.mentionShare - a.mentionShare)[0];
+		const base = `Assistants name you in ${pct(ours.mentionShare)} of answers and cite you in ${pct(ours.citationShare)}`;
+		if (rival && rival.mentionShare > ours.mentionShare) return { tone: 'warn' as const, base: `${base}; `, rival: rival.domain, tail: ` is named more often (${pct(rival.mentionShare)}).` };
+		if (rival && rival.mentionShare === ours.mentionShare) return { tone: 'info' as const, base: `${base}; `, rival: rival.domain, tail: ' is named as often.' };
+		return { tone: (rival ? 'good' : 'info') as 'good' | 'info', base: `${base}${rival ? '; no competitor is named more often' : ''}.`, rival: '', tail: '' };
+	});
 	$effect(() => {
 		if (!data.running) return;
 		const t = setInterval(() => invalidateAll(), 4000);
@@ -32,6 +43,7 @@
 		{/if}
 	{/snippet}
 </PageHeader>
+{#if voice}<Verdict tone={voice.tone} detail={r.demo ? 'Simulated answers (demo mode).' : `Over ${r.summary.runs} answers in the last ${r.days} days; answers vary from run to run.`}>{voice.base}{#if voice.rival}<span class="pii">{voice.rival}</span>{voice.tail}{/if}</Verdict>{/if}
 {#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 
 {#if !r.engines.length}
@@ -50,7 +62,7 @@
 {/if}
 
 {#if r.summary.runs}
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 		{#each r.summary.byEngine as e (e.engine)}
 			<div class="card flex items-center gap-3 p-3 text-sm">
 				<ScoreRing value={e.mentionRate * 100} size={56} color="var(--violet)" label={String(Math.round(e.mentionRate * 100))} sub="% mention" title="{pct(e.mentionRate)} of {ENGINE_LABEL[e.engine]}'s answers name your brand or domain" />

@@ -7,6 +7,7 @@
 	import DataTable from '$lib/components/DataTable.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import ConnectPreview from '$lib/components/ConnectPreview.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { ExternalLink, MousePointerClick, RefreshCw, CircleCheck, Hourglass } from '@lucide/svelte';
 	let { data, form } = $props();
@@ -51,9 +52,9 @@
 {/if}
 
 {#if !data.linked}
-	<EmptyState icon={MousePointerClick} tone="violet" title="Connect Clarity's data" text="The script records visits; an API token lets SEOConsole read them (Clarity: Settings → Data Export → Generate new API token). Then rage clicks, dead clicks and scroll depth show next to your search data.">
+	<ConnectPreview kind="bars" icon={MousePointerClick} tone="violet" title="Connect Clarity's data" text="The script records visits; an API token lets SEOConsole read them (Clarity: Settings → Data Export → Generate new API token). Then rage clicks, dead clicks and scroll depth show next to your search data.">
 		<a class="btn btn-primary btn-sm" href="/connect"><img src="/logos/clarity.png" alt="" width="14" height="14" class="size-3.5 object-contain" />Paste the token on Connect</a>
-	</EmptyState>
+	</ConnectPreview>
 {:else}
 	<div class="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
 		<div class="card px-3 py-2"><div class="text-xs text-muted-foreground">Sessions, last 24h</div><div class="tnum text-xl font-semibold">{fmtInt(headline.sessions)}</div><div class="text-xs text-muted-foreground">{fmtInt(headline.bots)} of them bots</div></div>

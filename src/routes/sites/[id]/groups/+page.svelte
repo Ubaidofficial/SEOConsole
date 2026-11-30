@@ -8,6 +8,9 @@
 	import RuleGroupEditor from '$lib/components/RuleGroupEditor.svelte';
 	import Chart from '$lib/components/Chart.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { Sparkles, Plus, FolderTree, Tags, Languages, Swords, CalendarRange } from '@lucide/svelte';
 	import Donut from '$lib/components/viz/Donut.svelte';
@@ -40,7 +43,14 @@
 		const rest = sorted.slice(5).reduce((a, x) => a + value(x), 0);
 		return [...sorted.slice(0, 5).map((x, i) => ({ label: label(x), value: value(x), color: SHARE_COLORS[i] })), ...(rest > 0 ? [{ label: 'Other', value: rest, color: 'var(--muted-foreground)' }] : [])];
 	}
-	const fmtPct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 1 : 0)}%`;
+	/** For the opening sentences: how many rows gained and lost clicks, and the one that fell furthest. */
+	function moveSummary<T extends { deltaPct: number | null }>(rows: T[]) {
+		const withD = rows.filter((r) => r.deltaPct != null);
+		const up = withD.filter((r) => (r.deltaPct ?? 0) > 0).length;
+		const down = withD.filter((r) => (r.deltaPct ?? 0) < 0);
+		const worst = down.reduce<T | null>((w, r) => (!w || (r.deltaPct ?? 0) < (w.deltaPct ?? 0) ? r : w), null);
+		return { compared: withD.length, up, down: down.length, worst };
+	}
 </script>
 
 <PageHeader tab="/groups" title="Groups" lead="Your keyword buckets and page groups, plus pages by folder and queries by topic, to see which part of the site is growing or shrinking.">
@@ -101,12 +111,21 @@
 		{@const moves = named.filter((r) => r.deltaPct != null).sort((x, y) => (y.deltaPct ?? 0) - (x.deltaPct ?? 0))}
 		{@const maxMove = Math.max(0.01, ...moves.map((r) => Math.min(1, Math.abs(r.deltaPct ?? 0))))}
 		{@const tracked = data.mine.groups.filter((g) => g.track).length}
+		{@const ms = moveSummary(named)}
+		{#if data.mine.comparable && ms.compared}
+			{@const unit = bucket ? 'bucket' : 'page group'}
+			{#if ms.worst}
+				<Verdict tone={ms.down > ms.up ? 'warn' : 'info'}>{ms.up} {unit}{ms.up === 1 ? '' : 's'} gained clicks and {ms.down} lost some; {ms.worst.name} fell most <Delta value={ms.worst.deltaPct} />.</Verdict>
+			{:else}
+				<Verdict tone="good" text="No {unit} lost clicks against the previous {data.days} days." />
+			{/if}
+		{/if}
 		<!-- At a glance: how many, what sits in none, and which ones grow or shrink. -->
-		<div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-4">
+		<div class="snap-row mb-4 grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-4">
 			<section class="card flex items-center gap-4 p-4" aria-labelledby="mine-h">
 				<span class="ibadge ibadge-lg tone-blue" aria-hidden="true">{#if bucket}<Tags class="size-5" />{:else}<FolderTree class="size-5" />{/if}</span>
 				<div class="min-w-0 text-sm">
-					<h3 id="mine-h" class="font-medium"><span class="tnum text-2xl font-semibold tracking-tight">{named.length}</span> {bucket ? (named.length === 1 ? 'bucket' : 'buckets') : named.length === 1 ? 'page group' : 'page groups'}</h3>
+					<h3 id="mine-h" class="font-medium"><span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={named.length} /></span> {bucket ? (named.length === 1 ? 'bucket' : 'buckets') : named.length === 1 ? 'page group' : 'page groups'}</h3>
 					{#if bucket}<div class="tnum text-xs text-muted-foreground">{tracked} rank-tracked</div>{/if}
 					{#if none}<div class="tnum mt-0.5 text-xs text-muted-foreground">{bucket ? 'In no bucket' : 'In no group'}: {none.members.toLocaleString('en-US')} {bucket ? 'searches' : 'pages'}, {none.clicks.toLocaleString('en-US')} clicks.</div>{/if}
 				</div>
@@ -118,10 +137,10 @@
 					<ul class="grid grid-cols-1 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 2xl:grid-cols-3">
 						{#each moves as r (r.id)}
 							{@const d = r.deltaPct ?? 0}
-							<li class="grid grid-cols-[minmax(0,7rem)_1fr_3.5rem] items-center gap-2" title="{r.name}: {fmtInt(r.prevClicks)} → {fmtInt(r.clicks)} clicks">
+							<li class="grid grid-cols-[minmax(0,7rem)_1fr_4.75rem] items-center gap-2" title="{r.name}: {fmtInt(r.prevClicks)} → {fmtInt(r.clicks)} clicks">
 								<span class="truncate">{r.name}</span>
 								<span class="relative h-2 rounded-full bg-muted" aria-hidden="true"><span class="absolute inset-y-0 left-1/2 w-px bg-border"></span><span class="absolute inset-y-0 {d >= 0 ? 'left-1/2 rounded-r-full' : 'right-1/2 rounded-l-full'}" style="width:{Math.max(1, (Math.min(1, Math.abs(d)) / maxMove) * 50)}%;background:{d >= 0 ? 'var(--good)' : 'var(--bad)'}"></span></span>
-								<span class="tnum text-right font-medium {d > 0 ? 'text-good' : d < 0 ? 'text-bad' : 'text-muted-foreground'}">{fmtPct(d)}</span>
+								<span class="text-right font-medium"><Delta value={d} /></span>
 							</li>
 						{/each}
 					</ul>
@@ -166,7 +185,15 @@
 	<Explainer lead="Pages grouped by the folder they live in, compared with the previous {data.days} days.">
 	<p>Pages grouped by the folder they live in (<code>/blog/post</code> → <code>/blog/</code>); pages directly under the root share “/”. Compared with the previous {data.days} days. Use it to see which section of the site is growing or shrinking, rather than reading page by page.</p>
 </Explainer>
-	{#if data.comparable === false}<p class="mb-2 text-xs text-warn">Change against the previous period is hidden: {data.reason}</p>{/if}
+	{#if data.comparable === false}<p class="mb-2 text-xs text-warn">Change against the previous period is hidden: {data.reason}</p>
+	{:else}
+		{@const fs = moveSummary(data.groups)}
+		{#if fs.worst}
+			<Verdict tone={fs.down > fs.up ? 'warn' : 'info'}>{fs.up} folder{fs.up === 1 ? '' : 's'} gained clicks and {fs.down} lost some; <span class="pii">{fs.worst.key}</span> fell most <Delta value={fs.worst.deltaPct} />.</Verdict>
+		{:else if fs.compared}
+			<Verdict tone="good" text="No folder lost clicks against the previous {data.days} days." />
+		{/if}
+	{/if}
 	<div class="grid grid-cols-1 gap-4 {data.groups.length ? 'lg:grid-cols-[18rem_minmax(0,1fr)]' : ''}">
 		{#if data.groups.length}
 			{@const parts = top5(data.groups, (g) => g.key, (g) => g.clicks)}
@@ -209,6 +236,14 @@
 	{#if data.heatmap.months.length < 2 || !data.heatmap.rows.length}
 		<EmptyState icon={CalendarRange} title="Needs at least two complete months of stored history." text="The app is still downloading it, or the site is new." />
 	{:else}
+		{@const faded = data.heatmap.rows.filter((r) => r.fromPeakPct != null && r.fromPeakPct <= -0.5)}
+		{@const noun = data.by === 'group' ? 'folder' : 'page'}
+		{#if faded.length}
+			{@const worst = faded.reduce((w, r) => ((r.fromPeakPct ?? 0) < (w.fromPeakPct ?? 0) ? r : w))}
+			<Verdict tone="warn">{faded.length} {noun}{faded.length === 1 ? '' : 's'} earned half or less of {faded.length === 1 ? 'its' : 'their'} best month last month; the furthest down is <span class="pii">{worst.key.replace(/^https?:\/\/(www\.)?/, '')}</span>.</Verdict>
+		{:else}
+			<Verdict tone="good" text="No {noun} has fallen to half of its best month: no slow slide to chase." />
+		{/if}
 		<div class="card overflow-x-auto">
 			<table class="w-full">
 				<thead><tr><th class="th">{data.by === 'group' ? 'Folder' : 'Page'}</th>{#each data.heatmap.months as m}<th class="th text-center text-[11px]">{monthLabel(m)}</th>{/each}<th class="th text-right" title="Newest month against this row's best month">vs peak</th><th class="th text-right" title="Second half of the window against the first half">Trend</th></tr></thead>
@@ -227,6 +262,10 @@
 		</div>
 	{/if}
 {:else if data.view === 'locales' && data.locales}
+	{@const flagged = data.locales.filter((l) => l.mismatch).length}
+	{#if data.locales.length || data.cannibal.length}
+		<Verdict tone={flagged || data.cannibal.length ? 'warn' : 'good'} text={flagged ? `${flagged} locale folder${flagged === 1 ? '' : 's'} earn${flagged === 1 ? 's' : ''} under 40% of clicks from ${flagged === 1 ? 'its' : 'their'} own country: check hreflang.` : data.cannibal.length ? `${data.cannibal.length} search${data.cannibal.length === 1 ? ' is' : 'es are'} split between pages inside one country.` : 'Every locale folder earns most of its clicks where it should, and no page competes inside a country.'} detail={flagged && data.cannibal.length ? `${data.cannibal.length} search${data.cannibal.length === 1 ? ' is' : 'es are'} also split between pages inside one country.` : ''} />
+	{/if}
 	<h3 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Languages class="size-3.5" /></span>Locale folders</h3>
 	<Explainer lead="Locale folders, and where their clicks really come from.">
 	<p>Folders such as <code>/en-gb/</code> or <code>/de/</code> and where their clicks really come from. A region folder (like <code>/en-gb/</code>) that earns under 40% of its clicks from its own country is flagged: check its hreflang tags and which page Google shows to whom. Only common countries are mapped.</p>

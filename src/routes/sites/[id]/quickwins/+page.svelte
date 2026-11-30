@@ -4,6 +4,8 @@
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import { Zap, ArrowRight } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { fmtInt, fmtCompact } from '$lib/format';
@@ -31,10 +33,13 @@
 		<a class="btn btn-sm" href="/sites/{data.site.id}/onpage">Run the on-page check</a>
 	</EmptyState>
 {:else}
+	<Verdict tone="warn">
+		<b class="tnum">{fmtInt(found)}</b> low-effort fix{found === 1 ? '' : 'es'}{#if top?.gain}; start with “<span class="pii">{top.label}</span>”, <span class="tnum">≈ +{fmtInt(top.gain)}</span> clicks / {data.days}d{/if}.
+	</Verdict>
 	<!-- At a glance: how many low-effort findings of each kind, and which kind holds the biggest single gain. -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
 		<section class="card p-4" aria-labelledby="qw-count-h">
-			<div class="flex items-baseline gap-2"><h2 id="qw-count-h" class="text-sm font-medium">Low-effort findings</h2><span class="tnum ml-auto text-2xl font-semibold tracking-tight">{fmtInt(found)}</span></div>
+			<div class="flex items-baseline gap-2"><h2 id="qw-count-h" class="text-sm font-medium">Low-effort findings</h2><span class="tnum ml-auto text-2xl font-semibold tracking-tight"><CountUp value={found} format={fmtInt} /></span></div>
 			<p class="mb-2.5 text-[11px] text-muted-foreground">in {data.groups.length} group{data.groups.length === 1 ? '' : 's'}; one query can sit in two</p>
 			<SegBar tall={false} title="Findings by group" format={(v) => `${fmtInt(v)} found`} legend={false} parts={data.groups.map((g) => ({ label: SHORT[g.key] ?? g.title, value: g.total, color: COLOR[g.key] ?? 'var(--chart-1)' }))} />
 			<div class="mt-2.5 flex flex-wrap gap-1.5">

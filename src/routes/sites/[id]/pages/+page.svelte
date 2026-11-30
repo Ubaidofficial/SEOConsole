@@ -1,5 +1,7 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { Download } from '@lucide/svelte';
 	import { page } from '$app/state';
@@ -23,10 +25,10 @@
 	}
 	// One header band and tint per source.
 	// Colours follow the dashboard's sources: Google green, GA4 orange, Bing blue.
-	const T = { group: 'GA4 · all traffic', groupColor: '#ea580c' };
-	const G = { group: 'Google', groupColor: '#16a34a' };
-	const B = { group: 'Bing', groupColor: '#0284c7' };
-	const A = { group: 'GA4 · Google organic', groupColor: '#ea580c' };
+	const T = { group: 'GA4 · all traffic', groupColor: 'var(--src-ga4)' };
+	const G = { group: 'Google', groupColor: 'var(--src-gsc)' };
+	const B = { group: 'Bing', groupColor: 'var(--src-bing)' };
+	const A = { group: 'GA4 · Google organic', groupColor: 'var(--src-ga4)' };
 	const AI = { group: 'AI assistants · GA4', groupColor: '#6366f1' };
 	const C = { group: 'Clarity · last 24 h', groupColor: '#7c3aed' };
 	let view = $state('');
@@ -117,6 +119,19 @@
 		{ label: 'Falling', value: gRows.filter((r) => r.gClicksD != null && r.gClicksD < 0).length, color: 'var(--bad)' },
 		{ label: 'No change shown', value: gRows.filter((r) => r.gClicksD == null).length, color: 'var(--link)' }
 	]);
+	/** The opening sentence: how many pages gained and lost Google clicks, and the page that lost the most clicks. */
+	const rising = $derived(moves[0].value);
+	const falling = $derived(moves[2].value);
+	const worst = $derived.by(() => {
+		let best: { path: string; lost: number; delta: number } | null = null;
+		for (const r of gRows) {
+			// a fall to zero (−100%) has no stored "before" figure here, so it cannot be sized
+			if (r.gClicksD == null || r.gClicksD >= 0 || r.gClicksD <= -1 || r.gClicks == null) continue;
+			const lost = r.gClicks / (1 + r.gClicksD) - r.gClicks;
+			if (!best || lost > best.lost) best = { path: r.path, lost, delta: r.gClicksD };
+		}
+		return best;
+	});
 	const notes = $derived(
 		[
 			!data.sources.google.comparable ? 'Google: the previous period is still downloading, so no changes are shown.' : '',
@@ -139,7 +154,12 @@
 	{/snippet}
 </PageHeader>
 {#if gRows.length}
-	<div class="stagger mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+	{#if rising + falling}
+		<Verdict tone={falling > rising ? 'warn' : 'info'}>{rising} page{rising === 1 ? '' : 's'} gained Google clicks and {falling} lost some{#if worst}; the biggest loss is <span class="pii">{worst.path}</span> <Delta value={worst.delta} />{/if}.</Verdict>
+	{:else if data.sources.google.comparable}
+		<Verdict tone="good" text="No page gained or lost Google clicks against the period before." />
+	{/if}
+	<div class="stagger snap-row mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 		<section class="card flex items-center gap-4 p-4 sm:col-span-2 lg:col-span-1" aria-label="Clicks">
 			<ScoreRing value={top3Share} size={68} color="var(--chart-1)" label="{top3Share}%" sub="top 3" title="The 3 biggest pages bring {top3Share}% of Google's clicks" />
 			<div class="min-w-0 text-xs text-muted-foreground">

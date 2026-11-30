@@ -10,6 +10,8 @@
 	import { Map as MapIcon, Plug, Send } from '@lucide/svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	let { data, form } = $props();
 	let busy = $state(false);
 	type Row = Awaited<typeof data.rows>[number];
@@ -57,8 +59,20 @@
 	{@const totalErr = rows.reduce((a, r) => a + errOf(r), 0)}
 	{@const totalMaps = rows.reduce((a, r) => a + r.sitemaps.length, 0)}
 	{@const flagged = rows.filter((r) => warnOf(r) || errOf(r))}
+	{@const worst = [...flagged].sort((x, y) => errOf(y) - errOf(x) || warnOf(y) - warnOf(x))[0]}
+	{@const none = rows.filter((r) => stateOf(r) === 'none').length}
+	{@const failed = rows.filter((r) => r.error).length}
+	<!-- The opening sentence, worst first: errors, warnings, sites without a sitemap, sites that could not be asked. -->
+	{#if worst}
+		{@const withErr = rows.filter((r) => errOf(r)).length}
+		<Verdict tone={withErr ? 'bad' : 'warn'}>{withErr ? `${withErr} of ${rows.length} sites have sitemap errors` : `${flagged.length} of ${rows.length} sites have sitemap warnings, none have errors`}; start with <a class="pii underline" href="/sites/{worst.id}/sitemaps">{worst.name}</a>.</Verdict>
+	{:else if none || failed}
+		<Verdict tone="warn" text="{none ? `${none} site${none === 1 ? ' has' : 's have'} no sitemap in Search Console` : ''}{none && failed ? '; ' : ''}{failed ? `${failed} could not be asked` : ''}." />
+	{:else}
+		<Verdict tone="good" text="Every site's sitemaps are free of warnings and errors." />
+	{/if}
 	<!-- At a glance: how many sites are clean, where the URLs are, and which sites carry warnings or errors. -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		<section class="card flex items-center gap-4 p-4" aria-label="Sites without warnings or errors">
 			<ScoreRing value={clean} max={rows.length} size={72} color="var(--good)" label="{clean}/{rows.length}" sub="clean" title="{clean} of {rows.length} sites have sitemaps with no warnings or errors" />
 			<div class="min-w-0 text-sm">
@@ -84,12 +98,12 @@
 				<p class="flex items-center gap-2 text-sm text-good"><span class="size-2 rounded-full" style="background:var(--good)" aria-hidden="true"></span>No sitemap warnings or errors on any site.</p>
 			{/if}
 		</section>
-		<section class="card p-4" aria-labelledby="issues-h">
+		<section class="card relative p-4" aria-labelledby="issues-h">
 			<h2 id="issues-h" class="mb-2 text-sm font-medium">Totals</h2>
 			<div class="mb-3 grid grid-cols-3 gap-2">
-				<div><div class="tnum text-2xl font-semibold tracking-tight">{fmtInt(totalUrls)}</div><div class="text-[11px] text-muted-foreground">URLs</div></div>
-				<div><div class="tnum text-2xl font-semibold tracking-tight {totalWarn ? 'text-warn' : ''}">{fmtInt(totalWarn)}</div><div class="text-[11px] text-muted-foreground">warnings</div></div>
-				<div><div class="tnum text-2xl font-semibold tracking-tight {totalErr ? 'text-bad' : ''}">{fmtInt(totalErr)}</div><div class="text-[11px] text-muted-foreground">errors</div></div>
+				<div><div class="tnum text-2xl font-semibold tracking-tight"><CountUp value={totalUrls} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">URLs</div></div>
+				<div><div class="tnum text-2xl font-semibold tracking-tight {totalWarn ? 'text-warn' : ''}"><CountUp value={totalWarn} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">warnings</div></div>
+				<div><div class="tnum text-2xl font-semibold tracking-tight {totalErr ? 'text-bad' : ''}"><CountUp value={totalErr} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">errors</div></div>
 			</div>
 			<SegBar tall={false} title="Sites by sitemap state" format={(v) => `${v} site${v === 1 ? '' : 's'}`} parts={STATES.map((st) => ({ label: st.label, value: rows.filter((r) => stateOf(r) === st.key).length, color: st.color })).filter((p) => p.value)} />
 		</section>

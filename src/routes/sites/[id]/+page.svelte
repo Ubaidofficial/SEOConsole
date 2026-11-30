@@ -18,9 +18,13 @@
 	import CountryMap from '$lib/components/viz/CountryMap.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import { isBranded } from '$lib/analytics';
+	import { attentionOf, trendOf } from '$lib/alerts';
 	import { fmtCompact } from '$lib/format';
 	import Panel from '$lib/components/Panel.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 
 	import { Activity, Blocks, Bot, CalendarCheck, ChartLine, FileText, FolderTree, Globe, History, MousePointerClick, Search, Smartphone, Sparkles, Tag, Target } from '@lucide/svelte';
 	let { data, form } = $props();
@@ -73,8 +77,32 @@
 			return u;
 		}
 	};
+	// The opening sentence: blocking findings first, then the clicks change against the period before (only when that period is
+	// stored and the chart compares with it), judged with the dashboard's own rules (trendOf: noise or under 5% = steady;
+	// attentionOf: a real fall of 10% = watch, 20% = look), then any unusual drop the anomaly check found in this period.
+	const clicksNow = $derived(data.series.reduce((a, d) => a + d.clicks, 0));
+	const clicksPrev = $derived(data.compare.mode === 'prev' && data.prevSeries ? data.prevSeries.reduce((a, d) => a + d.clicks, 0) : null);
+	const cmp = $derived({ comparable: clicksPrev != null, now: { clicks: clicksNow }, prev: { clicks: clicksPrev ?? 0 } });
+	const clicksDelta = $derived(clicksPrev ? clicksNow / clicksPrev - 1 : null);
+	const clicksTrend = $derived(trendOf(cmp));
+	const attention = $derived(attentionOf(cmp));
+	const drops = $derived(data.anomalies.filter((a) => a.direction === 'drop'));
+	const planCount = $derived(data.plan.blocking.length + data.plan.quick.length + data.plan.bigger.length);
+	const verdict = $derived.by(() => {
+		const change = clicksDelta == null || !clicksTrend ? '' : clicksTrend === 'steady' ? `clicks are steady (${fmtSigned(clicksDelta)})` : `clicks are ${fmtSigned(clicksDelta)} on the period before`;
+		const dropNote = drops.length ? `${drops.length} unusual drop${drops.length === 1 ? '' : 's'} this period, the biggest ${fmtSigned(Math.min(...drops.map((a) => a.deltaPct)), 0)}: see Anomalies below.` : '';
+		const n = data.plan.blocking.length;
+		if (n) return { tone: 'bad' as const, text: `${n} finding${n === 1 ? '' : 's'} block${n === 1 ? 's' : ''} the site or its measurement: fix ${n === 1 ? 'it' : 'them'} first.`, detail: [change && change[0].toUpperCase() + change.slice(1) + '.', dropNote].filter(Boolean).join(' '), diagnose: false };
+		if (attention) return { tone: attention === 'look' ? ('bad' as const) : ('warn' as const), text: `Clicks are ${fmtSigned(clicksDelta)} on the period before, a real fall:`, detail: dropNote, diagnose: true };
+		const lead = change ? `Nothing is blocking and ${change}` : 'Nothing is blocking';
+		if (planCount) return { tone: drops.length ? ('warn' as const) : ('info' as const), text: `${lead}: work through the plan below.`, detail: dropNote, diagnose: false };
+		if (!clicksNow && !data.plan.total) return null;
+		return { tone: drops.length ? ('warn' as const) : ('good' as const), text: `${lead}: nothing to do right now.`, detail: dropNote, diagnose: false };
+	});
 	const dot = (k: string) => (k === 'experiment' ? 'var(--c-impr)' : k === 'migration' ? 'var(--bad)' : k === 'other' || k === 'detected' ? 'var(--muted-foreground)' : 'var(--warn)');
 </script>
+
+{#if verdict}<Verdict tone={verdict.tone} detail={verdict.detail}>{verdict.text}{#if verdict.diagnose}{' '}<a class="underline" href="/sites/{page.params.id}/diagnose?days={data.days}">open Diagnose</a> before changing anything.{/if}</Verdict>{/if}
 
 <!-- The plan comes first: what to do in the next two weeks, from the ranked findings. The chart and the log follow. -->
 <section class="mb-8" aria-labelledby="plan-h">
@@ -150,7 +178,7 @@
 			{@const b = data.brand}
 			{@const total = b.now.brand + b.now.other}
 			{@const d = b.prev && b.prev.other ? b.now.other / b.prev.other - 1 : null}
-			<div class="flex items-baseline gap-2"><span class="text-2xl font-semibold">{fmtInt(b.now.other)}</span><span class="text-xs text-muted-foreground">non-brand clicks</span>{#if d != null}<span class="tnum text-xs font-medium {d >= 0 ? 'text-good' : 'text-bad'}">{fmtSigned(d)}</span>{/if}</div>
+			<div class="flex items-baseline gap-2"><span class="tnum text-2xl font-semibold"><CountUp value={b.now.other} format={fmtInt} /></span><span class="text-xs text-muted-foreground">non-brand clicks</span>{#if d != null}<Delta value={d} />{/if}</div>
 			{#if total}<div class="mt-3"><SegBar title="Clicks from brand and non-brand searches" format={(v) => `${fmtInt(v)} clicks`} parts={[{ label: 'Non-brand', value: b.now.other, color: 'var(--chart-1)' }, { label: 'Brand', value: b.now.brand, color: 'var(--chart-2)' }]} /></div>{/if}
 			{#if data.panels.brandDays && data.panels.brandDays.some((x) => x.brand + x.other > 0)}
 				{@const hiddenSum = data.panels.brandDays.reduce((a, x) => a + x.hidden, 0)}
@@ -177,7 +205,7 @@
 				{#each P.buckets.rows as r (r.id)}
 					<li class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3">
 						<div class="min-w-0"><a class="block truncate text-[13px] hover:underline" href="/sites/{page.params.id}/queries?days={data.days}&bucket={r.id}">{r.name} <span class="text-muted-foreground">· {fmtInt(r.members)} searches</span></a><div class="mt-1 h-1.5 rounded-full bg-muted"><div class="h-full rounded-full bg-[color:var(--c-clicks)]" style="width:{Math.max(2, (r.clicks / bmax) * 100)}%"></div></div></div>
-						<div class="tnum text-right text-[13px]"><div class="font-medium">{fmtCompact(r.clicks)}</div>{#if r.deltaPct != null}<div class="text-[11px] {r.deltaPct >= 0 ? 'text-good' : 'text-bad'}">{fmtSigned(r.deltaPct, 0)}</div>{/if}</div>
+						<div class="tnum text-right text-[13px]"><div class="font-medium">{fmtCompact(r.clicks)}</div>{#if r.deltaPct != null}<div class="leading-none"><Delta value={r.deltaPct} /></div>{/if}</div>
 						<Sparkline values={r.spark} width={84} height={24} />
 					</li>
 				{/each}
@@ -190,12 +218,12 @@
 {#if P.newLost}
 	{@const nl = P.newLost}
 		<Panel id="new" title="New searches" icon={Sparkles} tone="green" info="Searches shown this period that were not shown in the one before.">
-			<div class="mb-3 flex items-baseline gap-4"><span class="tnum text-3xl font-semibold tracking-tight {nl.added.count ? 'text-good' : ''}">{fmtInt(nl.added.count)}</span><span class="tnum text-xs text-muted-foreground"><b class="text-foreground">{nl.added.top10}</b> of them in the top 10</span></div>
+			<div class="mb-3 flex items-baseline gap-4"><span class="tnum text-3xl font-semibold tracking-tight {nl.added.count ? 'text-good' : ''}"><CountUp value={nl.added.count} format={fmtInt} /></span><span class="tnum text-xs text-muted-foreground"><b class="text-foreground">{nl.added.top10}</b> of them in the top 10</span></div>
 			{#if nl.added.count}<DayBars days={nl.added.byDay.days} series={[{ label: 'New searches', color: 'var(--good)', values: nl.added.byDay.counts }]} height={64} />{:else}<p class="text-sm text-muted-foreground">Every search shown this period was shown in the one before too.</p>{/if}
 			{#if nl.added.top.length}<ul class="mt-3 space-y-1 text-[13px]">{#each nl.added.top as r}<li class="flex gap-3"><span class="min-w-0 flex-1 truncate {branded(r.query) ? 'pii' : ''}">{r.query}</span><span class="tnum text-xs text-muted-foreground">pos {fmtPos(r.position)} · {fmtCompact(r.impressions)} impr.</span></li>{/each}</ul>{/if}
 		</Panel>
 		<Panel id="lost" title="Lost searches" icon={TrendingDown} tone="red" info="Searches shown in the period before that were not shown in this one.">
-			<div class="mb-3 flex items-baseline gap-4"><span class="tnum text-3xl font-semibold tracking-tight {nl.lost.count ? 'text-bad' : ''}">{fmtInt(nl.lost.count)}</span><span class="tnum text-xs text-muted-foreground"><b class="text-foreground">{nl.lost.top10}</b> had been in the top 10 · {fmtInt(nl.lost.clicks)} clicks before</span></div>
+			<div class="mb-3 flex items-baseline gap-4"><span class="tnum text-3xl font-semibold tracking-tight {nl.lost.count ? 'text-bad' : ''}"><CountUp value={nl.lost.count} format={fmtInt} /></span><span class="tnum text-xs text-muted-foreground"><b class="text-foreground">{nl.lost.top10}</b> had been in the top 10 · {fmtInt(nl.lost.clicks)} clicks before</span></div>
 			{#if nl.lost.count}<DayBars days={nl.lost.byDay.days} series={[{ label: 'Last seen', color: 'var(--bad)', values: nl.lost.byDay.counts }]} height={64} />{:else}<p class="text-sm text-muted-foreground">No search from the period before has disappeared.</p>{/if}
 			{#if nl.lost.top.length}<ul class="mt-3 space-y-1 text-[13px]">{#each nl.lost.top as r}<li class="flex gap-3"><span class="min-w-0 flex-1 truncate {branded(r.query) ? 'pii' : ''}">{r.query}</span><span class="tnum text-xs text-muted-foreground">was pos {fmtPos(r.position)} · {fmtInt(r.clicks)} clicks</span></li>{/each}</ul>{/if}
 		</Panel>
@@ -229,7 +257,7 @@
 	<div class="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
 		<Panel id="ai" title="Visits from AI assistants" icon={Bot} tone="violet" meta="GA4" info="Sessions GA4 counted from ChatGPT, Perplexity, Gemini, Claude and Copilot. Assistants that send no referrer land in Direct and are not counted.">
 			{#if g.ai && g.ai.total}
-				<div class="mb-3 flex items-baseline gap-2"><span class="tnum text-3xl font-semibold tracking-tight">{fmtInt(g.ai.total)}</span><span class="text-xs text-muted-foreground">sessions</span>{#if g.ai.prev}<span class="tnum text-xs font-medium {g.ai.total >= g.ai.prev ? 'text-good' : 'text-bad'}">{fmtSigned(g.ai.total / g.ai.prev - 1, 0)}</span>{/if}</div>
+				<div class="mb-3 flex items-baseline gap-2"><span class="tnum text-3xl font-semibold tracking-tight"><CountUp value={g.ai.total} format={fmtInt} /></span><span class="text-xs text-muted-foreground">sessions</span>{#if g.ai.prev}<Delta value={g.ai.total / g.ai.prev - 1} />{/if}</div>
 				<DayBars days={g.ai.days} series={g.ai.assistants.map((a, i) => ({ label: a.name, color: AI_COLORS[i % AI_COLORS.length], values: a.values }))} height={64} unit=" sessions" />
 				{#if g.ai.pages.length}<ul class="mt-3 space-y-1 text-[13px]">{#each g.ai.pages.slice(0, 4) as pg}<li class="flex gap-2"><span class="pii min-w-0 flex-1 truncate">{pg.page}</span><span class="tnum text-xs text-muted-foreground">{pg.sessions} · {pg.assistants.join(', ')}</span></li>{/each}</ul>{/if}
 			{:else}<p class="text-sm text-muted-foreground">GA4 recorded no sessions from ChatGPT, Perplexity, Gemini, Claude or Copilot in this period.</p>{/if}
@@ -237,15 +265,15 @@
 		<Panel id="ch" title="Traffic by channel" icon={Blocks} tone="violet" href="/sites/{page.params.id}/dashboard?days={data.days}" meta="{fmtCompact(g.sessions)} sessions" info="Every GA4 session this period by channel, with each channel's change against the period before.">
 			{#if g.channels.length}
 				<SegBar title="Sessions by channel" format={(v) => `${fmtInt(v)} sessions`} legend={false} parts={g.channels.map((c, i) => ({ label: c.key, value: c.sessions, color: ['var(--ord-1)', 'var(--ord-2)', 'var(--ord-3)', 'var(--ord-4)', 'var(--chart-2)', 'var(--chart-3)'][i % 6] }))} />
-				<ul class="mt-3 space-y-1.5 text-[13px]">{#each g.channels as c, i}<li class="flex items-center gap-2"><span class="size-2 shrink-0 rounded-sm" style="background:{['var(--ord-1)', 'var(--ord-2)', 'var(--ord-3)', 'var(--ord-4)', 'var(--chart-2)', 'var(--chart-3)'][i % 6]}"></span><span class="min-w-0 flex-1 truncate">{c.key}</span><span class="tnum text-xs text-muted-foreground">{Math.round(c.share * 100)}%</span><span class="tnum w-12 text-right text-xs {c.sessionsDelta == null ? 'text-muted-foreground' : c.sessionsDelta >= 0 ? 'text-good' : 'text-bad'}">{fmtSigned(c.sessionsDelta, 0)}</span></li>{/each}</ul>
+				<ul class="mt-3 space-y-1.5 text-[13px]">{#each g.channels as c, i}<li class="flex items-center gap-2"><span class="size-2 shrink-0 rounded-sm" style="background:{['var(--ord-1)', 'var(--ord-2)', 'var(--ord-3)', 'var(--ord-4)', 'var(--chart-2)', 'var(--chart-3)'][i % 6]}"></span><span class="min-w-0 flex-1 truncate">{c.key}</span><span class="tnum text-xs text-muted-foreground">{Math.round(c.share * 100)}%</span><span class="w-14 text-right"><Delta value={c.sessionsDelta} /></span></li>{/each}</ul>
 			{:else}<p class="text-sm text-muted-foreground">No sessions in this period.</p>{/if}
 		</Panel>
 		<Panel id="ke" title="Key events" icon={MousePointerClick} tone="violet" href="/sites/{page.params.id}/analytics?days={data.days}" info="GA4 key events (conversions) this period, the biggest first, with each one's change against the period before.">
 			{#if g.keyEvents && g.keyEvents.status === 'ok' && g.keyEvents.events.length}
 				{@const ke = g.keyEvents}
 				{@const kmax = Math.max(1, ...ke.events.map((e) => e.keyEvents))}
-				<div class="mb-3 flex items-baseline gap-2"><span class="tnum text-3xl font-semibold tracking-tight">{fmtCompact(ke.total)}</span><span class="text-xs text-muted-foreground">key events</span></div>
-				<ul class="space-y-2 text-[13px]">{#each ke.events.slice(0, 5) as e}<li class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2"><span class="min-w-0"><span class="block truncate font-mono text-xs">{e.event}</span><span class="mt-1 block h-1.5 rounded-full bg-muted"><span class="block h-full rounded-full bg-[color:var(--c-clicks)]" style="width:{Math.max(2, (e.keyEvents / kmax) * 100)}%"></span></span></span><span class="tnum font-medium">{fmtCompact(e.keyEvents)}</span><span class="tnum w-12 text-right text-xs {e.keyEventsDelta == null ? 'text-muted-foreground' : e.keyEventsDelta >= 0 ? 'text-good' : 'text-bad'}">{fmtSigned(e.keyEventsDelta, 0)}</span></li>{/each}</ul>
+				<div class="mb-3 flex items-baseline gap-2"><span class="tnum text-3xl font-semibold tracking-tight"><CountUp value={ke.total} format={fmtCompact} /></span><span class="text-xs text-muted-foreground">key events</span></div>
+				<ul class="space-y-2 text-[13px]">{#each ke.events.slice(0, 5) as e}<li class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2"><span class="min-w-0"><span class="block truncate font-mono text-xs">{e.event}</span><span class="mt-1 block h-1.5 rounded-full bg-muted"><span class="block h-full rounded-full bg-[color:var(--c-clicks)]" style="width:{Math.max(2, (e.keyEvents / kmax) * 100)}%"></span></span></span><span class="tnum font-medium">{fmtCompact(e.keyEvents)}</span><span class="w-14 text-right"><Delta value={e.keyEventsDelta} /></span></li>{/each}</ul>
 			{:else}<p class="text-sm text-muted-foreground">No key events recorded in this period. Mark a GA4 event as a key event on the <a class="underline" href="/sites/{page.params.id}/tags">Tag Manager</a> tab.</p>{/if}
 		</Panel>
 	</div>

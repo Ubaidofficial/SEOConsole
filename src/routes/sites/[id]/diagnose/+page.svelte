@@ -1,6 +1,9 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
@@ -29,6 +32,13 @@
 	]);
 	const verdictTone = (v: string) => (v === 'hurt' ? 'bad' : v === 'helped' ? 'good' : 'muted');
 	const verdictCounts = $derived([...new Set(data.updates.map((u) => u.verdict))].map((v) => ({ v, n: data.updates.filter((u) => u.verdict === v).length })));
+	/**
+	 * The headline's own cases: no history yet (info); "wait before changing anything" (warn); a real drop (bad); within noise or up
+	 * (good, or warn while a check still says "Look here").
+	 */
+	const headTone = $derived(!d.comparable ? 'info' : d.hold ? 'warn' : d.clicks.significant && d.clicks.change < 0 ? 'bad' : stepCount('check') ? 'warn' : 'good');
+	/** A change within noise is shown grey, not as a gain or a loss. */
+	const real = $derived(d.clicks.significant);
 	const perDay = (v: number | null) => (v == null ? '–' : v.toFixed(v < 10 ? 1 : 0));
 </script>
 
@@ -37,15 +47,14 @@
 	<p>The split into impressions and click rate is exact (clicks = impressions × click rate). The cause labels on searches are rules of thumb with fixed thresholds (position worse by 2 or more places, impressions down 20% or more, click rate down 25% or more): they say where to look, not why Google did it. Nothing here calls Google.</p>
 </PageHeader>
 
-<!-- At a glance: the verdict, the clicks, and which half of clicks = impressions × click rate moved them. -->
-<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-	<section class="card flex items-center gap-4 p-4 sm:col-span-2" aria-label="Verdict">
+<Verdict tone={headTone}><span class="pii">{d.headline}</span>{#if d.hold} <StatusPill tone="warn">wait before changing anything</StatusPill>{/if}</Verdict>
+
+<!-- At a glance: the checks, the clicks, and which half of clicks = impressions × click rate moved them. -->
+<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<section class="card flex items-center gap-4 p-4 sm:col-span-2" aria-label="Checks">
 		<ScoreRing value={clear} max={d.steps.length} size={76} color={ringColor} label={String(clear)} sub="of {d.steps.length} clear" title="{clear} of {d.steps.length} checks need nothing from you" />
 		<div class="min-w-0 flex-1">
-			<div class="flex flex-wrap items-center gap-2">
-				<h3 class="pii font-medium">{d.headline}</h3>
-				{#if d.hold}<StatusPill tone="warn">wait before changing anything</StatusPill>{/if}
-			</div>
+			<h3 class="font-medium"><span class="tnum">{clear}</span> of {d.steps.length} checks need nothing from you</h3>
 			<p class="tnum mt-1 text-xs text-muted-foreground">{d.period.start} to {d.period.end}, against {d.period.prevStart} to {d.period.prevEnd}.</p>
 			{#if d.note}<p class="mt-1.5 text-sm text-warn">{d.note}</p>{/if}
 			<div class="mt-2 flex flex-wrap gap-1.5 text-[11px]">
@@ -58,9 +67,9 @@
 	{#if d.comparable}
 		<section class="card p-4" aria-labelledby="clicks-h">
 			<div class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><MousePointerClick class="size-3.5" /></span><h2 id="clicks-h">Clicks</h2></div>
-			<div class="mt-1 flex items-baseline gap-2"><span class="tnum text-2xl font-semibold tracking-tight">{fmtInt(d.clicks.now)}</span><span class="tnum text-sm font-medium {d.clicks.change < 0 ? 'text-bad' : d.clicks.change > 0 ? 'text-good' : 'text-muted-foreground'}">{sign(d.clicks.change)}</span></div>
-			<div class="tnum text-xs text-muted-foreground">was {fmtInt(d.clicks.prev)}</div>
-			<div class="mt-3 flex items-center gap-1.5 border-t pt-2 text-xs text-muted-foreground" style="border-color:var(--border)"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Target class="size-3.5" /></span>Average position <b class="tnum ml-auto text-sm text-foreground">{d.split.positionNow.toFixed(1)}</b><span class="tnum">was {d.split.positionPrev.toFixed(1)}</span></div>
+			<div class="mt-1 flex items-baseline gap-2"><span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={d.clicks.now} format={fmtInt} /></span>{#if real}<Delta value={d.clicks.pct} pill />{:else}<span class="pill pill-muted tnum text-xs" title="Within normal noise">{fmtSigned(d.clicks.pct)}</span>{/if}</div>
+			<div class="tnum text-xs text-muted-foreground">was {fmtInt(d.clicks.prev)} · <span class={!real ? '' : d.clicks.change < 0 ? 'text-bad' : d.clicks.change > 0 ? 'text-good' : ''}>{sign(d.clicks.change)}</span> clicks</div>
+			<div class="mt-3 flex items-center gap-1.5 border-t pt-2 text-xs text-muted-foreground" style="border-color:var(--border)"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Target class="size-3.5" /></span>Average position <b class="tnum ml-auto text-sm text-foreground">{d.split.positionNow.toFixed(1)}</b><Delta value={d.split.positionNow - d.split.positionPrev} mode="pos" /><span class="tnum">was {d.split.positionPrev.toFixed(1)}</span></div>
 		</section>
 		<section class="card p-4" aria-labelledby="split-h">
 			<h2 id="split-h" class="text-sm font-medium">What moved it</h2>

@@ -12,8 +12,10 @@
 	import { enhance } from '$app/forms';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
-	import { ago } from '$lib/format';
 	import LineChart from '$lib/components/LineChart.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
+	import { ago, fmtInt } from '$lib/format';
 	let { data, form } = $props();
 	let cls = $state('all');
 	const labels: Record<string, string> = { dead: 'Dead', 'not-indexed': 'Not indexed', fading: 'Fading', underperforming: 'Underperforming', weak: 'Weak' };
@@ -31,6 +33,17 @@
 	const rows = $derived(data.classes.rows.filter((r) => cls === 'all' || r.cls === cls).map((r) => ({ ...r, label: labels[r.cls], index: idx[r.index] ?? r.index })));
 	let view = $state('');
 	const evCount = (sev: string) => data.events.filter((e) => e.severity === sev).length;
+	/** The opening sentence: the current state of the inspected sample, then how many recorded changes were losses. */
+	const verdict = $derived.by(() => {
+		const c = data.summary.counts;
+		if (!data.summary.checked) return null;
+		const lost = evCount('bad');
+		const detail = lost ? `${lost} of the last ${data.events.length} recorded changes were losses: see What changed.` : '';
+		if (!c.not_indexed && !c.unknown) return { tone: 'good' as const, text: `All ${data.summary.checked} inspected pages are indexed.`, detail };
+		if (!c.not_indexed) return { tone: 'info' as const, text: `No inspected page is known to be missing; Google gave no answer for ${c.unknown}.`, detail };
+		const why = data.summary.reasons[0]?.reason;
+		return { tone: 'warn' as const, text: `${c.not_indexed} of ${data.summary.checked} inspected pages are not on Google${why ? `; most often “${why}”` : ''}.`, detail };
+	});
 	const problemCount = $derived(Object.entries(data.classes.counts).filter(([k]) => k !== 'healthy').reduce((a, [, n]) => a + n, 0));
 </script>
 
@@ -44,6 +57,7 @@
 		Each run checks up to {data.perRun} URLs, the least recently checked first, so coverage rotates through the site. URL Inspection has a daily quota (set <code>INDEX_MONITOR_URLS</code> to change the number; I am not certain of Google's current limit), which is why daily monitoring is opt-in per site.</p>
 	<p>Order of checking: your watch list, then pages that appeared for the first time this period (indexing still open), then pages that lost visibility, then the biggest pages. The inspected set is a rotating sample, not the whole site.</p>
 </PageHeader>
+{#if verdict}<Verdict tone={verdict.tone} text={verdict.text} detail={verdict.detail} />{/if}
 
 {#if data.message}<p class="mb-3 rounded-md border border-[color:var(--warn)] p-2 text-xs text-warn">{data.message}{#if data.nextAt && data.nextAt > Date.now()} Next attempt {new Date(data.nextAt).toLocaleTimeString()}.{/if}</p>{/if}
 {#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
@@ -51,7 +65,7 @@
 {#if data.summary.checked}
 	{@const c = data.summary.counts}
 	<!-- not indexed is grey, not red, as in Search Console: some exclusions are deliberate (noindex, a chosen canonical) -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		<section class="card flex items-center gap-4 p-4" aria-labelledby="ix-h">
 			<ScoreRing value={data.summary.indexedShare != null ? data.summary.indexedShare * 100 : null} size={76} color="var(--st-good)" label={data.summary.indexedShare != null ? `${(data.summary.indexedShare * 100).toFixed(0)}%` : '–'} sub="indexed" title="{c.indexed} of {data.summary.checked} inspected pages indexed" />
 			<div class="min-w-0 flex-1">
@@ -154,7 +168,7 @@
 					<div class="mt-2"><SegBar tall={false} title="Sitemap URLs" parts={[{ label: 'Shown in Search', value: cv.shown, color: 'var(--st-good)' }, { label: 'Never shown', value: cv.neverShown.count, color: 'var(--bad)' }, { label: 'Too new to judge', value: cv.neverShown.tooNew ?? 0, color: 'var(--border)' }]} /></div>
 				</div>
 			</section>
-			<div class="card px-4 py-3"><div class="text-xs text-muted-foreground">Earn clicks, not in sitemap</div><div class="tnum text-2xl font-semibold {cv.notInSitemap.count ? 'text-warn' : ''}">{cv.notInSitemap.count.toLocaleString('en-US')}</div><div class="text-[11px] text-muted-foreground">{cv.notInSitemap.clicks.toLocaleString('en-US')} clicks</div></div>
+			<div class="card px-4 py-3"><div class="text-xs text-muted-foreground">Earn clicks, not in sitemap</div><div class="tnum text-2xl font-semibold {cv.notInSitemap.count ? 'text-warn' : ''}"><CountUp value={cv.notInSitemap.count} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">{cv.notInSitemap.clicks.toLocaleString('en-US')} clicks</div></div>
 	{/if}
 			<section class="card space-y-2.5 p-4 text-sm" aria-label="Automatic submission">
 				<form method="POST" action="?/sitemapAuto" use:enhance class="flex flex-wrap items-center gap-2">

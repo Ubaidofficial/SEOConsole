@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CountUp from '$lib/components/CountUp.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
@@ -39,6 +40,13 @@
 	]);
 	/** Sites with a real fall in clicks or an open problem alert, worst first, for the strip above the cards. */
 	const attention = $derived(data.cards.filter((c) => !c.hidden && !c.removed && (c.attention === 'look' || c.alerts > 0)).sort((a, b) => attentionRank(b) - attentionRank(a)));
+	/**
+	 * The opening sentence, from the same flags the cards show: the "Needs attention" strip (a real fall in clicks, attentionOf, or
+	 * an open alert) and the Growing / Steady / Declining label of each site on the dashboard.
+	 */
+	const shownSites = $derived(data.cards.filter((c) => !c.hidden && !c.removed));
+	const dirCount = (t: 'growing' | 'steady' | 'declining') => shownSites.filter((c) => c.trend === t).length;
+	const dirLine = $derived([`${dirCount('growing')} growing`, `${dirCount('steady')} steady`, `${dirCount('declining')} declining`].join(' · '));
 	const cards = $derived(
 		pool
 			.filter((c) => !trend || trend === 'all' || c.trend === trend)
@@ -156,6 +164,13 @@
 	</div>
 </div>
 
+{#if shownSites.length}
+	{#if attention.length}
+		<Verdict tone={attention.some((c) => c.attention === 'look') ? 'bad' : 'warn'} detail={dirLine}>{attention.length} of {shownSites.length} site{shownSites.length === 1 ? '' : 's'} need{attention.length === 1 ? 's' : ''} a look; start with <span class="pii">{title(attention[0])}</span>{#if attention[0].alerts}{' '}({attention[0].alerts} open alert{attention[0].alerts === 1 ? '' : 's'}){/if}.</Verdict>
+	{:else if shownSites.some((c) => c.trend)}
+		<Verdict tone="good" text="No site has a real fall in clicks or an open alert: nothing to chase." detail={dirLine} />
+	{/if}
+{/if}
 <form method="GET" action="/chat" class="group mb-4 flex items-center gap-2 rounded-2xl border bg-card py-1.5 pr-1.5 pl-4 shadow-xs transition-shadow focus-within:shadow-sm focus-within:ring-2 focus-within:ring-ring/30">
 	<Sparkles class="size-4 shrink-0 text-muted-foreground" />
 	<label for="ask-data" class="sr-only">Ask your data</label>
@@ -174,7 +189,7 @@
 	</div>
 	{/if}
 {:else}
-	<div class="stagger mb-4 grid grid-cols-2 gap-3 {kpis.length === 6 ? 'md:grid-cols-3 xl:grid-cols-6' : kpis.length === 5 ? 'md:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-4'}">
+	<div class="stagger snap-row mb-4 grid grid-cols-2 gap-3 {kpis.length === 6 ? 'md:grid-cols-3 xl:grid-cols-6' : kpis.length === 5 ? 'md:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-4'}">
 		{#each kpis as k}
 			<div class="rounded-2xl border bg-card px-4 py-3 shadow-xs" title={k.title}>
 				<div class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{#if k.color}<span class="size-2 shrink-0 rounded-full" style="background:{k.color}" aria-hidden="true"></span>{/if}{k.label}</div>
@@ -194,7 +209,7 @@
 		<section class="mb-4 rounded-2xl border bg-card p-4 shadow-xs" aria-labelledby="all-h">
 			<div class="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
 				<h2 id="all-h" class="text-base font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-blue mr-1.5 align-[-6px]" aria-hidden="true"><Layers class="size-3.5" /></span>All {data.totals.sites - data.totals.duplicates} sites</h2>
-				<span class="tnum text-2xl font-semibold tracking-tight">{fmtCompact(data.totals.clicks)}</span><span class="text-xs text-muted-foreground">clicks</span>
+				<span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={data.totals.clicks} format={fmtCompact} /></span><span class="text-xs text-muted-foreground">clicks</span>
 				{#if data.totals.clicksDelta != null}<Delta value={data.totals.clicksDelta} {why} /><span class="text-xs text-muted-foreground">vs previous {data.days} days</span>{/if}
 			</div>
 			<nav class="seg mb-2" aria-label="Compare with">

@@ -17,4 +17,5 @@
 	});
 </script>
 
-<span aria-hidden="true">{format(t.current)}</span><span class="sr-only">{format(value)}</span>
+<!-- relative: the sr-only copy is absolutely positioned, and must not escape a sideways-scrolling row and widen the page -->
+<span class="relative"><span aria-hidden="true">{format(t.current)}</span><span class="sr-only">{format(value)}</span></span>

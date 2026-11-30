@@ -12,6 +12,7 @@
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import { ago, shortUrl } from '$lib/format';
 	let { data, form } = $props();
 	let busy = $state(false);
@@ -38,6 +39,16 @@
 		for (const { r } of data.results) if (!r.error) m.set(r.indexStatusResult?.coverageState ?? '–', (m.get(r.indexStatusResult?.coverageState ?? '–') ?? 0) + 1);
 		return [...m].map(([label, value]) => ({ label, value }));
 	});
+	/** The opening sentence, from the verdict counts above: failures first, then other not-indexed verdicts, then lookups that errored. */
+	const verdict = $derived.by(() => {
+		const total = data.results.length;
+		if (!total) return null;
+		const not = n.neutral + n.fail;
+		const err = n.error ? ` ${n.error} lookup${n.error === 1 ? '' : 's'} failed.` : '';
+		if (not) return { tone: (n.fail ? 'bad' : 'warn') as 'bad' | 'warn', text: `${not} of ${total} inspected URLs are not indexed: tick them and add them to the Request list.${err}` };
+		if (n.error) return { tone: 'warn' as const, text: `${n.pass} of ${total} inspected URLs are indexed;${err}` };
+		return { tone: 'good' as const, text: `All ${total} inspected URLs are indexed.` };
+	});
 	const kindOf = (x: (typeof data.results)[number]) => (x.r.error ? 'error' : x.r.indexStatusResult?.verdict === 'PASS' ? 'pass' : 'not');
 	const rows = $derived(show === 'all' ? data.results : data.results.filter((x) => kindOf(x) === show));
 </script>
@@ -45,6 +56,7 @@
 <PageHeader tab="/inspect" title="Inspect" lead="Look up Google's index status for specific URLs (URL Inspection).">
 	<p>Uses the URL Inspection API (quota is per property, roughly 2,000 inspections per day — verify current limits in Google’s docs). Results are cached for 12 hours.</p>
 </PageHeader>
+{#if verdict}<Verdict tone={verdict.tone} text={verdict.text} detail={n.mismatch ? `${n.mismatch} canonical mismatch${n.mismatch === 1 ? '' : 'es'}: Google chose another URL.` : ''} />{/if}
 
 <div class="mb-4 grid grid-cols-1 gap-3 {data.results.length ? 'md:grid-cols-2 xl:grid-cols-4' : ''}">
 	<section class="card min-w-0 p-4 {data.results.length ? 'md:col-span-2' : ''}" aria-label="Inspect URLs">

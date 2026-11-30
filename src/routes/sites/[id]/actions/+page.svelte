@@ -5,6 +5,8 @@
 	import { ms } from '$lib/motion';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import { NAMES_TARGETS } from '$lib/actions';
 	import { CircleCheck, FunnelX, ScanSearch, Plug, ChevronDown, ChevronUp } from '@lucide/svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
@@ -39,6 +41,8 @@
 	});
 	const blocking = $derived(count((a) => a.blocking));
 	const quick = $derived(count((a) => a.effort === 'low' && !a.blocking));
+	/** The list is already in the order to do it (blocking first, then by weighted gain): the verdict names its first item. */
+	const first = $derived(data.open[0] ?? null);
 </script>
 
 <PageHeader tab="/actions" title="Actions" lead="Everything found for this site, in the order to do it: blocking items first, then by estimated gain.">
@@ -51,8 +55,14 @@
 		<a class="btn btn-sm" href="/connect"><Plug class="size-3.5" />Connect GA4 and Tag Manager</a>
 	</EmptyState>
 {:else}
+	{#if first}
+		<Verdict tone={blocking ? 'bad' : 'warn'}>
+			{#if blocking}<b class="tnum">{blocking}</b> blocking item{blocking === 1 ? '' : 's'} to fix first. Start with:{:else}Nothing blocking. Start with:{/if}
+			<span class={NAMES_TARGETS.has(first.type) ? 'pii' : ''}>{first.title}</span>{#if !blocking && first.impact}{' '}<span class="tnum whitespace-nowrap">(≈ {fmtCompact(Math.round(first.impact))} clicks / 28d)</span>{/if}
+		</Verdict>
+	{/if}
 	<!-- At a glance: how far through the list you are, what kind of work it is, and how hard. Each part filters the list below. -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		<section class="card flex items-center gap-4 p-4" aria-label="Progress">
 			<ScoreRing value={done} max={done + data.open.length} size={76} color="var(--good)" count={data.open.length} sub="open" title="{done} done of {done + data.open.length} findings" />
 			<div class="min-w-0 text-sm">
