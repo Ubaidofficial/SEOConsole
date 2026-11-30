@@ -14,6 +14,18 @@
 	 */
 	let { a, rank, max = null, restore = false, sameAs = null, note = '', site = null, siteHref = null }: { a: ActionItem; rank: number; max?: number | null; restore?: boolean; sameAs?: number | null; note?: string; site?: string | null; siteHref?: string | null } = $props();
 	let open = $state(false);
+	/**
+	 * Set the moment Done, Snooze or Restore is pressed: the row turns green (Done) while the list refreshes, and then folds away
+	 * (the page wraps each row in an <li> with an out transition). Cleared if the request fails, so the row is not left green.
+	 */
+	let leaving = $state<string | null>(null);
+	const markLeaving: import('@sveltejs/kit').SubmitFunction = ({ submitter }) => {
+		leaving = (submitter as HTMLButtonElement | null)?.value ?? 'done';
+		return async ({ result, update }) => {
+			if (result.type !== 'success' && result.type !== 'redirect') leaving = null;
+			await update();
+		};
+	};
 	const names = $derived(NAMES_TARGETS.has(a.type));
 	const conf = { high: 'text-good', medium: 'text-muted-foreground', low: 'text-warn' } as const;
 	const fam = $derived(familyOf(a.type));
@@ -21,7 +33,8 @@
 	const id = $derived(`act-${a.key.replace(/[^a-z0-9]/gi, '').slice(-24)}-${rank}`);
 </script>
 
-<li class="relative {a.blocking ? 'bg-bad/[0.04]' : ''}">
+<div class="relative transition-colors duration-200 {leaving ? 'bg-good/10' : a.blocking ? 'bg-bad/[0.04]' : ''}">
+	{#if leaving}<span class="absolute inset-y-0 left-0 w-[3px] bg-[color:var(--good)]" aria-hidden="true"></span>{/if}
 	{#if a.blocking}<span class="absolute inset-y-0 left-0 w-[3px] bg-[color:var(--bad)]" aria-hidden="true"></span>{/if}
 	<div class="flex items-center gap-3 px-3 py-2.5 sm:px-4">
 		{#if rank}<span class="tnum hidden w-5 shrink-0 text-right text-xs text-muted-foreground sm:block">{rank}</span>{/if}
@@ -48,11 +61,11 @@
 		</Tip>
 		<div class="flex shrink-0 items-center gap-1">
 			<Tip interactive text={BUTTON_EXPLAIN.open}><a class="btn btn-xs !px-2 {a.blocking ? 'btn-primary' : ''}" href={a.href} aria-label="Open “{a.title}”"><span class="hidden md:inline">Open</span><ArrowUpRight class="size-3" /></a></Tip>
-			<form method="POST" action="/sites/{a.siteId}/actions?/state" use:enhance class="flex gap-1">
+			<form method="POST" action="/sites/{a.siteId}/actions?/state" use:enhance={markLeaving} class="flex gap-1">
 				<input type="hidden" name="key" value={a.key} />
 				{#if restore}<Tip interactive text={BUTTON_EXPLAIN.restore}><button class="btn btn-xs !px-2" name="state" value="open" aria-label="Restore “{a.title}”"><RotateCcw class="size-3" /><span class="hidden md:inline">Restore</span></button></Tip>
 				{:else}
-					<Tip interactive text={BUTTON_EXPLAIN.done}><button class="btn btn-xs !px-2" name="state" value="done" aria-label="Mark “{a.title}” done"><Check class="size-3" /><span class="hidden md:inline">Done</span></button></Tip>
+					<Tip interactive text={BUTTON_EXPLAIN.done}><button class="btn btn-xs !px-2 {leaving === 'done' ? 'border-[color:var(--good)] text-good' : ''}" name="state" value="done" aria-label="Mark “{a.title}” done"><Check class="size-3" /><span class="hidden md:inline">{leaving === 'done' ? 'Done ✓' : 'Done'}</span></button></Tip>
 					<Tip interactive text={BUTTON_EXPLAIN.snooze}><button class="btn btn-ghost btn-xs !px-1.5 text-muted-foreground" name="state" value="snoozed" aria-label="Snooze “{a.title}”"><AlarmClock class="size-3" /></button></Tip>
 				{/if}
 			</form>
@@ -66,4 +79,4 @@
 			{#if a.evidence.length}<ul class="pii mt-1 space-y-0.5 text-xs text-muted-foreground">{#each a.evidence as e}<li>· {e}</li>{/each}</ul>{/if}
 		</div>
 	{/if}
-</li>
+</div>

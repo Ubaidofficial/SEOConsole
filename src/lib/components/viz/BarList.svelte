@@ -11,14 +11,14 @@
 </script>
 
 <ul class="space-y-2.5">
-	{#each top as it (it.label)}
+	{#each top as it, i (it.label)}
 		<li>
 			<div class="mb-1 flex items-baseline gap-2 text-sm">
 				{#if it.href}<a href={it.href} class="min-w-0 truncate hover:underline" class:pii={it.pii} title={it.label}>{it.label}</a>{:else}<span class="min-w-0 truncate" class:pii={it.pii} title={it.label}>{it.label}</span>{/if}
 				{#if it.note}<span class="truncate text-xs text-muted-foreground">{it.note}</span>{/if}
 				<span class="tnum ml-auto shrink-0 font-medium">{format(it.value)}{#if unit}<span class="ml-1 text-xs font-normal text-muted-foreground">{unit}</span>{/if}</span>
 			</div>
-			<div class="h-2 w-full rounded-full bg-muted" aria-hidden="true"><div class="h-2 rounded-r-[4px] rounded-l-full" style="width:{Math.max(1.5, (it.value / m) * 100)}%; background:{color}"></div></div>
+			<div class="h-2 w-full rounded-full bg-muted" aria-hidden="true"><div class="grow-x h-2 rounded-r-[4px] rounded-l-full" style="width:{Math.max(1.5, (it.value / m) * 100)}%; background:{color}; --i:{i}"></div></div>
 		</li>
 	{/each}
 </ul>

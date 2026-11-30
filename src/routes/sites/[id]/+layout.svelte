@@ -9,6 +9,7 @@
 	import { SITE_PRIMARY_TABS, SITE_SOURCE_TABS, SITE_TABS, SITE_TAB_GROUPS, SOURCE_LINK } from '$lib/explain';
 	const tabOf = (t: string) => SITE_TABS.find(([p]) => p === t)!;
 	import Delta from '$lib/components/Delta.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import SiteAvatar from '$lib/components/SiteAvatar.svelte';
 	import AuthorityBadges from '$lib/components/AuthorityBadges.svelte';
 	import AuthorityCredit from '$lib/components/AuthorityCredit.svelte';
@@ -62,17 +63,32 @@
 		// on a phone the tab row scrolls sideways: bring the open tab into view
 		queueMicrotask(() => document.querySelector('nav[aria-label="Site sections"] [aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
 	});
-	type Kpi = { l: string; v: string; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; sub?: string; title?: string; why?: string; prev?: string | null };
+	/** The tab strip scrolls sideways on narrow screens: fade the edge that has more tabs past it, and keep the open tab in view. */
+	let strip = $state<HTMLDivElement>();
+	let fadeL = $state(false);
+	let fadeR = $state(false);
+	function edges() {
+		if (!strip) return;
+		fadeL = strip.scrollLeft > 2;
+		fadeR = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2;
+	}
+	$effect(() => {
+		void page.url.pathname;
+		const el = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+		if (el && strip && (el.offsetLeft < strip.scrollLeft || el.offsetLeft + el.offsetWidth > strip.scrollLeft + strip.clientWidth)) strip.scrollTo({ left: el.offsetLeft - 24, behavior: 'instant' });
+		edges();
+	});
+	type Kpi = { l: string; v: string; /** the number behind v, and how to print it while it counts */ n?: number | null; f?: (n: number) => string; /** count from this instead of 0 (an average position or a rate counting up from 0 means nothing) */ from?: number; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; sub?: string; title?: string; why?: string; prev?: string | null };
 	const pk = $derived(data.kpis.prev);
 	const kpis = $derived<Kpi[]>([
-		{ l: data.kpis.ga4 || data.kpis.bing ? 'Google clicks' : 'Clicks', v: fmtStat(data.kpis.clicks), exact: fmtInt(data.kpis.clicks), d: data.kpis.clicksDelta, inv: false, color: 'var(--src-gsc)', prev: pk ? fmtStat(pk.clicks) : null },
+		{ l: data.kpis.ga4 || data.kpis.bing ? 'Google clicks' : 'Clicks', v: fmtStat(data.kpis.clicks), n: data.kpis.clicks, f: fmtStat, exact: fmtInt(data.kpis.clicks), d: data.kpis.clicksDelta, inv: false, color: 'var(--src-gsc)', prev: pk ? fmtStat(pk.clicks) : null },
 		...(data.kpis.ga4
-			? [{ l: 'Sessions · GA4', v: fmtStat(data.kpis.ga4.sessions), exact: fmtInt(data.kpis.ga4.sessions), d: data.kpis.ga4.delta, inv: false, color: 'var(--src-ga4)', prev: data.kpis.ga4.prev != null ? fmtStat(data.kpis.ga4.prev) : null, sub: data.kpis.ga4.users != null ? `${fmtInt(data.kpis.ga4.users)} users · ${fmtInt(data.kpis.ga4.newUsers ?? 0)} new` : undefined, title: `Every GA4 session, any channel, ${data.kpis.ga4.window.start} to ${data.kpis.ga4.window.end}. Users are GA4's unique active users over the period (shown for the preset periods). Organic Search sessions already include most Google clicks, so do not add the two.`, why: data.kpis.ga4.comparable ? 'Fewer than 10 sessions in the previous period' : 'Stored GA4 history does not reach the previous period' }]
+			? [{ l: 'Sessions · GA4', v: fmtStat(data.kpis.ga4.sessions), n: data.kpis.ga4.sessions, f: fmtStat, exact: fmtInt(data.kpis.ga4.sessions), d: data.kpis.ga4.delta, inv: false, color: 'var(--src-ga4)', prev: data.kpis.ga4.prev != null ? fmtStat(data.kpis.ga4.prev) : null, sub: data.kpis.ga4.users != null ? `${fmtInt(data.kpis.ga4.users)} users · ${fmtInt(data.kpis.ga4.newUsers ?? 0)} new` : undefined, title: `Every GA4 session, any channel, ${data.kpis.ga4.window.start} to ${data.kpis.ga4.window.end}. Users are GA4's unique active users over the period (shown for the preset periods). Organic Search sessions already include most Google clicks, so do not add the two.`, why: data.kpis.ga4.comparable ? 'Fewer than 10 sessions in the previous period' : 'Stored GA4 history does not reach the previous period' }]
 			: []),
-		...(data.kpis.bing ? [{ l: 'Bing clicks', v: fmtStat(data.kpis.bing.clicks), exact: fmtInt(data.kpis.bing.clicks), d: data.kpis.bing.delta, inv: false, color: 'var(--src-bing)', prev: data.kpis.bing.prev != null ? fmtStat(data.kpis.bing.prev) : null, title: `Bing clicks, ${data.kpis.bing.window.start} to ${data.kpis.bing.window.end}`, why: data.kpis.bing.comparable ? 'Fewer than 10 clicks in the previous period' : 'Stored Bing history does not reach the previous period' }] : []),
-		{ l: 'Impressions', v: fmtStat(data.kpis.impressions), exact: fmtInt(data.kpis.impressions), d: data.kpis.impressionsDelta, inv: false, color: 'var(--c-impr)', prev: pk ? fmtStat(pk.impressions) : null },
-		{ l: 'CTR', v: fmtPct(data.kpis.ctr), d: data.kpis.ctrDelta, inv: false, color: 'var(--c-pos)', prev: pk?.ctr != null ? fmtPct(pk.ctr) : null },
-		{ l: 'Avg position', v: fmtPos(data.kpis.position), d: data.kpis.positionDelta, inv: true, pos: true, color: 'var(--muted-foreground)', prev: pk?.position ? fmtPos(pk.position) : null }
+		...(data.kpis.bing ? [{ l: 'Bing clicks', v: fmtStat(data.kpis.bing.clicks), n: data.kpis.bing.clicks, f: fmtStat, exact: fmtInt(data.kpis.bing.clicks), d: data.kpis.bing.delta, inv: false, color: 'var(--src-bing)', prev: data.kpis.bing.prev != null ? fmtStat(data.kpis.bing.prev) : null, title: `Bing clicks, ${data.kpis.bing.window.start} to ${data.kpis.bing.window.end}`, why: data.kpis.bing.comparable ? 'Fewer than 10 clicks in the previous period' : 'Stored Bing history does not reach the previous period' }] : []),
+		{ l: 'Impressions', v: fmtStat(data.kpis.impressions), n: data.kpis.impressions, f: fmtStat, exact: fmtInt(data.kpis.impressions), d: data.kpis.impressionsDelta, inv: false, color: 'var(--c-impr)', prev: pk ? fmtStat(pk.impressions) : null },
+		{ l: 'CTR', v: fmtPct(data.kpis.ctr), n: data.kpis.ctr, f: fmtPct, from: data.kpis.ctr ?? 0, d: data.kpis.ctrDelta, inv: false, color: 'var(--c-pos)', prev: pk?.ctr != null ? fmtPct(pk.ctr) : null },
+		{ l: 'Avg position', v: fmtPos(data.kpis.position), n: data.kpis.position, f: fmtPos, from: data.kpis.position ?? 0, d: data.kpis.positionDelta, inv: true, pos: true, color: 'var(--muted-foreground)', prev: pk?.position ? fmtPos(pk.position) : null }
 	]);
 	/** The product each source tab reads from, shown by its own logo. */
 	const SRC_LOGO: Record<string, string> = { '/bing': 'bing.svg', '/analytics': 'ga4.svg', '/tags': 'tag-manager.svg', '/clarity': 'clarity.png', '/vitals': 'chrome.svg' };
@@ -87,7 +103,7 @@
 	});
 	const linkedCount = $derived(sourceTabs.filter((t) => SOURCE_LINK[t] && !unlinked(t)).length);
 </script>
-<svelte:window onclick={(e) => srcOpen && srcBox && !srcBox.contains(e.target as Node) && (srcOpen = false)} onkeydown={(e) => srcOpen && e.key === 'Escape' && (srcOpen = false)} />
+<svelte:window onresize={edges} onclick={(e) => srcOpen && srcBox && !srcBox.contains(e.target as Node) && (srcOpen = false)} onkeydown={(e) => srcOpen && e.key === 'Escape' && (srcOpen = false)} />
 
 <!-- One line says where you are (as onsite.so's): home, the site (its name opens a switcher) and the tabs. -->
 <div class="mb-3 flex flex-wrap items-end gap-x-5 border-b" style="border-color:var(--border)">
@@ -99,7 +115,7 @@
 	</div>
 	<!-- the tabs scroll sideways on a phone; Sources and Settings stay put outside the scrolling part -->
 	<nav class="relative -mb-px flex min-w-0 flex-1 basis-[28rem] items-end" aria-label="Site sections">
-		<div class="flex min-w-0 flex-1 items-end overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+		<div bind:this={strip} onscroll={edges} class="fade-edges flex min-w-0 flex-1 items-end overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style="--fade-l:{fadeL ? 28 : 0}px; --fade-r:{fadeR ? 28 : 0}px">
 			{#each SITE_PRIMARY_TABS as t}{@render tab(t)}{#if t === '/insights' && activeExtra && !sourceTabs.includes(activeExtra) && activeExtra !== '/settings'}<span class="mb-2.5 text-muted-foreground" aria-hidden="true">›</span>{@render tab(activeExtra)}{/if}{/each}
 		</div>
 		<details class="shrink-0" bind:open={srcOpen} bind:this={srcBox}>
@@ -145,7 +161,7 @@
 		{#each kpis as k}
 			<div class="bg-card px-4 py-3" title={k.title}>
 				<div class="flex items-center gap-1.5 text-xs text-muted-foreground">{#if k.color}<span class="size-2 shrink-0 rounded-[2px]" style="background:{k.color}" aria-hidden="true"></span>{/if}{k.l}</div>
-				<div class="tnum mt-0.5 text-[26px] leading-tight font-semibold tracking-tight" title={k.exact}>{k.v}</div>
+				<div class="tnum mt-0.5 text-[26px] leading-tight font-semibold tracking-tight" title={k.exact}>{#if k.n != null && k.f}<CountUp value={k.n} format={k.f} from={k.from ?? 0} />{:else}{k.v}{/if}</div>
 				<div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
 					<Delta pill value={k.d} invert={k.inv} mode={k.pos ? 'pos' : 'pct'} why={k.why ?? (data.kpis.comparable ? 'Too little data for a reliable comparison' : 'Previous period still downloading')} />{#if k.d != null && k.pos}<span class="text-muted-foreground">places</span>{/if}
 					{#if k.prev}<span class="tnum text-muted-foreground">vs {k.prev}</span>{/if}

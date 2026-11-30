@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CountUp from '$lib/components/CountUp.svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
@@ -56,18 +57,18 @@
 		const impressions = xs.reduce((a, c) => a + c.impressions, 0);
 		return { sites: xs.length, clicks, impressions, look: xs.filter((c) => c.attention === 'look').length };
 	});
-	type Kpi = { label: string; v: string; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; title?: string; pending?: boolean };
+	type Kpi = { label: string; v: string; /** the number behind v, how to print it while it counts, and where to count from */ n?: number | null; f?: (n: number) => string; from?: number; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; title?: string; pending?: boolean };
 	const kpis = $derived<Kpi[]>([
-		{ label: data.totals.ga4 || data.totals.bing ? 'Google clicks' : 'Clicks', v: fmtStat(data.totals.clicks), exact: fmtInt(data.totals.clicks), d: data.totals.clicksDelta, inv: false, color: 'var(--src-gsc)', title: 'Clicks from Google Search, from Search Console' },
+		{ label: data.totals.ga4 || data.totals.bing ? 'Google clicks' : 'Clicks', v: fmtStat(data.totals.clicks), n: data.totals.clicks, f: fmtStat, exact: fmtInt(data.totals.clicks), d: data.totals.clicksDelta, inv: false, color: 'var(--src-gsc)', title: 'Clicks from Google Search, from Search Console' },
 		...(data.totals.ga4
-			? [{ label: 'Sessions · GA4', v: fmtStat(data.totals.ga4.sessions), exact: fmtInt(data.totals.ga4.sessions), d: data.totals.ga4.delta, inv: false, color: 'var(--src-ga4)', pending: !data.totals.ga4.comparable, title: `Every GA4 session, from every channel (search, direct, social, referral, AI assistants…), over ${data.totals.ga4.properties} GA4 propert${data.totals.ga4.properties === 1 ? 'y' : 'ies'}. Organic Search sessions already include most Google clicks, so do not add the two together.` }]
+			? [{ label: 'Sessions · GA4', v: fmtStat(data.totals.ga4.sessions), n: data.totals.ga4.sessions, f: fmtStat, exact: fmtInt(data.totals.ga4.sessions), d: data.totals.ga4.delta, inv: false, color: 'var(--src-ga4)', pending: !data.totals.ga4.comparable, title: `Every GA4 session, from every channel (search, direct, social, referral, AI assistants…), over ${data.totals.ga4.properties} GA4 propert${data.totals.ga4.properties === 1 ? 'y' : 'ies'}. Organic Search sessions already include most Google clicks, so do not add the two together.` }]
 			: []),
 		...(data.totals.bing
-			? [{ label: 'Bing clicks', v: fmtStat(data.totals.bing.clicks), exact: fmtInt(data.totals.bing.clicks), d: data.totals.bing.delta, inv: false, color: 'var(--src-bing)', pending: !data.totals.bing.comparable, title: `Clicks from Bing (and the engines that use its results), from Bing Webmaster Tools, over ${data.totals.bing.properties} site${data.totals.bing.properties === 1 ? '' : 's'}` }]
+			? [{ label: 'Bing clicks', v: fmtStat(data.totals.bing.clicks), n: data.totals.bing.clicks, f: fmtStat, exact: fmtInt(data.totals.bing.clicks), d: data.totals.bing.delta, inv: false, color: 'var(--src-bing)', pending: !data.totals.bing.comparable, title: `Clicks from Bing (and the engines that use its results), from Bing Webmaster Tools, over ${data.totals.bing.properties} site${data.totals.bing.properties === 1 ? '' : 's'}` }]
 			: []),
-		{ label: 'Impressions', v: fmtStat(data.totals.impressions), exact: fmtInt(data.totals.impressions), d: data.totals.impressionsDelta, inv: false },
-		{ label: 'CTR', v: fmtPct(data.totals.ctr), d: data.totals.ctrDelta, inv: false },
-		{ label: 'Avg position', v: fmtPos(data.totals.position), d: data.totals.positionDelta, inv: true, pos: true }
+		{ label: 'Impressions', v: fmtStat(data.totals.impressions), n: data.totals.impressions, f: fmtStat, exact: fmtInt(data.totals.impressions), d: data.totals.impressionsDelta, inv: false },
+		{ label: 'CTR', v: fmtPct(data.totals.ctr), n: data.totals.ctr, f: fmtPct, from: data.totals.ctr ?? 0, d: data.totals.ctrDelta, inv: false },
+		{ label: 'Avg position', v: fmtPos(data.totals.position), n: data.totals.position, f: fmtPos, from: data.totals.position ?? 0, d: data.totals.positionDelta, inv: true, pos: true }
 	]);
 
 	/** The lines for one card: Search Console always, GA4 and Bing when linked and synced. */
@@ -177,7 +178,7 @@
 		{#each kpis as k}
 			<div class="rounded-2xl border bg-card px-4 py-3 shadow-xs" title={k.title}>
 				<div class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{#if k.color}<span class="size-2 shrink-0 rounded-full" style="background:{k.color}" aria-hidden="true"></span>{/if}{k.label}</div>
-				<div class="tnum mt-1 text-2xl font-semibold tracking-tight" title={k.exact}>{k.v}</div>
+				<div class="tnum mt-1 text-2xl font-semibold tracking-tight" title={k.exact}>{#if k.n != null && k.f}<CountUp value={k.n} format={k.f} from={k.from ?? 0} />{:else}{k.v}{/if}</div>
 				<div class="mt-1 min-h-4 leading-tight">
 					{#if k.d == null}
 						<span class="text-xs text-muted-foreground" title={k.pending ? 'Stored history does not reach the previous period yet for every linked property' : why}>{k.pending ?? !data.totals.comparable ? 'comparison pending' : 'no reliable comparison'}</span>

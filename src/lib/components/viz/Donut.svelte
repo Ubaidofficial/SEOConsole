@@ -19,7 +19,7 @@
 <div class="flex flex-wrap items-center gap-5">
 	<svg width={size} height={size} viewBox="0 0 42 42" role="img" aria-label="{parts.map((p) => `${p.label} ${total ? Math.round((p.value / total) * 100) : 0}%`).join(', ')}">
 		<circle cx="21" cy="21" r={R} fill="none" stroke="var(--muted)" stroke-width="6" />
-		{#each arcs as a}<circle cx="21" cy="21" r={R} fill="none" stroke={a.color} stroke-width={hover === a.label ? 7.5 : 6} stroke-dasharray="{Math.max(0, a.pct - 0.6)} {100 - Math.max(0, a.pct - 0.6)}" stroke-dashoffset={a.offset} opacity={hover == null || hover === a.label ? 1 : 0.45} role="presentation" onpointerenter={() => (hover = a.label)} onpointerleave={() => (hover = null)} class="cursor-default transition-opacity" />{/each}
+		{#each arcs as a, i}<circle cx="21" cy="21" r={R} fill="none" stroke={a.color} stroke-width={hover === a.label ? 7.5 : 6} stroke-dasharray="{Math.max(0, a.pct - 0.6)} {100 - Math.max(0, a.pct - 0.6)}" stroke-dashoffset={a.offset} opacity={hover == null || hover === a.label ? 1 : 0.45} role="presentation" onpointerenter={() => (hover = a.label)} onpointerleave={() => (hover = null)} class="draw-arc cursor-default transition-opacity" style="--i:{i}" />{/each}
 		{#if hover}
 			{@const h = arcs.find((a) => a.label === hover)}
 			{#if h}
