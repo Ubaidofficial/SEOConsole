@@ -7,6 +7,7 @@
 	import Delta from '$lib/components/Delta.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
+	import { trendOf } from '$lib/alerts';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import Donut from '$lib/components/viz/Donut.svelte';
 	import { trendOf } from '$lib/trend';
@@ -20,9 +21,13 @@
 	const pageTypes = $derived(active.filter((t) => t.type !== 'web' && data.typePages.types[t.type]?.rows.length));
 	const COLOR: Record<string, string> = { web: 'var(--chart-1)', image: 'var(--chart-2)', video: 'var(--chart-3)', news: 'var(--violet)', discover: 'var(--warn)', googleNews: 'var(--ord-3)' };
 	const ICON: Record<string, Icon> = { web: Globe, image: Image, video: Video, news: Newspaper, discover: Compass, googleNews: Rss };
-	/** The opening sentence: the biggest search type by share of clicks, and the type whose clicks fell most (when one fell). */
+	/**
+	 * The opening sentence: the biggest search type by share of clicks, and the type whose clicks fell most among those falling by
+	 * the dashboard's Declining rule (trendOf: beyond noise and 5% or more; the previous figure is recovered from the change).
+	 */
 	const biggest = $derived(active.reduce<(typeof active)[number] | null>((b, t) => (!b || t.clicks > b.clicks ? t : b), null));
-	const fallen = $derived(active.filter((t) => t.clicksDelta != null && t.clicksDelta < -0.005).sort((a, b) => (a.clicksDelta ?? 0) - (b.clicksDelta ?? 0))[0] ?? null);
+	const trendOfType = (t: (typeof active)[number]) => (t.clicksDelta == null || t.clicksDelta <= -1 ? null : trendOf({ comparable: true, now: { clicks: t.clicks }, prev: { clicks: t.clicks / (1 + t.clicksDelta) } }));
+	const fallen = $derived(active.filter((t) => trendOfType(t) === 'declining').sort((a, b) => (a.clicksDelta ?? 0) - (b.clicksDelta ?? 0))[0] ?? null);
 	let pick = $state<string | null>(null);
 	/** The search type whose pages are shown: the one picked, else the biggest. */
 	const shownType = $derived(pageTypes.find((t) => t.type === pick) ?? pageTypes[0]);
@@ -36,7 +41,7 @@
 	<EmptyState icon={RefreshCw} tone="blue" title="Search types are fetched on the next sync of this site." text="Press Sync (top right) to fetch them now." />
 {:else}
 	{#if biggest && biggest.clicks}
-		<Verdict tone={fallen ? 'warn' : 'info'}>{TYPE_LABEL[biggest.type]} brings {fmtPct(biggest.share, 0)} of clicks{#if fallen}; {TYPE_LABEL[fallen.type]} fell most <Delta value={fallen.clicksDelta} />{:else if active.length > 1 && active.every((t) => t.clicksDelta != null)}; no search type lost clicks{/if}.</Verdict>
+		<Verdict tone={fallen ? 'warn' : 'info'}>{TYPE_LABEL[biggest.type]} brings {fmtPct(biggest.share, 0)} of clicks{#if fallen}; {TYPE_LABEL[fallen.type]} is falling <Delta value={fallen.clicksDelta} />{:else if active.some((t) => trendOfType(t))}; no search type is falling beyond noise{/if}.</Verdict>
 	{/if}
 	<div class="stagger snap-row relative grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 		{#if active.length}

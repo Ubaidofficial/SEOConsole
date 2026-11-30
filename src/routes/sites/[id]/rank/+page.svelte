@@ -161,7 +161,7 @@
 			<ScoreRing value={mix.bands[0] + mix.bands[1]} max={Math.max(1, sum.tracked)} size={76} color="var(--ord-1)" count={sum.tracked} sub="tracked" title="{mix.bands[0] + mix.bands[1]} of {sum.tracked} tracked searches on page one (last 7 days)" />
 			<div class="min-w-0 text-sm">
 				<h3 id="rk-h" class="font-medium">Searches tracked</h3>
-				<div class="tnum mt-1 text-xs text-muted-foreground">avg position <b class="text-foreground">{pos(sum.position)}</b>{#if sum.change != null} <span title="Places moved against the 7 days before: {avgMove.text}"><Delta mode="pos" value={-sum.change} /></span>{/if}</div>
+				<div class="tnum mt-1 text-xs text-muted-foreground">avg position <b class="text-foreground">{pos(sum.position)}</b>{#if sum.change != null}, {#if Math.abs(sum.change) < 0.05}<span class="font-medium text-muted-foreground">no change</span>{:else}<span title="Places moved against the 7 days before: {avgMove.text}"><Delta mode="pos" value={-sum.change} /></span>{/if}{/if}</div>
 				<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{fmtInt(sum.top3)}</b> in the top 3, <span class="font-medium {top3Diff > 0 ? 'text-good' : top3Diff < 0 ? 'text-bad' : ''}">{top3Diff > 0 ? `+${top3Diff}` : top3Diff < 0 ? `−${-top3Diff}` : 'no change'}</span></div>
 				<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{mix.bands[0] + mix.bands[1]}</b> on page one</div>
 			</div>

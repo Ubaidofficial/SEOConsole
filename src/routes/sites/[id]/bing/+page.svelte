@@ -152,7 +152,7 @@
 		{:else}
 			{@const r = data.linksData.report}
 			{#if r.malware.length}
-				<p class="mb-3 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm" role="alert"><b>Bing flags malware on {r.malware.length} page{r.malware.length === 1 ? '' : 's'}.</b> <span class="pii">{r.malware.slice(0, 3).map(path).join(', ')}</span>. Check them first.</p>
+				<p class="mb-3 rounded-md border border-bad/40 bg-bad/10 p-3 text-sm" role="alert"><b>Bing flags malware on {r.malware.length} page{r.malware.length === 1 ? '' : 's'}.</b> <span class="pii">{r.malware.slice(0, 3).map(path).join(', ')}</span>. Check them first.</p>
 			{/if}
 			<p class="mb-3 text-sm">{r.headline}</p>
 			<div class="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
