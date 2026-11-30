@@ -10,11 +10,10 @@
 # API: POST /api/deployments {"projectId","branch"} with a bearer token (openship.io/docs/api/deployments).
 name: Deploy
 
+# Since 2026-11-30 Openship pulls ghcr.io/ubaidofficial/seoconsole:main and seoconsole-site:main instead of building, and
+# image.yml deploys right after it pushes them. This workflow is kept for a deploy by hand (Run workflow): starting it after
+# CI, as it used to, could roll out the previous image while the new one is still building.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +25,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

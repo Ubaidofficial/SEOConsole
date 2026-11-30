@@ -9,7 +9,7 @@
 # Add the "hold" label, or mark the pull request as a draft, to keep one open.
 #
 # A merge made with the workflow's own token does not start other workflows on main (a GitHub rule), so this workflow starts
-# the Deploy workflow itself after merging.
+# the Image workflow itself after merging; Image builds the production images and then asks Openship to deploy.
 name: Auto-merge
 
 on:
@@ -63,8 +63,10 @@ jobs:
           gh api -X PUT "repos/$REPO/pulls/$num/merge" -f merge_method=merge -f sha="$SHA" -f commit_title="Merge pull request #$num (auto-merged after CI passed)"
           echo "merged=true" >> "$GITHUB_OUTPUT"
           echo "Merged #$num."
-      - name: Start the deploy
+      # Production pulls the images built by image.yml (since 2026-11-30), so the images are built first and image.yml deploys
+      # at its end; starting deploy.yml here would roll out the previous image.
+      - name: Build the images, then deploy
         if: steps.merge.outputs.merged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy.yml --repo "${{ github.repository }}" --ref main
+        run: gh workflow run image.yml --repo "${{ github.repository }}" --ref main
