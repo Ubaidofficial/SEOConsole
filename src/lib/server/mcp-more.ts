@@ -4,7 +4,7 @@
  */
 import { getSite } from './clients';
 import { days, daysArg, limit, r2, resolveSite, siteArg, type Tool } from './mcp-core';
-import { closeAlerts, listAlerts, listRules, scopeText } from './alerts';
+import { closeAlerts, listAlerts, listRules, scopeText, sitesWithoutAccess } from './alerts';
 import { rankReport, trackQueries, untrackQueries } from './ranktrack';
 import { groupsReportFor } from './groups';
 import { updateImpacts, VERDICT_TEXT } from './updateimpact';
@@ -16,12 +16,14 @@ const pct = (x: number | null) => (x == null ? null : r2(x * 100) + '%');
 export const MORE_READ_TOOLS: Tool[] = [
 	{
 		name: 'get_alerts',
-		description: 'Alerts raised by each site\'s alert rules (traffic or position falling, top-10 searches lost, pages leaving the index, good news). status: open (default), closed, all. rules=true with a site adds its rules.',
+		description: 'Alerts raised by each site\'s alert rules (traffic or position falling, top-10 searches lost, pages leaving the index, good news), and "Search Console access lost" when Google stops listing a site for its account (that site then leaves list_sites, so this is where it shows). status: open (default), closed, all. rules=true with a site adds its rules.',
 		schema: { site: { type: 'string' }, status: { type: 'string', enum: ['open', 'closed', 'all'] }, rules: { type: 'boolean' }, limit: { type: 'integer' } },
-		run: (a, sites) => {
+		run: (a, sites, ctx) => {
 			const one = a.site ? resolveSite(sites, a.site) : null;
 			const status = a.status === 'closed' || a.status === 'all' ? a.status : 'open';
-			const alerts = listAlerts({ siteIds: sites.map((s) => s.id), siteId: one?.id, status, limit: limit(a, 50) }).map((x) => ({ id: x.id, site: x.site, siteId: x.siteId, title: x.title, detail: x.detail, goodNews: x.positive || undefined, status: x.status, stillTrue: x.active, opened: new Date(x.openedAt).toISOString() }));
+			// a site without Search Console access is not in `sites`; an unscoped key still sees the alert that says so
+			const ids = [...sites.map((s) => s.id), ...(ctx.scoped ? [] : sitesWithoutAccess())];
+			const alerts = listAlerts({ siteIds: ids, siteId: one?.id, status, limit: limit(a, 50) }).map((x) => ({ id: x.id, site: x.site, siteId: x.siteId, title: x.title, detail: x.detail, goodNews: x.positive || undefined, status: x.status, stillTrue: x.active, opened: new Date(x.openedAt).toISOString() }));
 			if (!one || a.rules !== true) return { alerts };
 			return { alerts, rules: listRules(one.id).map((r) => ({ kind: r.kind, on: r.enabled, builtin: r.builtin, rule: ruleText(alertKind(r.kind)!, r.threshold), windowDays: r.windowDays, scope: scopeText(one.id, r) })) };
 		}
