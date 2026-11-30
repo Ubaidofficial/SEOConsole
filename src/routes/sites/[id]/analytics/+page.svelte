@@ -7,8 +7,11 @@
 	import Chart from '$lib/components/Chart.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import SectionTabs from '$lib/components/SectionTabs.svelte';
-	import { ago, fmtInt, fmtMoney, fmtPct } from '$lib/format';
+	import { ago, fmtInt, fmtMoney, fmtPct, fmtSigned } from '$lib/format';
 	import Delta from '$lib/components/Delta.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
+	import { trendOf } from '$lib/alerts';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import { enhance } from '$app/forms';
@@ -39,6 +42,21 @@
 	const engaged = $derived(total && data.linked ? data.channels.reduce((a, r) => a + r.engagementRate * r.sessions, 0) / total : null);
 	const keyEventsTotal = $derived(data.linked ? data.channels.reduce((a, r) => a + (r.keyEvents ?? 0), 0) : 0);
 	const revenueTotal = $derived(values?.hasRevenue && data.linked ? data.channels.reduce((a, r) => a + (r.revenue ?? 0), 0) : null);
+	/**
+	 * The opening sentence: the sessions change against the period before, judged with the dashboard's Growing / Steady / Declining
+	 * rule (trendOf: a change beyond noise and of 5% or more), and on a decline the channel that lost the most sessions.
+	 */
+	const sessTrend = $derived(totalPrev > 0 ? trendOf({ comparable: true, now: { clicks: total }, prev: { clicks: totalPrev } }) : null);
+	const worstChannel = $derived.by(() => {
+		if (!data.linked) return null;
+		let best: { channel: string; lost: number; delta: number } | null = null;
+		for (const r of data.channels) {
+			if (r.sessionsDelta == null || r.sessionsDelta >= 0 || r.sessionsDelta <= -1) continue;
+			const lost = r.sessions / (1 + r.sessionsDelta) - r.sessions;
+			if (!best || lost > best.lost) best = { channel: r.channel, lost, delta: r.sessionsDelta };
+		}
+		return best;
+	});
 	const MIX_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--violet)'];
 	const mix = $derived.by(() => {
 		if (!data.linked) return [];
@@ -77,11 +95,18 @@
 		{#snippet meta()}<span class="chip pii">{data.property}</span>{#if data.status.state === 'error'}<StatusPill tone="bad" title={data.status.message ?? undefined}>sync failed</StatusPill>{:else}<span class="text-xs text-muted-foreground">synced {ago(data.status.lastSync)}</span>{/if}{/snippet}
 	</PageHeader>
 	{#if data.status.state === 'error'}<p class="mb-2 text-xs text-warn" role="alert">{data.status.message}</p>{/if}
+	{#if sessTrend && totalDelta != null}
+		{#if sessTrend === 'declining'}
+			<Verdict tone="warn">GA4 sessions are {fmtSigned(totalDelta)} on the period before{#if worstChannel}; {worstChannel.channel} lost the most <Delta value={worstChannel.delta} />{/if}.</Verdict>
+		{:else}
+			<Verdict tone="good" text="GA4 sessions are {sessTrend === 'steady' ? `steady (${fmtSigned(totalDelta)})` : fmtSigned(totalDelta)} on the period before: nothing to act on here." />
+		{/if}
+	{/if}
 	<!-- At a glance: sessions and their trend, where they come from, how engaged they are, and GA4 beside Search Console. -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 		{#if data.channels.length}
 			<section class="card p-4" aria-labelledby="ga-s-h">
-				<div class="flex items-baseline gap-2"><h2 id="ga-s-h" class="text-sm font-medium">Sessions</h2><span class="tnum ml-auto text-xl font-semibold tracking-tight">{fmtInt(total)}</span><Delta value={totalDelta} why="No previous period stored." /></div>
+				<div class="flex items-baseline gap-2"><h2 id="ga-s-h" class="text-sm font-medium">Sessions</h2><span class="tnum ml-auto text-xl font-semibold tracking-tight"><CountUp value={total} format={fmtInt} /></span><Delta value={totalDelta} why="No previous period stored." /></div>
 				<div class="mt-2.5"><SegBar tall={false} title="Sessions by channel group" format={(v) => `${fmtInt(v)} sessions`} parts={mix} legend={false} /></div>
 				<ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground" aria-hidden="true">
 					{#each mix as p (p.label)}<li class="flex min-w-0 items-center gap-1.5"><span class="size-2 shrink-0 rounded-full" style="background:{p.color}"></span><span class="truncate">{p.label}</span><span class="tnum ml-auto text-foreground">{total ? Math.round((p.value / total) * 100) : 0}%</span></li>{/each}
@@ -123,7 +148,7 @@
 					{@const top = Math.max(1, ...u.minutes.map((m) => m.users))}
 					<div class="mb-3">
 						<div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-							<div><span class="tnum text-3xl font-semibold">{fmtInt(u.total)}</span> <span class="text-xs text-muted-foreground">active users, last 30 minutes</span></div>
+							<div><span class="tnum text-3xl font-semibold"><CountUp value={u.total} format={fmtInt} /></span> <span class="text-xs text-muted-foreground">active users, last 30 minutes</span></div>
 							{#if u.devices.length}<div class="tnum text-xs text-muted-foreground">{u.devices.map((x) => `${x.device} ${fmtInt(x.users)}`).join(' · ')}</div>{/if}
 						</div>
 						{#if u.minutes.length}

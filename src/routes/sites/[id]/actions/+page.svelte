@@ -57,12 +57,12 @@
 {:else}
 	{#if first}
 		<Verdict tone={blocking ? 'bad' : 'warn'}>
-			{#if blocking}<b class="tnum">{blocking}</b> blocking item{blocking === 1 ? '' : 's'} to fix first; start with{:else}Nothing blocking; start with{/if}
-			<span class={NAMES_TARGETS.has(first.type) ? 'pii' : ''}>“{first.title}”</span>{#if !blocking && first.impact}, worth <span class="tnum">≈ {fmtCompact(Math.round(first.impact))}</span> clicks / 28d{/if}.
+			{#if blocking}<b class="tnum">{blocking}</b> blocking item{blocking === 1 ? '' : 's'} to fix first. Start with:{:else}Nothing blocking. Start with:{/if}
+			<span class={NAMES_TARGETS.has(first.type) ? 'pii' : ''}>{first.title}</span>{#if !blocking && first.impact}{' '}<span class="tnum whitespace-nowrap">(≈ {fmtCompact(Math.round(first.impact))} clicks / 28d)</span>{/if}
 		</Verdict>
 	{/if}
 	<!-- At a glance: how far through the list you are, what kind of work it is, and how hard. Each part filters the list below. -->
-	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		<section class="card flex items-center gap-4 p-4" aria-label="Progress">
 			<ScoreRing value={done} max={done + data.open.length} size={76} color="var(--good)" count={data.open.length} sub="open" title="{done} done of {done + data.open.length} findings" />
 			<div class="min-w-0 text-sm">

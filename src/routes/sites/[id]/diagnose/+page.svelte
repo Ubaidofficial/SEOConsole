@@ -32,8 +32,13 @@
 	]);
 	const verdictTone = (v: string) => (v === 'hurt' ? 'bad' : v === 'helped' ? 'good' : 'muted');
 	const verdictCounts = $derived([...new Set(data.updates.map((u) => u.verdict))].map((v) => ({ v, n: data.updates.filter((u) => u.verdict === v).length })));
-	/** The headline's own cases: no history yet, within noise, up, down during an update (wait), or a real drop. */
-	const headTone = $derived(!d.comparable ? 'info' : !d.clicks.significant || d.clicks.change > 0 ? 'good' : d.hold ? 'warn' : 'bad');
+	/**
+	 * The headline's own cases: no history yet (info); "wait before changing anything" (warn); a real drop (bad); within noise or up
+	 * (good, or warn while a check still says "Look here").
+	 */
+	const headTone = $derived(!d.comparable ? 'info' : d.hold ? 'warn' : d.clicks.significant && d.clicks.change < 0 ? 'bad' : stepCount('check') ? 'warn' : 'good');
+	/** A change within noise is shown grey, not as a gain or a loss. */
+	const real = $derived(d.clicks.significant);
 	const perDay = (v: number | null) => (v == null ? '–' : v.toFixed(v < 10 ? 1 : 0));
 </script>
 
@@ -45,7 +50,7 @@
 <Verdict tone={headTone}><span class="pii">{d.headline}</span>{#if d.hold} <StatusPill tone="warn">wait before changing anything</StatusPill>{/if}</Verdict>
 
 <!-- At a glance: the checks, the clicks, and which half of clicks = impressions × click rate moved them. -->
-<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 	<section class="card flex items-center gap-4 p-4 sm:col-span-2" aria-label="Checks">
 		<ScoreRing value={clear} max={d.steps.length} size={76} color={ringColor} label={String(clear)} sub="of {d.steps.length} clear" title="{clear} of {d.steps.length} checks need nothing from you" />
 		<div class="min-w-0 flex-1">
@@ -62,8 +67,8 @@
 	{#if d.comparable}
 		<section class="card p-4" aria-labelledby="clicks-h">
 			<div class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><MousePointerClick class="size-3.5" /></span><h2 id="clicks-h">Clicks</h2></div>
-			<div class="mt-1 flex items-baseline gap-2"><span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={d.clicks.now} format={fmtInt} /></span><Delta value={d.clicks.pct} pill /></div>
-			<div class="tnum text-xs text-muted-foreground">was {fmtInt(d.clicks.prev)} · <span class={d.clicks.change < 0 ? 'text-bad' : d.clicks.change > 0 ? 'text-good' : ''}>{sign(d.clicks.change)}</span> clicks</div>
+			<div class="mt-1 flex items-baseline gap-2"><span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={d.clicks.now} format={fmtInt} /></span>{#if real}<Delta value={d.clicks.pct} pill />{:else}<span class="pill pill-muted tnum text-xs" title="Within normal noise">{fmtSigned(d.clicks.pct)}</span>{/if}</div>
+			<div class="tnum text-xs text-muted-foreground">was {fmtInt(d.clicks.prev)} · <span class={!real ? '' : d.clicks.change < 0 ? 'text-bad' : d.clicks.change > 0 ? 'text-good' : ''}>{sign(d.clicks.change)}</span> clicks</div>
 			<div class="mt-3 flex items-center gap-1.5 border-t pt-2 text-xs text-muted-foreground" style="border-color:var(--border)"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Target class="size-3.5" /></span>Average position <b class="tnum ml-auto text-sm text-foreground">{d.split.positionNow.toFixed(1)}</b><Delta value={d.split.positionNow - d.split.positionPrev} mode="pos" /><span class="tnum">was {d.split.positionPrev.toFixed(1)}</span></div>
 		</section>
 		<section class="card p-4" aria-labelledby="split-h">
@@ -169,7 +174,7 @@
 								<td class="td"><div>{u.name}</div><div class="tnum text-[11px] whitespace-nowrap text-muted-foreground">{u.begin} → {u.end ?? 'ongoing'}</div></td>
 								<td class="td tnum text-right">{perDay(u.beforePerDay)}</td>
 								<td class="td tnum text-right">{perDay(u.afterPerDay)}</td>
-								<td class="td tnum text-right"><Delta value={u.change} /></td>
+								<td class="td tnum text-right">{fmtSigned(u.change)}</td>
 								<td class="td tnum text-right text-muted-foreground">{fmtSigned(u.trendBefore)}</td>
 								<td class="td tnum text-right text-muted-foreground">{fmtSigned(u.lastYear)}</td>
 								<td class="td" title={u.why}><StatusPill tone={verdictTone(u.verdict)}>{data.verdictText[u.verdict]}</StatusPill></td>

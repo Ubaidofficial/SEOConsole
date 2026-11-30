@@ -18,6 +18,7 @@
 	import CountryMap from '$lib/components/viz/CountryMap.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import { isBranded } from '$lib/analytics';
+	import { attentionOf, trendOf } from '$lib/alerts';
 	import { fmtCompact } from '$lib/format';
 	import Panel from '$lib/components/Panel.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
@@ -77,26 +78,31 @@
 		}
 	};
 	// The opening sentence: blocking findings first, then the clicks change against the period before (only when that period is
-	// stored and the chart compares with it), then any unusual drop the anomaly check found in this period.
+	// stored and the chart compares with it), judged with the dashboard's own rules (trendOf: noise or under 5% = steady;
+	// attentionOf: a real fall of 10% = watch, 20% = look), then any unusual drop the anomaly check found in this period.
 	const clicksNow = $derived(data.series.reduce((a, d) => a + d.clicks, 0));
-	const clicksPrev = $derived(data.compare.mode === 'prev' && data.prevSeries ? data.prevSeries.reduce((a, d) => a + d.clicks, 0) : 0);
+	const clicksPrev = $derived(data.compare.mode === 'prev' && data.prevSeries ? data.prevSeries.reduce((a, d) => a + d.clicks, 0) : null);
+	const cmp = $derived({ comparable: clicksPrev != null, now: { clicks: clicksNow }, prev: { clicks: clicksPrev ?? 0 } });
 	const clicksDelta = $derived(clicksPrev ? clicksNow / clicksPrev - 1 : null);
+	const clicksTrend = $derived(trendOf(cmp));
+	const attention = $derived(attentionOf(cmp));
 	const drops = $derived(data.anomalies.filter((a) => a.direction === 'drop'));
 	const planCount = $derived(data.plan.blocking.length + data.plan.quick.length + data.plan.bigger.length);
 	const verdict = $derived.by(() => {
-		const change = clicksDelta == null ? '' : `clicks are ${fmtSigned(clicksDelta)} on the period before`;
+		const change = clicksDelta == null || !clicksTrend ? '' : clicksTrend === 'steady' ? `clicks are steady (${fmtSigned(clicksDelta)})` : `clicks are ${fmtSigned(clicksDelta)} on the period before`;
 		const dropNote = drops.length ? `${drops.length} unusual drop${drops.length === 1 ? '' : 's'} this period, the biggest ${fmtSigned(Math.min(...drops.map((a) => a.deltaPct)), 0)}: see Anomalies below.` : '';
 		const n = data.plan.blocking.length;
-		if (n) return { tone: 'bad' as const, text: `${n} finding${n === 1 ? '' : 's'} block${n === 1 ? 's' : ''} the site or its measurement: fix ${n === 1 ? 'it' : 'them'} first.`, detail: [change && change[0].toUpperCase() + change.slice(1) + '.', dropNote].filter(Boolean).join(' ') };
+		if (n) return { tone: 'bad' as const, text: `${n} finding${n === 1 ? '' : 's'} block${n === 1 ? 's' : ''} the site or its measurement: fix ${n === 1 ? 'it' : 'them'} first.`, detail: [change && change[0].toUpperCase() + change.slice(1) + '.', dropNote].filter(Boolean).join(' '), diagnose: false };
+		if (attention) return { tone: attention === 'look' ? ('bad' as const) : ('warn' as const), text: `Clicks are ${fmtSigned(clicksDelta)} on the period before, a real fall:`, detail: dropNote, diagnose: true };
 		const lead = change ? `Nothing is blocking and ${change}` : 'Nothing is blocking';
-		if (planCount) return { tone: drops.length ? ('warn' as const) : ('info' as const), text: `${lead}: work through the plan below.`, detail: dropNote };
+		if (planCount) return { tone: drops.length ? ('warn' as const) : ('info' as const), text: `${lead}: work through the plan below.`, detail: dropNote, diagnose: false };
 		if (!clicksNow && !data.plan.total) return null;
-		return { tone: drops.length ? ('warn' as const) : ('good' as const), text: `${lead}: nothing to do right now.`, detail: dropNote };
+		return { tone: drops.length ? ('warn' as const) : ('good' as const), text: `${lead}: nothing to do right now.`, detail: dropNote, diagnose: false };
 	});
 	const dot = (k: string) => (k === 'experiment' ? 'var(--c-impr)' : k === 'migration' ? 'var(--bad)' : k === 'other' || k === 'detected' ? 'var(--muted-foreground)' : 'var(--warn)');
 </script>
 
-{#if verdict}<Verdict tone={verdict.tone} text={verdict.text} detail={verdict.detail} />{/if}
+{#if verdict}<Verdict tone={verdict.tone} detail={verdict.detail}>{verdict.text}{#if verdict.diagnose} <a class="underline" href="/sites/{page.params.id}/diagnose?days={data.days}">open Diagnose</a> before changing anything.{/if}</Verdict>{/if}
 
 <!-- The plan comes first: what to do in the next two weeks, from the ranked findings. The chart and the log follow. -->
 <section class="mb-8" aria-labelledby="plan-h">

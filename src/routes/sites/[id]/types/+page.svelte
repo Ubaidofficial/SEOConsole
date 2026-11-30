@@ -38,7 +38,7 @@
 	{#if biggest && biggest.clicks}
 		<Verdict tone={fallen ? 'warn' : 'info'}>{TYPE_LABEL[biggest.type]} brings {fmtPct(biggest.share, 0)} of clicks{#if fallen}; {TYPE_LABEL[fallen.type]} fell most <Delta value={fallen.clicksDelta} />{:else if active.length > 1 && active.every((t) => t.clicksDelta != null)}; no search type lost clicks{/if}.</Verdict>
 	{/if}
-	<div class="stagger snap-row grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+	<div class="stagger snap-row relative grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 		{#if active.length}
 			<section class="card p-4" aria-labelledby="share-h">
 				<h2 id="share-h" class="mb-3 text-sm font-medium">Share of clicks</h2>

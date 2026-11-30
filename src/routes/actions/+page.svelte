@@ -73,12 +73,12 @@
 {:else}
 	{#if first}
 		<Verdict tone={blocking ? 'bad' : 'warn'}>
-			{#if blocking}<b class="tnum">{blocking}</b> blocking item{blocking === 1 ? '' : 's'} on <b class="tnum">{blockedSites}</b> site{blockedSites === 1 ? '' : 's'}; start with{:else}Nothing blocking on any site; start with{/if}
-			<span class={NAMES_TARGETS.has(first.type) ? 'pii' : ''}>“{first.title}”</span> on <span class="pii">{first.site}</span>.
+			{#if blocking}<b class="tnum">{blocking}</b> blocking item{blocking === 1 ? '' : 's'} on <b class="tnum">{blockedSites}</b> site{blockedSites === 1 ? '' : 's'}. Start with:{:else}Nothing blocking on any site. Start with:{/if}
+			<span class={NAMES_TARGETS.has(first.type) ? 'pii' : ''}>{first.title}</span>, on <span class="pii">{first.site}</span>
 		</Verdict>
 	{/if}
 	<!-- At a glance: how many sites are free of blockers, which sites hold the work, what kind of work and how hard. The sites and kinds filter the list. -->
-	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		<section class="card flex items-center gap-4 p-4" aria-label="Overview">
 			<ScoreRing value={clearSites} max={bySite.length} size={76} color="var(--good)" label="{clearSites}/{bySite.length}" sub="clear" title="{clearSites} of {bySite.length} sites have nothing blocking" />
 			<div class="min-w-0 text-sm">

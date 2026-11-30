@@ -65,12 +65,12 @@
 			{#if blockingTotal}<b class="tnum">{blockingTotal}</b> blocking item{blockingTotal === 1 ? '' : 's'} across your sites
 			{:else if downSites}<b class="tnum">{downSites}</b> site{downSites === 1 ? '' : 's'} lost clicks beyond normal wobble
 			{:else if upSites}<b class="tnum">{upSites}</b> site{upSites === 1 ? '' : 's'} gained clicks and nothing is blocking
-			{:else}No site moved beyond normal wobble and nothing is blocking{/if}{#if first && (blockingTotal || downSites)}; start with <a class="underline underline-offset-2" class:pii={NAMES_TARGETS.has(first.type as ActionType)} href={first.href}>{first.title}</a>{/if}.
+			{:else}No site moved beyond normal wobble and nothing is blocking{/if}{#if first && (blockingTotal || downSites)}. Start with: <a class="underline underline-offset-2" class:pii={NAMES_TARGETS.has(first.type as ActionType)} href={first.href}>{first.title}</a>{/if}.
 		</Verdict>
 	{/if}
 	<p class="mb-2 text-xs text-muted-foreground">Week ending {d.weekEnd} · made {ago(data.shown!.createdAt)}{data.shown!.delivery === 'sent' ? ' · sent to the webhook' : data.shown!.delivery === 'failed' ? ` · sending failed: ${data.shown!.message}` : ''}</p>
 	<!-- At a glance: clicks across the sites and which way each went, the work waiting, what else changed, and the alerts. -->
-	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		<section class="card p-4" aria-labelledby="wk-h">
 			<div class="flex items-baseline gap-2"><h2 id="wk-h" class="text-sm font-medium">Clicks this week</h2><span class="text-xs text-muted-foreground">{sites.length} site{sites.length === 1 ? '' : 's'}</span></div>
 			<div class="mt-1 flex items-baseline gap-2"><span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={clicksNow} format={fmtInt} /></span>{#if clicksChange != null}<Delta value={clicksChange} pill />{/if}</div>

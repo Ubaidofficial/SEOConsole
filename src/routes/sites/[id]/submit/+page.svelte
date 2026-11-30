@@ -92,7 +92,7 @@
 			<SegBar tall={false} title="Submitted URLs by Google state" format={(v) => `${v} URL${v === 1 ? '' : 's'}`} parts={[{ label: 'Indexed', value: states.indexed, color: 'var(--good)' }, { label: 'Not indexed yet', value: states.notIndexed, color: 'var(--warn)' }, { label: 'Still not indexed', value: states.still, color: 'var(--bad)' }, { label: 'Other state', value: states.waiting, color: 'var(--ord-3)' }, { label: 'Not inspected yet', value: states.none, color: 'var(--muted-foreground)' }].filter((p) => p.value)} />
 		{:else}<div class="h-2 rounded-full bg-muted" aria-hidden="true"></div><p class="mt-2 text-xs text-muted-foreground">Nothing submitted yet.</p>{/if}
 	</a>
-	<a href="#limits" class="card flex flex-col p-4 transition-colors hover:bg-accent/30">
+	<a href="#limits" class="card relative flex flex-col p-4 transition-colors hover:bg-accent/30">
 		<span class="text-sm font-medium">Queue</span>
 		<span class="tnum mt-1 text-2xl font-semibold tracking-tight"><CountUp value={q.queue.total} format={fmtInt} /></span>
 		<span class="text-xs text-muted-foreground">{#if !q.queue.total}nothing waiting{:else if q.queue.releasableNow}{q.queue.releasableNow} go at the next run{:else if q.queue.nextReleaseAt}next release {until(q.queue.nextReleaseAt)}{:else}waiting to be sent{/if}</span>

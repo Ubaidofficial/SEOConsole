@@ -90,7 +90,7 @@
 {/if}
 
 {#if shares.length || gains.length}
-	<div class="stagger snap-row mb-6 grid grid-cols-1 gap-3 lg:grid-cols-3">
+	<div class="stagger snap-row relative mb-6 grid grid-cols-1 gap-3 lg:grid-cols-3">
 		<section class="card p-4" aria-labelledby="share-h">
 			<h2 id="share-h" class="mb-3 text-sm font-medium">Where the findings are</h2>
 			{#if shares.length}<Donut size={128} capitalize={false} center={String(total)} sub="findings" parts={shares} />{:else}<p class="text-sm text-muted-foreground">No open findings.</p>{/if}

@@ -100,7 +100,7 @@
 {/if}
 
 <!-- At a glance: how many alerts and of which kind (the chips switch the list below), the rules that are on, and where alerts go. -->
-<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 	<section class="card p-4 sm:col-span-2" aria-labelledby="hist-h">
 		<div class="mb-2 flex items-baseline gap-2">
 			<h2 id="hist-h" class="text-sm font-medium">Alerts</h2>

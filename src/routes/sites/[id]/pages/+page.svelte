@@ -159,7 +159,7 @@
 	{:else if data.sources.google.comparable}
 		<Verdict tone="good" text="No page gained or lost Google clicks against the period before." />
 	{/if}
-	<div class="stagger snap-row mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+	<div class="stagger snap-row relative mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 		<section class="card flex items-center gap-4 p-4 sm:col-span-2 lg:col-span-1" aria-label="Clicks">
 			<ScoreRing value={top3Share} size={68} color="var(--chart-1)" label="{top3Share}%" sub="top 3" title="The 3 biggest pages bring {top3Share}% of Google's clicks" />
 			<div class="min-w-0 text-xs text-muted-foreground">

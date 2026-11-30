@@ -58,7 +58,7 @@
 
 {#if groups.length}
 	<!-- At a glance: how many searches are split and how badly, which hold the most clicks, and which pages keep turning up. -->
-	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
 		<section class="card flex items-center gap-4 p-4" aria-labelledby="cn-sev-h">
 			<ScoreRing value={winShare} size={76} color="var(--chart-1)" label="{winShare}%" sub="top page" title="On average the leading page gets {winShare}% of a split search's impressions" />
 			<div class="min-w-0 flex-1">

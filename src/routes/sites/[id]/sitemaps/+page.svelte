@@ -66,7 +66,7 @@
 
 <!-- At a glance: what Google holds, whether robots.txt blocks anything, and whether the dates can be trusted. Each tile jumps to its detail. -->
 <div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-	<a href="#list" class="card flex flex-col p-4 transition-colors hover:bg-accent/30">
+	<a href="#list" class="card relative flex flex-col p-4 transition-colors hover:bg-accent/30">
 		<span class="flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><MapIcon class="size-3.5" /></span>In Search Console{#if smErrors}<span class="ml-auto"><StatusPill tone="bad">{fmtInt(smErrors)} errors</StatusPill></span>{:else if smWarnings}<span class="ml-auto"><StatusPill tone="warn">{fmtInt(smWarnings)} warnings</StatusPill></span>{:else if data.sitemaps.length}<span class="ml-auto"><StatusPill tone="good">no errors</StatusPill></span>{/if}</span>
 		<div class="mt-3 grid grid-cols-3 gap-2">
 			<div><div class="tnum text-2xl font-semibold tracking-tight"><CountUp value={smUrls} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">URLs</div></div>

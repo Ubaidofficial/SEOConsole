@@ -82,7 +82,7 @@
 </section>
 
 {#if data.rows.length}
-	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
 		<section class="card flex items-center gap-4 p-4 md:col-span-2 lg:col-span-1" aria-labelledby="bands-h">
 			<ScoreRing value={data.avgScore} size={84} sub="avg score" title="Average score {data.avgScore ?? 'unknown'} out of 100" />
 			<div class="min-w-0 flex-1">

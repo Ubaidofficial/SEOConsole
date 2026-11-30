@@ -5,6 +5,8 @@
 	import BarList from '$lib/components/viz/BarList.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import { Tip } from '$lib/components/ui/tooltip';
 	import { fmtCompact } from '$lib/format';
 	import { PORTFOLIO_INTRO, PORTFOLIO_TAB_EXPLAIN } from '$lib/explain';
@@ -60,6 +62,20 @@
 		}
 	});
 	const splitTotal = $derived(split.parts.reduce((s, p) => s + p.value, 0));
+	/** The opening sentence for the tab, from the rows above: the total, how many rows, and the site that holds the most. */
+	const verdict = $derived.by((): { tone: 'good' | 'warn' | 'bad' | 'info'; lead: string } | null => {
+		if (!rows.length) return null;
+		const n = rows.length.toLocaleString('en-US');
+		const sum = fmtCompact(Math.round(total));
+		if (data.tab === 'striking') return { tone: 'info', lead: `About ${sum} extra clicks are within reach on ${n} searches; most on` };
+		if (data.tab === 'cannibalization') return { tone: 'warn', lead: `${n} search${rows.length === 1 ? ' is' : 'es are'} split between pages, about ${sum} clicks at stake; most on` };
+		if (data.tab === 'decay') {
+			const own = split.parts[0].value;
+			return { tone: own ? 'bad' : 'warn', lead: `${n} page${rows.length === 1 ? '' : 's'} lost ${sum} clicks, ${own} more than ${own === 1 ? 'its' : 'their'} site did; most on` };
+		}
+		const drops = split.parts[0].value;
+		return { tone: drops ? 'warn' : 'good', lead: `${drops} of ${n} unusual day${rows.length === 1 ? ' was a drop' : 's were drops'}; most on` };
+	});
 </script>
 
 <PageHeader page="/portfolio" level={1} title="Portfolio" lead="One list of the same findings across all your sites.">
@@ -72,15 +88,16 @@
 	{/each}
 </nav>
 {#if rows.length}
-	<div class="stagger mb-3 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.1fr)]">
+	{#if verdict}<Verdict tone={verdict.tone}>{verdict.lead} <span class="pii">{topSite?.label}</span>.</Verdict>{/if}
+	<div class="stagger snap-row relative mb-3 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.1fr)]">
 		<section class="card flex items-center gap-4 p-4" aria-label="Total">
 			{#if data.tab === 'anomalies'}
-				<ScoreRing value={split.parts[0].value} max={splitTotal || 1} size={72} color="var(--bad)" label={String(split.parts[0].value)} sub="drops" title="{split.parts[0].value} of {splitTotal} unusual days were drops" />
+				<ScoreRing value={split.parts[0].value} max={splitTotal || 1} size={72} color="var(--bad)" count={split.parts[0].value} sub="drops" title="{split.parts[0].value} of {splitTotal} unusual days were drops" />
 			{:else}
 				<ScoreRing value={topSite?.value ?? 0} max={total || 1} size={72} color="var(--chart-1)" label="{topShare}%" sub="top site" title="{topSite?.label ?? ''} holds {topShare}% of the {metric.label}" />
 			{/if}
 			<div class="min-w-0 text-sm">
-				<div class="tnum text-xl font-semibold">{metric.key ? '≈ ' : ''}{fmtCompact(Math.round(total))}</div>
+				<div class="tnum text-xl font-semibold"><CountUp value={total} format={(v) => `${metric.key ? '≈ ' : ''}${fmtCompact(Math.round(v))}`} /></div>
 				<div class="text-xs text-muted-foreground">{metric.label}{metric.key ? `, across ${rows.length.toLocaleString('en-US')} rows` : ''}</div>
 				<div class="mt-1.5 truncate text-xs text-muted-foreground">{bySite.length} site{bySite.length === 1 ? '' : 's'} · most in <span class="pii text-foreground">{topSite?.label}</span></div>
 			</div>

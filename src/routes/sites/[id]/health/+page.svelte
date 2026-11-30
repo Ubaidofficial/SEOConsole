@@ -53,7 +53,7 @@
 {/if}
 
 <!-- At a glance: one card per check, each a link to its section below. -->
-<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 	<a href="#publishing" class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30" aria-label="Publishing: {fmtPct(pub.totals.shownShare, 0)} of sitemap pages shown">
 		<ScoreRing value={pub.totals.urls ? pub.totals.shownShare * 100 : null} size={72} label={pub.totals.urls ? fmtPct(pub.totals.shownShare, 0) : '–'} sub="shown" title="{pub.totals.shown} of {pub.totals.urls} sitemap pages shown in 90 days" />
 		<div class="min-w-0 text-sm">

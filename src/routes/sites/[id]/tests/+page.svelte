@@ -60,7 +60,7 @@
 
 {#if data.tests.length}
 	<!-- At a glance: how the tests came out, and each one's lift on one scale. -->
-	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		<section class="card flex items-center gap-4 p-4" aria-labelledby="t-sum-h">
 			<ScoreRing value={decided} max={Math.max(1, evaluated)} size={72} color="var(--good)" label={String(data.tests.length)} sub="tests" title="{decided} of {evaluated} evaluated tests have a clear result" />
 			<div class="min-w-0 text-sm">

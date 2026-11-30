@@ -34,10 +34,10 @@
 	</EmptyState>
 {:else}
 	<Verdict tone="warn">
-		<b class="tnum">{fmtInt(found)}</b> low-effort fix{found === 1 ? '' : 'es'}{#if top?.gain}; start with <span class="pii">{top.label}</span>, <span class="tnum">≈ +{fmtInt(top.gain)}</span> clicks / {data.days}d{/if}.
+		<b class="tnum">{fmtInt(found)}</b> low-effort fix{found === 1 ? '' : 'es'}{#if top?.gain}; start with “<span class="pii">{top.label}</span>”, <span class="tnum">≈ +{fmtInt(top.gain)}</span> clicks / {data.days}d{/if}.
 	</Verdict>
 	<!-- At a glance: how many low-effort findings of each kind, and which kind holds the biggest single gain. -->
-	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
 		<section class="card p-4" aria-labelledby="qw-count-h">
 			<div class="flex items-baseline gap-2"><h2 id="qw-count-h" class="text-sm font-medium">Low-effort findings</h2><span class="tnum ml-auto text-2xl font-semibold tracking-tight"><CountUp value={found} format={fmtInt} /></span></div>
 			<p class="mb-2.5 text-[11px] text-muted-foreground">in {data.groups.length} group{data.groups.length === 1 ? '' : 's'}; one query can sit in two</p>

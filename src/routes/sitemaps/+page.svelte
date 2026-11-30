@@ -98,7 +98,7 @@
 				<p class="flex items-center gap-2 text-sm text-good"><span class="size-2 rounded-full" style="background:var(--good)" aria-hidden="true"></span>No sitemap warnings or errors on any site.</p>
 			{/if}
 		</section>
-		<section class="card p-4" aria-labelledby="issues-h">
+		<section class="card relative p-4" aria-labelledby="issues-h">
 			<h2 id="issues-h" class="mb-2 text-sm font-medium">Totals</h2>
 			<div class="mb-3 grid grid-cols-3 gap-2">
 				<div><div class="tnum text-2xl font-semibold tracking-tight"><CountUp value={totalUrls} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">URLs</div></div>

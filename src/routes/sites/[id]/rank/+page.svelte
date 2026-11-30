@@ -156,7 +156,7 @@
 		<Verdict tone="good" text="No tracked search fell 3 or more places this week: {mix.up} moved up, {mix.down} down, {mix.same} held." />
 	{/if}
 	<!-- At a glance: how many are on page one, where they sit and which way they moved, and the bands day by day. -->
-	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Summary">
+	<div class="stagger snap-row relative mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Summary">
 		<section class="card flex items-center gap-4 p-4" aria-labelledby="rk-h">
 			<ScoreRing value={mix.bands[0] + mix.bands[1]} max={Math.max(1, sum.tracked)} size={76} color="var(--ord-1)" count={sum.tracked} sub="tracked" title="{mix.bands[0] + mix.bands[1]} of {sum.tracked} tracked searches on page one (last 7 days)" />
 			<div class="min-w-0 text-sm">

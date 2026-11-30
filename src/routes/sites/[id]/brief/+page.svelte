@@ -4,6 +4,7 @@
 	import { FileText } from '@lucide/svelte';
 	import { fmtInt } from '$lib/format';
 	import ShowMore from '$lib/components/ShowMore.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	let { data } = $props();
 	const b = $derived(data.brief);
 	const verdictLabel = { create: 'Create a new page', optimize: 'Optimise the page that ranks', consolidate: 'Consolidate into one page', rework: 'Rework this page' } as const;
@@ -27,6 +28,8 @@
 {#if !b}
 	<EmptyState icon={FileText} tone="blue" title="Name a search." text="Or open one on the Queries tab and press Content brief." />
 {:else}
+	<!-- The brief's own verdict opens the page: what to do with this search, and why (the reasoning already names the page). -->
+	<Verdict tone="info"><b class="font-semibold">{verdictLabel[b.verdict]}.</b> <span class="pii">{b.why}</span></Verdict>
 	{@const maxImpr = Math.max(1, ...b.related.slice(0, 12).map((r) => r.impressions))}
 	<section class="card mb-4 p-4">
 		<div class="flex flex-wrap items-center gap-2">
@@ -35,7 +38,6 @@
 			{#if b.branded}<span class="chip">brand search</span>{/if}
 			<button class="btn btn-sm ml-auto" onclick={async () => { try { await navigator.clipboard.writeText(copyText); copied = true; setTimeout(() => (copied = false), 1500); } catch { /* clipboard refused */ } }}>{copied ? 'Copied' : 'Copy brief'}</button>
 		</div>
-		<p class="pii mt-1 text-sm">{b.why}</p>
 		{#if b.current}<p class="pii mt-1 text-xs text-muted-foreground">Now: title “{b.current.title ?? '–'}”, H1 “{b.current.h1 ?? '–'}”</p>{/if}
 		<div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
 			{#snippet stat(value: string, label: string)}<div class="rounded-lg bg-muted/40 px-3 py-2"><div class="tnum text-lg font-semibold tracking-tight">{value}</div><div class="text-[11px] text-muted-foreground">{label}</div></div>{/snippet}

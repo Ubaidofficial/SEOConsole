@@ -33,7 +33,7 @@
 {#if topDevice}
 	<Verdict tone="info">{DEVICE_NAME[topDevice.key] ?? topDevice.key} brings {topDevice.share}% of clicks{#if topDevice.delta != null} <Delta value={topDevice.delta} />{/if}{#if topCountry}; the biggest country, {topCountry.key.toUpperCase()}, {topCountry.share}%{#if topCountry.delta != null} <Delta value={topCountry.delta} />{/if}{/if}.</Verdict>
 {/if}
-<div class="snap-row mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+<div class="snap-row relative mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
 	<section class="card p-4"><h3 class="mb-3 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Smartphone class="size-3.5" /></span>Clicks by device</h3>
 		<SegBar title="Clicks by device" format={(v) => `${v.toLocaleString('en-US')} clicks`} parts={[...data.devices].sort((a, b) => ['MOBILE', 'DESKTOP', 'TABLET'].indexOf(String(a.key)) - ['MOBILE', 'DESKTOP', 'TABLET'].indexOf(String(b.key))).map((d) => ({ label: DEVICE_NAME[String(d.key)] ?? String(d.key), value: Number(d.clicks), color: DEVICE_COLOR[String(d.key)] ?? 'var(--muted-foreground)' }))} /></section>
 	<section class="card p-4"><h3 class="mb-3 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Globe class="size-3.5" /></span>Clicks by country, top 6</h3>

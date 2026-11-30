@@ -1,5 +1,8 @@
 <script lang="ts">
 	import Delta from '$lib/components/Delta.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
+	import { trendOf } from '$lib/alerts';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { Plug, RefreshCw, Inbox, TriangleAlert, CalendarRange, Waypoints, Share2, Globe, Smartphone, FileText, Search, DoorOpen, Flag, MousePointerClick } from '@lucide/svelte';
@@ -8,7 +11,7 @@
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import SectionTabs from '$lib/components/SectionTabs.svelte';
-	import { fmtInt, fmtPct, fmtPos } from '$lib/format';
+	import { fmtInt, fmtPct, fmtPos, fmtSigned } from '$lib/format';
 	import { noKeyEventsText } from '$lib/keyeventtext';
 	let { data } = $props();
 	const g = $derived(data.dash.gsc);
@@ -42,6 +45,21 @@
 		}
 	};
 	let view = $state('');
+	/**
+	 * The opening sentence: each source's headline count against the period before, judged with the dashboard's Growing / Steady /
+	 * Declining rule (trendOf: beyond noise and 5% or more). The previous figure is recovered from the count and its change.
+	 */
+	const sourceMoves = $derived(
+		[
+			{ label: 'Google clicks', now: g.clicks, delta: g.clicksDelta },
+			...(b ? [{ label: 'Bing clicks', now: b.clicks, delta: b.clicksDelta }] : []),
+			...(a?.synced ? [{ label: 'GA4 sessions', now: a.sessions, delta: a.sessionsDelta }] : [])
+		]
+			.filter((m): m is { label: string; now: number; delta: number } => m.delta != null && m.delta > -1)
+			.map((m) => ({ ...m, trend: trendOf({ comparable: true, now: { clicks: m.now }, prev: { clicks: m.now / (1 + m.delta) } }) }))
+			.filter((m) => m.trend)
+	);
+	const declining = $derived(sourceMoves.filter((m) => m.trend === 'declining'));
 </script>
 
 {#snippet connect(name: string)}
@@ -56,10 +74,10 @@
 	{@const G = icon}
 	<h3 class="mb-1 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-{tone}" aria-hidden="true"><G class="size-3.5" /></span><span>{title}{#if note} <span class="font-normal text-muted-foreground">· {note}</span>{/if}</span></h3>
 {/snippet}
-{#snippet kpi(label: string, value: string, delta: number | null | undefined, sub: string, href: string | null = null)}
+{#snippet kpi(label: string, value: string, delta: number | null | undefined, sub: string, href: string | null = null, n: number | null = null)}
 	<div class="card px-3 py-2">
 		<div class="text-xs text-muted-foreground">{label}</div>
-		<div class="tnum text-xl font-semibold">{#if href}<a class="hover:underline" {href}>{value}</a>{:else}{value}{/if}</div>
+		<div class="tnum text-xl font-semibold">{#if href}<a class="hover:underline" {href}>{#if n != null}<CountUp value={n} format={fmtInt} />{:else}{value}{/if}</a>{:else if n != null}<CountUp value={n} format={fmtInt} />{:else}{value}{/if}</div>
 		{#if delta !== undefined}<Delta value={delta} why="Nothing in the period before to compare with" />{/if}
 		<div class="truncate text-[11px] text-muted-foreground" title={sub}>{sub}</div>
 	</div>
@@ -71,19 +89,26 @@
 	{#snippet actions()}<a class="btn btn-sm" href="/connect"><Plug class="size-3.5" aria-hidden="true" />Connect sources</a>{/snippet}
 </PageHeader>
 
+{#if sourceMoves.length}
+	{#if declining.length}
+		<Verdict tone="warn" text="{declining.map((m) => `${m.label} ${fmtSigned(m.delta)}`).join(', ')} on the period before: a real fall, worth a look." detail={sourceMoves.filter((m) => m.trend !== 'declining').map((m) => `${m.label} ${fmtSigned(m.delta)}`).join(' · ')} />
+	{:else}
+		<Verdict tone="good" text="No source is falling beyond noise: change nothing." detail="{sourceMoves.map((m) => `${m.label} ${fmtSigned(m.delta)}`).join(' · ')}, against the period before" />
+	{/if}
+{/if}
 <!-- Headline numbers, one source per tile -->
-<div class="stagger mt-3 mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-	{@render kpi('Google clicks', fmtInt(g.clicks), g.clicksDelta, `Search Console · ${range(g.window)}`, `queries?days=${data.days}`)}
-	{@render kpi('Google impressions', fmtInt(g.impressions), g.impressionsDelta, `CTR ${fmtPct(g.ctr)} · position ${fmtPos(g.position)}`)}
-	{#if b}{@render kpi('Bing clicks', fmtInt(b.clicks), b.clicksDelta, `Bing · ${range(b.window)}`, `bing?days=${data.days}`)}{:else}{@render kpi('Bing clicks', '–', undefined, data.dash.linked.bing ? 'Bing: not synced yet' : 'Bing: not linked')}{/if}
+<div class="stagger snap-row relative mt-3 mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+	{@render kpi('Google clicks', fmtInt(g.clicks), g.clicksDelta, `Search Console · ${range(g.window)}`, `queries?days=${data.days}`, g.clicks)}
+	{@render kpi('Google impressions', fmtInt(g.impressions), g.impressionsDelta, `CTR ${fmtPct(g.ctr)} · position ${fmtPos(g.position)}`, null, g.impressions)}
+	{#if b}{@render kpi('Bing clicks', fmtInt(b.clicks), b.clicksDelta, `Bing · ${range(b.window)}`, `bing?days=${data.days}`, b.clicks)}{:else}{@render kpi('Bing clicks', '–', undefined, data.dash.linked.bing ? 'Bing: not synced yet' : 'Bing: not linked')}{/if}
 	{#if a?.synced}
-		{@render kpi('Sessions (all channels)', fmtInt(a.sessions), a.sessionsDelta, a.users ? `${fmtInt(a.users.activeUsers)} users (${fmtInt(a.users.newUsers)} new) · GA4 · ${range(a.window)}` : `GA4 · ${range(a.window)}`, `analytics?days=${data.days}`)}
-		{@render kpi('Key events', fmtInt(a.keyEvents), a.keyEventsDelta, `GA4 · engaged ${fmtPct(a.engagementRate)}`)}
+		{@render kpi('Sessions (all channels)', fmtInt(a.sessions), a.sessionsDelta, a.users ? `${fmtInt(a.users.activeUsers)} users (${fmtInt(a.users.newUsers)} new) · GA4 · ${range(a.window)}` : `GA4 · ${range(a.window)}`, `analytics?days=${data.days}`, a.sessions)}
+		{@render kpi('Key events', fmtInt(a.keyEvents), a.keyEventsDelta, `GA4 · engaged ${fmtPct(a.engagementRate)}`, null, a.keyEvents)}
 	{:else}
 		{@render kpi('Sessions (all channels)', '–', undefined, a ? 'GA4: first sync running' : 'GA4: not linked')}
 		{@render kpi('Key events', '–', undefined, a ? 'GA4: first sync running' : 'GA4: not linked')}
 	{/if}
-	{#if c?.synced}{@render kpi('Real visitors', fmtInt(c.humans), undefined, `Clarity · ~24h to ${c.day} · ${fmtInt(c.bots)} bots left out`, 'clarity')}{:else}{@render kpi('Real visitors', '–', undefined, c ? 'Clarity: not synced yet' : 'Clarity: not linked')}{/if}
+	{#if c?.synced}{@render kpi('Real visitors', fmtInt(c.humans), undefined, `Clarity · ~24h to ${c.day} · ${fmtInt(c.bots)} bots left out`, 'clarity', c.humans)}{:else}{@render kpi('Real visitors', '–', undefined, c ? 'Clarity: not synced yet' : 'Clarity: not linked')}{/if}
 </div>
 
 <SectionTabs bind:value={view} label="All sources details" tabs={[
