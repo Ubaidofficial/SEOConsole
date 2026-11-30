@@ -40,6 +40,12 @@
 	/** A change within noise is shown grey, not as a gain or a loss. */
 	const real = $derived(d.clicks.significant);
 	const perDay = (v: number | null) => (v == null ? '–' : v.toFixed(v < 10 ? 1 : 0));
+	/** A check's answer usually opens with a short verdict ("Yes", "No", "A few pages") before a colon: that verdict is shown as a pill, the rest when the check is opened. */
+	function answerOf(detail: string) {
+		const m = /^([^:.]{1,40}):\s+(.+)$/s.exec(detail);
+		return m && m[1].split(/\s+/).length <= 5 ? { short: m[1], rest: m[2].replace(/^./, (c) => c.toUpperCase()) } : { short: '', rest: detail };
+	}
+	const pillTone: Record<string, string> = { ok: 'pill-good', check: 'pill-bad', wait: 'pill-warn', info: 'pill-info' };
 </script>
 
 <PageHeader tab="/diagnose" title="Diagnose" lead="Why did clicks change? The checks to run, in order, before you touch a page.">
@@ -103,7 +109,10 @@
 						<span class="ibadge ibadge-sm relative mt-0.5 shrink-0 {tone[s.status] ?? 'tone-gray'}" title={mark[s.status]}><G class="size-3.5" aria-hidden="true" /><span class="sr-only">{mark[s.status]}</span></span>
 						<span class="min-w-0 flex-1">
 							<span class="flex items-start gap-1 text-sm font-medium"><span class="flex-1">{s.question}</span><ChevronDown class="mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" /></span>
-							<span class="pii mt-0.5 line-clamp-2 text-xs text-muted-foreground group-open:line-clamp-none">{s.detail}</span>
+							{#each [answerOf(s.detail)] as a}
+								{#if a.short}<span class="mt-1 flex flex-wrap items-center gap-1.5"><span class="pill {pillTone[s.status] ?? 'pill-muted'}">{a.short}</span></span>{/if}
+								<span class="pii mt-1 text-xs text-muted-foreground {a.short ? 'hidden group-open:block' : 'line-clamp-1 group-open:line-clamp-none'}">{a.short ? a.rest : s.detail}</span>
+							{/each}
 						</span>
 					</summary>
 				</details>

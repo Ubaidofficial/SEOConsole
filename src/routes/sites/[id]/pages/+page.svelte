@@ -147,7 +147,7 @@
 	);
 </script>
 
-<PageHeader tab="/pages" title="Pages" lead="Every source side by side, joined on the page. Arrows show the change against the previous period; a dash means no data.">
+<PageHeader tab="/pages" title="Pages" lead="Every source side by side, per page. Arrows: change vs the previous period; a dash: no data.">
 	<p>Every source side by side, joined on the page's path (so www, http and https variants count as one page). Arrows show the change against the previous period; a dash means that source has nothing for the page. The first group, GA4 all traffic, shows page views (every view of the page from any channel, for any period) with the page's title in GA4, and, for the 7, 28, 90, 180 and 480-day periods, the sessions that landed on the page and the channel that sent most of them. The second GA4 group counts Google-organic sessions only: sessions and clicks are different measurements, so expect them close, not equal. The AI group counts GA4 sessions whose referrer is an AI assistant; an assistant that sends no referrer shows up as Direct and is not counted, so treat it as a floor. It does not include citations or bot crawls.</p>
 	{#snippet actions()}
 		<a class="btn btn-primary btn-sm" href="/sites/{page.params.id}/export?dim=page&days={page.url.searchParams.get('days') ?? 28}"><Download class="size-3.5" aria-hidden="true" />Export CSV</a>

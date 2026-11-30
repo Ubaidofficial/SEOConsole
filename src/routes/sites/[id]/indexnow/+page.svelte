@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import Explainer from '$lib/components/Explainer.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -45,7 +46,12 @@
 <section class="card mb-4 p-4">
 	<h3 class="mb-2 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-green" aria-hidden="true"><KeyRound class="size-3.5" /></span>1 · Key</h3>
 	{#if !s.hasKey}
-		<p class="mb-2 text-sm text-muted-foreground">IndexNow proves you own a site with a key file you put on it. Create a key here, download the file, and upload it to the root of your site.</p>
+		<ol class="mb-3 flex flex-wrap items-center gap-2 text-sm" aria-label="Set up IndexNow">
+			{#each ['Create a key', 'Download the key file', 'Upload it to your site root'] as step, i}
+				<li class="flex items-center gap-2">{#if i}<span class="text-muted-foreground" aria-hidden="true">→</span>{/if}<span class="grid size-5 place-items-center rounded-full bg-muted text-[11px] font-semibold tnum" aria-hidden="true">{i + 1}</span>{step}</li>
+			{/each}
+			<li class="list-none"><InfoTip label="Why a key file" text="IndexNow proves you own a site with a key file you put on it." /></li>
+		</ol>
 		<form method="POST" action="?/createKey" use:enhance><button class="btn btn-primary btn-sm"><KeyRound class="size-3.5" />Create a key</button></form>
 	{:else}
 		<div class="flex flex-wrap items-center gap-3 text-sm"><code class="pii break-all rounded bg-black/5 px-2 py-1">{s.key}</code>

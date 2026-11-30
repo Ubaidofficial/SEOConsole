@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	/**
 	 * How to connect an AI app to this SEOConsole, one tab per app, every step using this instance's own MCP address (ORIGIN + /api/mcp).
 	 * Claude signs in with no key; ChatGPT signs in too once its callback address is allowed; Claude Code signs in through a browser
@@ -59,7 +60,7 @@
 				<li>Click <b>Add</b>, then <b>Connect</b>. A SEOConsole page opens: sign in as the owner or an admin, pick which sites Claude may read, and click <b>Allow</b>.</li>
 				<li>In a chat, open the tools menu and switch SEOConsole on. Try: <i>“What should I fix first across my sites?”</i></li>
 			</ol>
-			<p class="mt-2 text-xs text-muted-foreground">No key to paste: the sign-in creates one, it renews itself, and it appears in the keys table below, where one click revokes it.</p>
+			<p class="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground">No key to paste <InfoTip label="How the sign-in works" text="The sign-in creates a key that renews itself. It appears in the keys table below, where one click revokes it." /></p>
 			<details class="mt-2 text-xs text-muted-foreground">
 				<summary class="cursor-pointer select-none hover:text-foreground">“A connector with this URL already exists”, or a menu looks different?</summary>
 				<div class="mt-1.5 space-y-1.5 rounded-lg border border-dashed p-3">
