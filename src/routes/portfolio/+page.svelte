@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import PeriodPicker from '$lib/components/PeriodPicker.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
@@ -118,4 +119,4 @@
 {#key data.tab}
 	<DataTable rows={data.rows as Record<string, any>[]} cols={colsByTab[data.tab]} sortKey={sortKeyByTab[data.tab]} pageSize={20} name="portfolio-{data.tab}" empty="Nothing found across your sites for this period." />
 {/key}
-<p class="mt-3 text-xs text-muted-foreground">Each site is analysed on its own CTR curve and brand terms, then results are merged. Cannibalization shows only high-severity cases here; open a site for the full list.</p>
+<p class="mt-3 inline-flex items-center gap-1 text-xs text-muted-foreground">How these are worked out <InfoTip label="How these are worked out" text="Each site is analysed on its own CTR curve and brand terms, then results are merged. Cannibalization shows only high-severity cases here; open a site for the full list." /></p>

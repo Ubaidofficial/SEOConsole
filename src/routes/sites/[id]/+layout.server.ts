@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import { getSite, displayName } from '$lib/server/clients';
 import { daysParam } from '$lib/server/params';
-import { allSites, historyCoversPrevious, periodFor, siteEnd, summary } from '$lib/server/queries';
+import { allSites, dailySeries, historyCoversPrevious, periodFor, siteEnd, summary } from '$lib/server/queries';
 import { db } from '$lib/server/db';
 import { ctrOf, pctChangeMin, positionShift } from '$lib/analytics';
 import { config } from '$lib/server/config';
@@ -25,6 +25,8 @@ export const load: LayoutServerLoad = ({ params, url, locals }) => {
 	const comparable = historyCoversPrevious(site, period.prevStart);
 	const solid = comparable && prev.impressions >= 100 && now.impressions >= 100;
 	const links = linksFor(site.id);
+	// the day-by-day shape of the period, drawn small under each headline number on Overview
+	const daily = dailySeries(site.id, period.start, period.end);
 	// GA4 (every channel) and Bing beside the Search Console totals, each over its own newest window, as on the dashboard cards.
 	const traffic = cardTraffic(site, { end: period.end, daily: [] }, days, { ga4: links.ga4, bing: links.bing });
 	const delta = (t: { value: number; prev: number; comparable: boolean } | null) => (t && t.comparable ? pctChangeMin(t.value, t.prev, 10) : null);
@@ -76,6 +78,12 @@ export const load: LayoutServerLoad = ({ params, url, locals }) => {
 			ctr: ctrOf(now),
 			position: now.position,
 			comparable,
+			daily: {
+				clicks: daily.map((r) => r.clicks),
+				impressions: daily.map((r) => r.impressions),
+				ctr: daily.map((r) => (r.impressions ? r.clicks / r.impressions : NaN)),
+				position: daily.map((r) => r.position)
+			},
 			// the previous period's own numbers, shown as "vs 12.3K" beside each change (only when that period is fully stored)
 			prev: comparable ? { clicks: prev.clicks, impressions: prev.impressions, ctr: solid ? ctrOf(prev) : null, position: prev.position } : null,
 			clicksDelta: comparable ? pctChangeMin(now.clicks, prev.clicks, 10) : null,

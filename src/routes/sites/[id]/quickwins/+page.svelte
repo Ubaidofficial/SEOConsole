@@ -22,6 +22,12 @@
 	const found = $derived(data.groups.reduce((a, g) => a + g.total, 0));
 	const gains = $derived(data.groups.filter((g) => best(g) > 0).map((g) => ({ label: SHORT[g.key] ?? g.title, value: best(g), href: `#qw-${g.key}`, note: `${fmtInt(g.total)} found` })));
 	const top = $derived(data.groups.flatMap((g) => g.rows.map((r) => ({ ...r, group: g }))).reduce<{ label: string; gain: number | null; group: (typeof data.groups)[number] } | null>((b, r) => ((r.gain ?? 0) > (b?.gain ?? 0) ? r : b), null));
+	/** An instruction split into its sentences: the ones that tell you what to do, and the ones that only describe ("It is a ten-minute edit"). */
+	function howParts(how: string) {
+		const parts = how.split(/(?<=[.!?])\s+(?=[A-Z])/);
+		const note = (t: string) => /^(It|This|That)\b/.test(t);
+		return { steps: parts.filter((t) => !note(t)), notes: parts.filter(note) };
+	}
 </script>
 
 <PageHeader tab="/quickwins" title="Quick wins" lead="The easiest improvements first, with an estimate of the extra clicks.">
@@ -62,7 +68,16 @@
 					<h2 id="qw-h-{g.key}" class="font-medium"><span class="mr-2 inline-block size-2.5 rounded-full align-[0.05em]" style="background:{COLOR[g.key] ?? 'var(--chart-1)'}" aria-hidden="true"></span>{g.title}</h2>
 					<span class="chip">{fmtInt(g.total)} found</span><span class="chip">low effort</span>
 				</div>
-				<p class="mt-1.5 text-sm"><b>What to do:</b> {g.how}</p>
+				<!-- the instruction as short numbered steps, one sentence each, so it scans instead of reading as a paragraph; a sentence that
+				     describes rather than instructs ("It is a ten-minute edit") is a plain note under them -->
+				{#each [howParts(g.how)] as { steps, notes }}
+				<ol class="mt-2 space-y-1.5 text-sm" aria-label="What to do">
+					{#each steps as step, i}
+						<li class="flex gap-2">{#if steps.length > 1}<span class="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tnum" style="background:color-mix(in oklab, {COLOR[g.key] ?? 'var(--chart-1)'} 14%, transparent); color:{COLOR[g.key] ?? 'var(--chart-1)'}" aria-hidden="true">{i + 1}</span>{:else}<ArrowRight class="mt-1 size-3.5 shrink-0" style="color:{COLOR[g.key] ?? 'var(--chart-1)'}" aria-hidden="true" />{/if}<span class="min-w-0">{step}</span></li>
+					{/each}
+				</ol>
+				{#if notes.length}<p class="mt-1 text-xs text-muted-foreground">{notes.join(' ')}</p>{/if}
+				{/each}
 				<div class="mt-1 flex flex-wrap items-center gap-2">
 					<details class="min-w-0 flex-1 text-xs text-muted-foreground"><summary class="cursor-pointer select-none">Why this works</summary><p class="mt-1 leading-relaxed">{g.why}</p></details>
 					<a class="btn btn-xs ml-auto self-start" href="{base}/{g.tab}?days={data.days}">All of them in {tabLabel[g.tab] ?? g.tab}<ArrowRight class="size-3" /></a>

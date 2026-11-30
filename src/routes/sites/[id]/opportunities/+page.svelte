@@ -5,7 +5,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
-	import { ChartScatter, ChartSpline, Lightbulb, Target, Send, Eye } from '@lucide/svelte';
+	import { ChartScatter, ChartSpline, CircleCheck, Lightbulb, Lock, Target, Send, Eye } from '@lucide/svelte';
 	import OppScatter from '$lib/components/viz/OppScatter.svelte';
 	import CtrCurve from '$lib/components/viz/CtrCurve.svelte';
 	import Dumbbell from '$lib/components/viz/Dumbbell.svelte';
@@ -171,11 +171,18 @@
 	</section>
 {/if}
 {#if none.length || needs.length}
-	<div class="mb-6 space-y-1 text-xs text-muted-foreground">
-		{#if none.length}<p><b class="font-medium text-foreground">Nothing found this period:</b> {none.map((t) => t.title).join(', ')}.</p>{/if}
+	<!-- What is not shown, as chips instead of sentences: kinds with nothing this period, and kinds a source would unlock (the why on hover). -->
+	<div class="mb-6 flex flex-wrap items-center gap-2 text-xs">
+		{#if none.length}
+			<span class="inline-flex items-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1.5 text-muted-foreground"><CircleCheck class="size-3.5 text-good" aria-hidden="true" />Nothing this period: {none.map((t) => t.title).join(', ')}</span>
+		{/if}
 		{#each ['previousPeriod', 'bing', 'ga4', 'clarity'] as const as k}
 			{@const ts = needs.filter((t) => t.src === k)}
-			{#if ts.length}<p><b class="font-medium text-foreground">Needs {SRC_LABEL[k]}:</b> {ts.map((t) => t.title).join(', ')}. <span>{HIDDEN_SOURCE_HINT[k]}</span></p>{/if}
+			{#if ts.length}
+				<svelte:element this={k === 'previousPeriod' ? 'span' : 'a'} href={k === 'previousPeriod' ? undefined : '/connect'} class="inline-flex items-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1.5 text-muted-foreground {k === 'previousPeriod' ? '' : 'hover:border-solid hover:bg-accent hover:text-foreground'}" title={HIDDEN_SOURCE_HINT[k]}>
+					<Lock class="size-3.5" aria-hidden="true" /><b class="font-medium text-foreground">Needs {SRC_LABEL[k]}</b> for {ts.map((t) => t.title).join(', ')}
+				</svelte:element>
+			{/if}
 		{/each}
 	</div>
 {/if}

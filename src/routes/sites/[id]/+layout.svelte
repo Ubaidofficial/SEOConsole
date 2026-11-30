@@ -9,6 +9,7 @@
 	import { SITE_PRIMARY_TABS, SITE_SOURCE_TABS, SITE_TABS, SITE_TAB_GROUPS, SOURCE_LINK } from '$lib/explain';
 	const tabOf = (t: string) => SITE_TABS.find(([p]) => p === t)!;
 	import Delta from '$lib/components/Delta.svelte';
+	import KpiSpark from '$lib/components/viz/KpiSpark.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import SiteAvatar from '$lib/components/SiteAvatar.svelte';
 	import AuthorityBadges from '$lib/components/AuthorityBadges.svelte';
@@ -78,17 +79,17 @@
 		if (el && strip && (el.offsetLeft < strip.scrollLeft || el.offsetLeft + el.offsetWidth > strip.scrollLeft + strip.clientWidth)) strip.scrollTo({ left: el.offsetLeft - 24, behavior: 'instant' });
 		edges();
 	});
-	type Kpi = { l: string; v: string; /** the number behind v, and how to print it while it counts */ n?: number | null; f?: (n: number) => string; /** count from this instead of 0 (an average position or a rate counting up from 0 means nothing) */ from?: number; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; sub?: string; title?: string; why?: string; prev?: string | null };
+	type Kpi = { l: string; v: string; /** the number behind v, and how to print it while it counts */ n?: number | null; f?: (n: number) => string; /** count from this instead of 0 (an average position or a rate counting up from 0 means nothing) */ from?: number; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; sub?: string; title?: string; why?: string; prev?: string | null; /** the period day by day, drawn small under the number */ spark?: number[] };
 	const pk = $derived(data.kpis.prev);
 	const kpis = $derived<Kpi[]>([
-		{ l: data.kpis.ga4 || data.kpis.bing ? 'Google clicks' : 'Clicks', v: fmtStat(data.kpis.clicks), n: data.kpis.clicks, f: fmtStat, exact: fmtInt(data.kpis.clicks), d: data.kpis.clicksDelta, inv: false, color: 'var(--src-gsc)', prev: pk ? fmtStat(pk.clicks) : null },
+		{ l: data.kpis.ga4 || data.kpis.bing ? 'Google clicks' : 'Clicks', v: fmtStat(data.kpis.clicks), n: data.kpis.clicks, f: fmtStat, exact: fmtInt(data.kpis.clicks), d: data.kpis.clicksDelta, inv: false, color: 'var(--src-gsc)', prev: pk ? fmtStat(pk.clicks) : null, spark: data.kpis.daily.clicks },
 		...(data.kpis.ga4
 			? [{ l: 'Sessions · GA4', v: fmtStat(data.kpis.ga4.sessions), n: data.kpis.ga4.sessions, f: fmtStat, exact: fmtInt(data.kpis.ga4.sessions), d: data.kpis.ga4.delta, inv: false, color: 'var(--src-ga4)', prev: data.kpis.ga4.prev != null ? fmtStat(data.kpis.ga4.prev) : null, sub: data.kpis.ga4.users != null ? `${fmtInt(data.kpis.ga4.users)} users · ${fmtInt(data.kpis.ga4.newUsers ?? 0)} new` : undefined, title: `Every GA4 session, any channel, ${data.kpis.ga4.window.start} to ${data.kpis.ga4.window.end}. Users are GA4's unique active users over the period (shown for the preset periods). Organic Search sessions already include most Google clicks, so do not add the two.`, why: data.kpis.ga4.comparable ? 'Fewer than 10 sessions in the previous period' : 'Stored GA4 history does not reach the previous period' }]
 			: []),
 		...(data.kpis.bing ? [{ l: 'Bing clicks', v: fmtStat(data.kpis.bing.clicks), n: data.kpis.bing.clicks, f: fmtStat, exact: fmtInt(data.kpis.bing.clicks), d: data.kpis.bing.delta, inv: false, color: 'var(--src-bing)', prev: data.kpis.bing.prev != null ? fmtStat(data.kpis.bing.prev) : null, title: `Bing clicks, ${data.kpis.bing.window.start} to ${data.kpis.bing.window.end}`, why: data.kpis.bing.comparable ? 'Fewer than 10 clicks in the previous period' : 'Stored Bing history does not reach the previous period' }] : []),
-		{ l: 'Impressions', v: fmtStat(data.kpis.impressions), n: data.kpis.impressions, f: fmtStat, exact: fmtInt(data.kpis.impressions), d: data.kpis.impressionsDelta, inv: false, color: 'var(--c-impr)', prev: pk ? fmtStat(pk.impressions) : null },
-		{ l: 'CTR', v: fmtPct(data.kpis.ctr), n: data.kpis.ctr, f: fmtPct, from: data.kpis.ctr ?? 0, d: data.kpis.ctrDelta, inv: false, color: 'var(--c-pos)', prev: pk?.ctr != null ? fmtPct(pk.ctr) : null },
-		{ l: 'Avg position', v: fmtPos(data.kpis.position), n: data.kpis.position, f: fmtPos, from: data.kpis.position ?? 0, d: data.kpis.positionDelta, inv: true, pos: true, color: 'var(--muted-foreground)', prev: pk?.position ? fmtPos(pk.position) : null }
+		{ l: 'Impressions', v: fmtStat(data.kpis.impressions), n: data.kpis.impressions, f: fmtStat, exact: fmtInt(data.kpis.impressions), d: data.kpis.impressionsDelta, inv: false, color: 'var(--c-impr)', prev: pk ? fmtStat(pk.impressions) : null, spark: data.kpis.daily.impressions },
+		{ l: 'CTR', v: fmtPct(data.kpis.ctr), n: data.kpis.ctr, f: fmtPct, from: data.kpis.ctr ?? 0, d: data.kpis.ctrDelta, inv: false, color: 'var(--c-pos)', prev: pk?.ctr != null ? fmtPct(pk.ctr) : null, spark: data.kpis.daily.ctr },
+		{ l: 'Avg position', v: fmtPos(data.kpis.position), n: data.kpis.position, f: fmtPos, from: data.kpis.position ?? 0, d: data.kpis.positionDelta, inv: true, pos: true, color: 'var(--muted-foreground)', prev: pk?.position ? fmtPos(pk.position) : null, spark: data.kpis.daily.position }
 	]);
 	/** The product each source tab reads from, shown by its own logo. */
 	const SRC_LOGO: Record<string, string> = { '/bing': 'bing.svg', '/analytics': 'ga4.svg', '/tags': 'tag-manager.svg', '/clarity': 'clarity.png', '/vitals': 'chrome.svg' };
@@ -168,6 +169,7 @@
 					{#if k.prev}<span class="tnum text-muted-foreground">vs {k.prev}</span>{/if}
 				</div>
 				{#if k.sub}<div class="tnum mt-0.5 text-[11px] text-muted-foreground">{k.sub}</div>{/if}
+				{#if k.spark}<div class="mt-2 -mx-1"><KpiSpark values={k.spark} color={k.color} invert={k.pos} label="{k.l}, day by day{k.pos ? ' (up is better)' : ''}" /></div>{/if}
 			</div>
 		{/each}
 	</div>

@@ -24,6 +24,7 @@
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
 	import Delta from '$lib/components/Delta.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 
 	import { Activity, Blocks, Bot, CalendarCheck, ChartLine, FileText, FolderTree, Globe, History, MousePointerClick, Search, Smartphone, Sparkles, Tag, Target } from '@lucide/svelte';
@@ -141,7 +142,7 @@
 			{/if}
 			</div>
 		</div>
-		<p class="mt-2 text-xs text-muted-foreground">Click estimates come from this site's own click curve. They are model figures, not promises, and are not added up because findings overlap.</p>
+		<p class="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground">≈ clicks are estimates <InfoTip label="About the estimates" text="Click estimates come from this site's own click curve. They are model figures, not promises, and are not added up because findings overlap." /></p>
 	{/if}
 </section>
 
@@ -301,7 +302,7 @@
 			{/each}
 		</div>
 		{#if data.anonShare !== null}
-			<p class="mt-3 text-xs text-muted-foreground">{fmtPct(data.anonShare, 0)} of clicks come from anonymised queries Google does not list, so query tables will not sum to the totals above.</p>
+			<p class="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><span class="h-1.5 w-16 overflow-hidden rounded-full bg-muted" aria-hidden="true"><span class="block h-full rounded-full bg-[color:var(--muted-foreground)]/50" style="width:{Math.min(100, data.anonShare * 100)}%"></span></span><span class="tnum">{fmtPct(data.anonShare, 0)} of clicks are from anonymised searches</span><InfoTip label="Anonymised searches" text="Google does not list these searches, so query tables will not sum to the totals above." /></p>
 		{/if}
 	</section>
 

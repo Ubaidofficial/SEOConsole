@@ -1,4 +1,5 @@
 <script lang="ts">
+	import KpiSpark from '$lib/components/viz/KpiSpark.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
 	import { enhance } from '$app/forms';
@@ -65,18 +66,19 @@
 		const impressions = xs.reduce((a, c) => a + c.impressions, 0);
 		return { sites: xs.length, clicks, impressions, look: xs.filter((c) => c.attention === 'look').length };
 	});
-	type Kpi = { label: string; v: string; /** the number behind v, how to print it while it counts, and where to count from */ n?: number | null; f?: (n: number) => string; from?: number; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; title?: string; pending?: boolean };
+	type Kpi = { label: string; v: string; /** the number behind v, how to print it while it counts, and where to count from */ n?: number | null; f?: (n: number) => string; from?: number; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; title?: string; pending?: boolean; /** the period day by day, all sites added up, drawn small under the number */ spark?: number[] };
+	const pf = $derived(data.portfolio && data.portfolio.now.length > 1 ? data.portfolio.now : null);
 	const kpis = $derived<Kpi[]>([
-		{ label: data.totals.ga4 || data.totals.bing ? 'Google clicks' : 'Clicks', v: fmtStat(data.totals.clicks), n: data.totals.clicks, f: fmtStat, exact: fmtInt(data.totals.clicks), d: data.totals.clicksDelta, inv: false, color: 'var(--src-gsc)', title: 'Clicks from Google Search, from Search Console' },
+		{ label: data.totals.ga4 || data.totals.bing ? 'Google clicks' : 'Clicks', v: fmtStat(data.totals.clicks), n: data.totals.clicks, f: fmtStat, exact: fmtInt(data.totals.clicks), d: data.totals.clicksDelta, inv: false, color: 'var(--src-gsc)', title: 'Clicks from Google Search, from Search Console', spark: pf?.map((r) => r.clicks) },
 		...(data.totals.ga4
 			? [{ label: 'Sessions · GA4', v: fmtStat(data.totals.ga4.sessions), n: data.totals.ga4.sessions, f: fmtStat, exact: fmtInt(data.totals.ga4.sessions), d: data.totals.ga4.delta, inv: false, color: 'var(--src-ga4)', pending: !data.totals.ga4.comparable, title: `Every GA4 session, from every channel (search, direct, social, referral, AI assistants…), over ${data.totals.ga4.properties} GA4 propert${data.totals.ga4.properties === 1 ? 'y' : 'ies'}. Organic Search sessions already include most Google clicks, so do not add the two together.` }]
 			: []),
 		...(data.totals.bing
 			? [{ label: 'Bing clicks', v: fmtStat(data.totals.bing.clicks), n: data.totals.bing.clicks, f: fmtStat, exact: fmtInt(data.totals.bing.clicks), d: data.totals.bing.delta, inv: false, color: 'var(--src-bing)', pending: !data.totals.bing.comparable, title: `Clicks from Bing (and the engines that use its results), from Bing Webmaster Tools, over ${data.totals.bing.properties} site${data.totals.bing.properties === 1 ? '' : 's'}` }]
 			: []),
-		{ label: 'Impressions', v: fmtStat(data.totals.impressions), n: data.totals.impressions, f: fmtStat, exact: fmtInt(data.totals.impressions), d: data.totals.impressionsDelta, inv: false },
-		{ label: 'CTR', v: fmtPct(data.totals.ctr), n: data.totals.ctr, f: fmtPct, from: data.totals.ctr ?? 0, d: data.totals.ctrDelta, inv: false },
-		{ label: 'Avg position', v: fmtPos(data.totals.position), n: data.totals.position, f: fmtPos, from: data.totals.position ?? 0, d: data.totals.positionDelta, inv: true, pos: true }
+		{ label: 'Impressions', v: fmtStat(data.totals.impressions), n: data.totals.impressions, f: fmtStat, exact: fmtInt(data.totals.impressions), d: data.totals.impressionsDelta, inv: false, color: 'var(--c-impr)', spark: pf?.map((r) => r.impressions) },
+		{ label: 'CTR', v: fmtPct(data.totals.ctr), n: data.totals.ctr, f: fmtPct, from: data.totals.ctr ?? 0, d: data.totals.ctrDelta, inv: false, color: 'var(--c-pos)', spark: pf?.map((r) => (r.impressions ? r.clicks / r.impressions : NaN)) },
+		{ label: 'Avg position', v: fmtPos(data.totals.position), n: data.totals.position, f: fmtPos, from: data.totals.position ?? 0, d: data.totals.positionDelta, inv: true, pos: true, color: 'var(--muted-foreground)', spark: pf?.map((r) => r.position) }
 	]);
 
 	/** The lines for one card: Search Console always, GA4 and Bing when linked and synced. */
@@ -87,6 +89,8 @@
 		// last, so it is drawn underneath: Google clicks in the period before, day for day
 		...(c.prevSpark ? [{ key: 'prev', label: 'Google clicks, previous period', color: 'var(--src-gsc)', values: c.prevSpark, ghost: true }] : [])
 	];
+	/** The key under the cards: only the lines some card actually draws. */
+	const legend = $derived([['var(--src-gsc)', 'Google clicks'], ...(data.cards.some((c) => c.traffic.chart.ga4) ? [['var(--src-ga4)', 'GA4 sessions']] : []), ...(data.cards.some((c) => c.traffic.chart.bing) ? [['var(--src-bing)', 'Bing clicks']] : [])]);
 	const TREND_TONE = { growing: 'text-good', steady: 'text-muted-foreground', declining: 'text-bad' } as const;
 	const why = $derived(data.totals.comparable ? 'Previous period had too little data for a reliable comparison' : `Comparison shown once the history finishes loading (${data.totals.loading} site${data.totals.loading === 1 ? '' : 's'} still downloading)`);
 
@@ -209,6 +213,7 @@
 						<Delta value={k.d} invert={k.inv} mode={k.pos ? 'pos' : 'pct'} {why} /> <span class="text-xs text-muted-foreground">{k.pos ? 'places ' : ''}vs previous {data.days}d</span>
 					{/if}
 				</div>
+				{#if k.spark}<div class="mt-2 -mx-1"><KpiSpark values={k.spark} color={k.color} invert={k.pos} label="{k.label}, day by day{k.pos ? ' (up is better)' : ''}" /></div>{/if}
 			</div>
 		{/each}
 	</div>
@@ -386,10 +391,15 @@
 		{/each}
 	</div>
 	{/if}
-	<p class="mt-6 text-xs text-muted-foreground">
-		<span title="Each source keeps its own newest days (Search Console lags about 2 days, Pacific time), so a line can stop a day early. GA4 sessions already include most Google clicks: the lines overlap, they do not add up.">Lines: <span class="font-medium" style="color:var(--src-gsc)">green</span> Google clicks, <span class="font-medium" style="color:var(--src-ga4)">orange</span> GA4 sessions (every channel), <span class="font-medium" style="color:var(--src-bing)">blue</span> Bing clicks. GA4 already includes most Google clicks, so they overlap, not add up. A much bigger source gets its own row and scale. Hover for a day's numbers.</span>
-		<a class="underline underline-offset-2" href="?days={data.days}&hidden={data.showHidden ? 0 : 1}">{data.showHidden ? 'Hide' : 'Show'} hidden sites</a>
-	</p>
+	<div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+		<span class="flex flex-wrap items-center gap-x-3 gap-y-1" title="Each source keeps its own newest days (Search Console lags about 2 days, Pacific time), so a line can stop a day early. GA4 sessions already include most Google clicks: the lines overlap, they do not add up. A much bigger source gets its own row and scale. Hover a card's chart for a day's numbers.">
+			{#each legend as [c, l]}
+				<span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-3.5 rounded-full" style="background:{c}" aria-hidden="true"></span>{l}</span>
+			{/each}
+			<span class="inline-flex items-center gap-1.5"><span class="w-3.5 border-t-2 border-dashed opacity-60" style="border-color:var(--src-gsc)" aria-hidden="true"></span>previous period</span>
+		</span>
+		<a class="ml-auto underline underline-offset-2" href="?days={data.days}&hidden={data.showHidden ? 0 : 1}">{data.showHidden ? 'Hide' : 'Show'} hidden sites</a>
+	</div>
 	{#if data.cards.some((c) => c.authority.dr || c.authority.da)}<p class="mt-1 text-xs text-muted-foreground"><AuthorityCredit dr={data.cards.some((c) => c.authority.dr)} da={data.cards.some((c) => c.authority.da)} /> Circles show DR and DA out of 100: {BANDS_TEXT} (this app's own bands, not Ahrefs' or Moz's).</p>{/if}
 {/if}
 {#if data.removed.length}
