@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db, openDb } from '../src/lib/server/db';
 import { joinWaitlist, waitlistCount, waitlistLimited, WAITLIST_PER_HOUR } from '../src/lib/server/waitlist';
 import { POST } from '../src/routes/api/waitlist/+server';
+import { crossSiteRefused, siteFormAllowed } from '../src/lib/server/guard';
 
 /** The hosted plan is not open, so seoconsole.app collects a waitlist: a plain cross-origin form that lands here. */
 const post = (body: BodyInit, headers: Record<string, string> = {}) =>
@@ -51,5 +52,17 @@ describe('waitlist', () => {
 		const bot = await post(form({ email: 'bot@example.com', company: 'Spam Inc' }));
 		expect(bot.headers.get('location')).toBe('https://seoconsole.app/#waitlist-thanks');
 		expect(waitlistCount()).toBe(1);
+	});
+
+	it('lets only the marketing site post the form across sites, and only to /api/waitlist', () => {
+		const refused = (path: string, origin: string | null) =>
+			crossSiteRefused({ method: 'POST', origin, secFetchSite: 'same-site', contentType: 'application/x-www-form-urlencoded', urlOrigin: 'https://app.seoconsole.app', programEndpoint: siteFormAllowed(path, origin) });
+		expect(refused('/api/waitlist', 'https://seoconsole.app')).toBe(false);
+		expect(refused('/api/waitlist', 'https://www.seoconsole.app')).toBe(false);
+		expect(refused('/api/waitlist', 'https://evil.example')).toBe(true);
+		expect(refused('/api/waitlist', null)).toBe(true);
+		// every other route keeps refusing the marketing site's origin
+		expect(refused('/team', 'https://seoconsole.app')).toBe(true);
+		expect(refused('/login', 'https://seoconsole.app')).toBe(true);
 	});
 });

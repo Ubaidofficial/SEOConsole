@@ -83,5 +83,12 @@ export function crossSiteRefused(o: { method: string; origin: string | null; sec
 	return FORM_TYPES.has(type) && o.origin !== o.urlOrigin;
 }
 
+/**
+ * The one cross-site form this app accepts: the hosted-plan waitlist on the marketing site (a static page on another origin), posting to
+ * /api/waitlist, and only from that site's own origins. It stores an email address and nothing else, so it carries no session risk.
+ */
+export const MARKETING_ORIGINS = new Set(['https://seoconsole.app', 'https://www.seoconsole.app']);
+export const siteFormAllowed = (path: string, origin: string | null) => path === '/api/waitlist' && origin !== null && MARKETING_ORIGINS.has(origin);
+
 /** Where to return after an outside sign-in: a path inside this app only (never //host, a backslash trick or a full URL). */
 export const safeReturn = (p: string | null | undefined) => (p && /^\/(?![\/\\])[\w\-./?=&%]*$/.test(p) ? p : null);

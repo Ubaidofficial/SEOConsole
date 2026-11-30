@@ -5,7 +5,7 @@ import { startScheduler } from '$lib/server/jobs';
 import { db } from '$lib/server/db';
 import { sessionUser, SESSION_COOKIE } from '$lib/server/sessions';
 import { OWNER, accessRefusal, refusalText } from '$lib/server/roles';
-import { crossSiteRefused, isLocalRequest } from '$lib/server/guard';
+import { crossSiteRefused, isLocalRequest, siteFormAllowed } from '$lib/server/guard';
 import { securityHeaders } from '$lib/server/headers';
 
 let booted: Promise<void> | null = null;
@@ -59,7 +59,7 @@ const gate: Handle = async ({ event, resolve }) => {
 			secFetchSite: event.request.headers.get('sec-fetch-site'),
 			contentType: event.request.headers.get('content-type'),
 			urlOrigin: event.url.origin,
-			programEndpoint: isApi(path) || OAUTH_PROGRAM_ENDPOINTS.has(path)
+			programEndpoint: isApi(path) || OAUTH_PROGRAM_ENDPOINTS.has(path) || siteFormAllowed(path, event.request.headers.get('origin'))
 		})
 	) {
 		return new Response('Cross-site requests are not allowed.', { status: 403 });
