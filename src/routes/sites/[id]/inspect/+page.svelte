@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
+	import { fade } from 'svelte/transition';
+	import { ms } from '$lib/motion';
 	import { privacy } from '$lib/privacy.svelte';
 	import { enhance } from '$app/forms';
 	import { LoaderCircle, ScanSearch, ListOrdered, Send, ListPlus, SquareCheck, Square } from '@lucide/svelte';
@@ -99,7 +102,7 @@
 			<tbody>
 				{#each list as { url, at, r } (url)}
 					{@const s = r.indexStatusResult}
-					<tr>
+					<tr animate:flip={{ duration: ms(240) }} in:fade={{ duration: ms(160) }}>
 						<td class="td w-px !py-1.5"><input type="checkbox" name="url" value={url} bind:group={picked} aria-label="Pick {url}" /></td>
 						<td class="td max-w-[26rem] truncate !py-1.5"><a class="pii hover:underline" href={url} target="_blank" rel="noreferrer noopener" title={privacy.on ? undefined : url}>{shortUrl(url)}</a></td>
 						{#if r.error}

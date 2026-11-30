@@ -1,5 +1,8 @@
 <script lang="ts">
 	import ActionRow from '$lib/components/ActionRow.svelte';
+	import { flip } from 'svelte/animate';
+	import { fade, slide } from 'svelte/transition';
+	import { ms } from '$lib/motion';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
@@ -130,7 +133,7 @@
 		<EmptyState icon={FunnelX} title="Nothing matches these filters."><button class="btn btn-sm" onclick={clear}>Clear them</button></EmptyState>
 	{:else}
 		<ol class="card divide-y overflow-hidden">
-			{#each shown as a, i (a.siteId + ':' + a.key)}<ActionRow {a} rank={i + 1} max={maxImpact} sameAs={sameAs[i]} site={a.site} siteHref="/sites/{a.siteId}/actions" />{/each}
+			{#each shown as a, i (a.siteId + ':' + a.key)}<li animate:flip={{ duration: ms(260) }} in:fade={{ duration: ms(180) }} out:slide={{ duration: ms(260) }}><ActionRow {a} rank={i + 1} max={maxImpact} sameAs={sameAs[i]} site={a.site} siteHref="/sites/{a.siteId}/actions" /></li>{/each}
 		</ol>
 		{#if rows.length > PAGE}<button class="btn btn-sm mt-3" onclick={() => (showAll = !showAll)}>{#if showAll}<ChevronUp class="size-3.5" />Show fewer{:else}<ChevronDown class="size-3.5" />Show all {rows.length}{/if}</button>{/if}
 	{/if}

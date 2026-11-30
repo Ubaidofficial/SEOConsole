@@ -4,6 +4,9 @@
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { ScanSearch, ListOrdered, LoaderCircle, Check, CircleX, TriangleAlert, Info, ClipboardCheck, RefreshCw, ExternalLink } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { flip } from 'svelte/animate';
+	import { fade } from 'svelte/transition';
+	import { ms } from '$lib/motion';
 	import { ago } from '$lib/format';
 	import { isBranded } from '$lib/analytics';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
@@ -103,7 +106,7 @@
 <div class="card divide-y overflow-hidden {data.rows.length ? '' : 'hidden'}">
 {#each sorted as r (r.url)}
 	{@const u = split(r.url)}
-	<details class="group">
+	<details class="group" animate:flip={{ duration: ms(240) }} in:fade={{ duration: ms(160) }}>
 		<summary class="flex cursor-pointer list-none items-center gap-3 px-3 py-2 hover:bg-accent/40 sm:px-4 [&::-webkit-details-marker]:hidden">
 			<ScoreRing value={r.score ?? null} size={36} stroke={5} title="Score {r.score ?? 'unknown'}" />
 			<span class="min-w-0 flex-1" title={r.url}><span class="pii block truncate text-sm font-medium">{u.path}</span><span class="pii block truncate text-[11px] text-muted-foreground">{u.host}{r.parsed?.title ? ` · ${r.parsed.title}` : ''}</span></span>

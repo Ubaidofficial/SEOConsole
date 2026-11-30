@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '../app.css';
-	import { page } from '$app/state';
+	import { page, navigating } from '$app/state';
 	import { Toaster, toast } from 'svelte-sonner';
 	import { Bell, Bot, ChartLine, Compass, ChevronDown, LayoutDashboard, LayoutGrid, Sparkles, Layers, ListChecks, Map as MapIcon, Plug, RefreshCw, UserCog, Users } from '@lucide/svelte';
 	import PrivacyToggle from '$lib/components/privacy-toggle.svelte';
@@ -9,13 +9,47 @@
 	import { privacy } from '$lib/privacy.svelte';
 	import { theme } from '$lib/theme.svelte';
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, onNavigate } from '$app/navigation';
+	import { markHydrated, reduced } from '$lib/motion';
 
 	let mac = $state(true);
 	onMount(() => {
 		privacy.init();
 		theme.init();
 		mac = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
+		markHydrated();
+	});
+
+	/**
+	 * While a page loads: a thin bar at the top after 150 ms (a fast load shows nothing), and after 450 ms the old page dims, so
+	 * a slow load is never mistaken for a dead click.
+	 */
+	let loading = $state(false);
+	let slow = $state(false);
+	$effect(() => {
+		if (!navigating.to) {
+			loading = slow = false;
+			return;
+		}
+		const a = setTimeout(() => (loading = true), 150);
+		const b = setTimeout(() => (slow = true), 450);
+		return () => {
+			clearTimeout(a);
+			clearTimeout(b);
+		};
+	});
+	/**
+	 * From one page to another the content cross-fades while the header stays put (the browser's view transitions, where it has
+	 * them). Changing only the query (a period, a filter) does not cross-fade: that is the same page with new numbers.
+	 */
+	onNavigate((nav) => {
+		if (!document.startViewTransition || reduced() || !nav.to || nav.from?.url.pathname === nav.to.url.pathname) return;
+		return new Promise((resolve) => {
+			document.startViewTransition(async () => {
+				resolve();
+				await nav.complete;
+			});
+		});
 	});
 	/** ⌘J (Ctrl+J elsewhere) opens Ask from any page; on a site's pages the question starts with that site's name. */
 	function shortcut(e: KeyboardEvent) {
@@ -87,7 +121,9 @@
 
 <Toaster theme={theme.dim ? 'dark' : 'light'} richColors closeButton position="bottom-right" />
 
-<header class="sticky top-0 z-40 border-b bg-background/85 backdrop-blur">
+{#if loading}<div class="nav-progress" role="progressbar" aria-label="Loading the page"><span></span></div>{/if}
+
+<header class="sticky top-0 z-40 border-b bg-background/85 backdrop-blur" style="view-transition-name: app-header">
 	<div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
 		<a href="/" class="flex items-center gap-2 font-semibold tracking-tight whitespace-nowrap">
 			<img src="/brand/mark-glyph.svg" alt="" width="24" height="24" class="size-6 dark:hidden" />
@@ -143,5 +179,5 @@
 		{data.revoked} Google account(s) lost access. <a class="font-medium underline" href="/accounts">Reconnect</a> to resume syncing.
 	</div>
 {/if}
-<main class="mx-auto max-w-[1400px] px-4 py-6">{#key page.url.pathname.split('/').slice(1, 3).join('/')}<div class="page-in">{@render children()}</div>{/key}</main>
+<main class="mx-auto max-w-[1400px] px-4 py-6 transition-opacity duration-200 {slow ? 'opacity-60' : ''}" aria-busy={loading || undefined}>{#key page.url.pathname.split('/').slice(1, 3).join('/')}<div class="page-in">{@render children()}</div>{/key}</main>
 <footer class="mx-auto max-w-[1400px] px-4 pb-8 text-xs text-muted-foreground"><a class="hover:underline" href="/compare">Compare</a> · <a class="hover:underline" href="/privacy">Privacy policy</a> · <a class="hover:underline" href="/terms">Terms of service</a></footer>

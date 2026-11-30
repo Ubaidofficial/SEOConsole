@@ -16,7 +16,7 @@
 </script>
 
 <div class="w-full">
-	<div class="relative flex w-full gap-[2px] {tall ? 'h-7' : 'h-2'}" role="img" aria-label={name}>
+	<div class="reveal-x relative flex w-full gap-[2px] {tall ? 'h-7' : 'h-2'}" role="img" aria-label={name}>
 		{#each shown as p, i (p.label)}
 			<div
 				class="relative min-w-[3px] {tall ? 'rounded-[4px]' : 'rounded-full'} transition-opacity"
