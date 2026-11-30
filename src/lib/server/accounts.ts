@@ -3,6 +3,7 @@ import { applyDefaultsToNewSite } from './automation';
 import { encrypt } from './crypto';
 import { clientForAccount, type AccountLite } from './clients';
 import { DEMO_ACCOUNTS } from './demo';
+import { NO_ACCESS, setSearchConsoleAccess } from './alerts';
 
 export interface AccountRow extends AccountLite {
 	email: string;
@@ -70,11 +71,14 @@ export async function syncAccountSites(accountId: number): Promise<number> {
 		 ON CONFLICT(account_id, site_url) DO UPDATE SET permission = excluded.permission, deleted_at = NULL`
 	);
 	const seen = new Set<string>();
-	const known = new Set((d.prepare('SELECT site_url FROM sites WHERE account_id = ?').all(accountId) as { site_url: string }[]).map((r) => r.site_url));
+	const before = new Map((d.prepare('SELECT id, site_url, permission, hidden, deleted_at, synced_through FROM sites WHERE account_id = ?').all(accountId) as AccessRow[]).map((r) => [r.site_url, r]));
+	const known = new Set(before.keys());
+	const after = new Map<string, string>();
 	d.transaction(() => {
 		for (const s of sites) {
 			upsert.run(accountId, s.siteUrl, s.permissionLevel, Date.now());
 			seen.add(s.siteUrl);
+			after.set(s.siteUrl, s.permissionLevel);
 			// A property seen for the first time starts with the automation defaults chosen on the Connect page (all off until chosen).
 			if (!known.has(s.siteUrl)) {
 				const row = d.prepare('SELECT id FROM sites WHERE account_id = ? AND site_url = ?').get(accountId, s.siteUrl) as { id: number } | undefined;
@@ -83,11 +87,26 @@ export async function syncAccountSites(accountId: number): Promise<number> {
 		}
 		// Properties the account can no longer see stay in the warehouse but stop syncing.
 		for (const row of d.prepare('SELECT id, site_url FROM sites WHERE account_id = ?').all(accountId) as { id: number; site_url: string }[]) {
-			if (!seen.has(row.site_url)) d.prepare("UPDATE sites SET permission = 'none' WHERE id = ?").run(row.id);
+			if (!seen.has(row.site_url)) {
+				d.prepare("UPDATE sites SET permission = 'none' WHERE id = ?").run(row.id);
+				after.set(row.site_url, 'none');
+			}
+		}
+		// Losing (or regaining) access to a site that was in use is announced instead of the site silently leaving every list.
+		if (!acc.is_demo) {
+			for (const [url, perm] of after) {
+				const was = before.get(url);
+				if (!was || was.hidden || was.deleted_at != null) continue;
+				const lostNow = NO_ACCESS.includes(perm) && !NO_ACCESS.includes(was.permission) && was.synced_through != null;
+				const back = !NO_ACCESS.includes(perm) && NO_ACCESS.includes(was.permission);
+				if (lostNow || back) setSearchConsoleAccess(was.id, perm);
+			}
 		}
 	})();
 	return sites.length;
 }
+
+type AccessRow = { id: number; site_url: string; permission: string; hidden: number; deleted_at: number | null; synced_through: string | null };
 
 export async function ensureDemoAccounts() {
 	const d = db();

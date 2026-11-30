@@ -15,7 +15,9 @@ export type AlertKind =
 	| 'deindexed'
 	| 'tracked_drop'
 	| 'clicks_rise'
-	| 'top3_new';
+	| 'top3_new'
+	/** not a rule: raised by the property sync when Google stops listing a site for its account (see setSearchConsoleAccess) */
+	| 'access_lost';
 
 export interface AlertKindInfo {
 	kind: AlertKind;

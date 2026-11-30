@@ -295,6 +295,37 @@ function applyVerdict(siteId: number, r: AlertRule, v: Verdict, now: number): nu
 
 const visibleSites = () => allSites().filter((s) => !['siteUnverifiedUser', 'none'].includes(s.permission));
 
+// ── Search Console access ────────────────────────────────────────────────────
+/** Permissions under which a property cannot be synced: Google no longer lists it for the account, or lists it unverified. */
+export const NO_ACCESS = ['none', 'siteUnverifiedUser'];
+
+const ACCESS_DETAIL: Record<string, string> = {
+	none: 'Google no longer lists this property for the connected Google account, so it stopped syncing and left the site list, dashboards and MCP tools. Its history is kept. Check the property in Search Console (Settings → Users and permissions), or reconnect the account on the Connect page.',
+	siteUnverifiedUser: 'Google still lists this property, but the connected Google account is no longer a verified user of it, so it stopped syncing and left the site list, dashboards and MCP tools. Its history is kept. Verify ownership again in Search Console (for a domain property, the DNS TXT record), or ask an owner to add the account back.'
+};
+
+/**
+ * Losing Search Console access is not a rule's condition but a state the property sync sees, and it used to be silent: the site just
+ * vanished from every list. The sync calls this on each change of access; it opens one alert (announced like any other, to the
+ * site's webhook, DIGEST_WEBHOOK_URL or the alert email) and ends it by itself when access comes back.
+ */
+export function setSearchConsoleAccess(siteId: number, permission: string, now = Date.now()) {
+	const d = db();
+	const active = d.prepare("SELECT id FROM alert_events WHERE site_id = ? AND kind = 'access_lost' AND active = 1").get(siteId) as { id: number } | undefined;
+	if (NO_ACCESS.includes(permission)) {
+		const detail = ACCESS_DETAIL[permission];
+		if (active) d.prepare('UPDATE alert_events SET detail = ?, updated_at = ? WHERE id = ?').run(detail, now, active.id);
+		else d.prepare("INSERT INTO alert_events (site_id, rule_id, kind, positive, title, detail, opened_at, updated_at) VALUES (?, NULL, 'access_lost', 0, 'Search Console access lost', ?, ?, ?)").run(siteId, detail, now, now);
+		return;
+	}
+	if (active) d.prepare("UPDATE alert_events SET active = 0, status = CASE WHEN status = 'open' THEN 'cleared' ELSE status END, closed_at = COALESCE(closed_at, ?), updated_at = ? WHERE id = ?").run(now, now, active.id);
+}
+
+/** Sites that lost Search Console access but are not hidden or removed: their alerts still belong in an unscoped alert list. */
+export function sitesWithoutAccess(): number[] {
+	return (db().prepare(`SELECT id FROM sites WHERE deleted_at IS NULL AND hidden = 0 AND permission IN (${NO_ACCESS.map(() => '?').join(',')})`).all(...NO_ACCESS) as { id: number }[]).map((r) => r.id);
+}
+
 /** Check every rule of every site (or of one site), then announce the alerts that just opened. */
 export async function runAlertRules(o: { siteIds?: number[]; fetchImpl?: typeof fetch; now?: number } = {}): Promise<{ opened: number; checked: number; delivered: number }> {
 	const now = o.now ?? Date.now();
@@ -455,9 +486,12 @@ export const ALERT_FIX: Record<AlertKind, { group: string; tab: string; action: 
 	top3_new: { group: 'Rankings', tab: '/trends', action: 'Open Trends' },
 	pages_drop: { group: 'Content decay', tab: '/decay', action: 'Open Content decay' },
 	deindexed: { group: 'Indexing', tab: '/inspect', action: 'Inspect' },
-	tracked_drop: { group: 'Rank tracking', tab: '/rank', action: 'Open Rank tracking' }
+	tracked_drop: { group: 'Rank tracking', tab: '/rank', action: 'Open Rank tracking' },
+	access_lost: { group: 'Search Console access', tab: '', action: 'Open Connect' }
 };
 export const alertFix = (kind: AlertKind, siteId: number) => {
+	// the site's own pages are gone while access is lost: send people to where accounts are reconnected
+	if (kind === 'access_lost') return { group: ALERT_FIX.access_lost.group, href: '/connect', label: ALERT_FIX.access_lost.action };
 	const f = ALERT_FIX[kind] ?? { group: 'Alert', tab: '/alerts', action: 'Open Alerts' };
 	return { group: f.group, href: `/sites/${siteId}${f.tab}`, label: f.action };
 };
