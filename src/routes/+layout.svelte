@@ -2,7 +2,7 @@
 	import '../app.css';
 	import { page, navigating } from '$app/state';
 	import { Toaster, toast } from 'svelte-sonner';
-	import { Bell, Bot, ChartLine, Compass, ChevronDown, LayoutDashboard, LayoutGrid, Sparkles, Layers, ListChecks, Map as MapIcon, Plug, RefreshCw, UserCog, Users } from '@lucide/svelte';
+	import { Bell, Bot, ChartLine, Compass, ChevronDown, LayoutDashboard, LayoutGrid, Sparkles, Layers, ListChecks, Map as MapIcon, Plug, RefreshCw, UserCog, Users, ClipboardList } from '@lucide/svelte';
 	import PrivacyToggle from '$lib/components/privacy-toggle.svelte';
 	import ThemeToggle from '$lib/components/theme-toggle.svelte';
 	import { pageTitle } from '$lib/titles';
@@ -80,12 +80,15 @@
 		['/agent', 'Agent', Compass, 'A daily brief per site, and changes it proposes for you to approve'],
 		['/agents', 'MCP', Bot, 'Let Claude, ChatGPT or Cursor read your data'],
 		['/accounts', 'Accounts', Users, 'The Google accounts that sync your sites'],
-		['/team', 'Team', UserCog, 'Who can see and change what']
+		['/team', 'Team', UserCog, 'Who can see and change what'],
+		['/waitlist', 'Waitlist', ClipboardList, 'People waiting for the hosted plan, from seoconsole.app']
 	] as const;
+	// The waitlist holds outside people's email addresses: only the owner and admins may open it (the server refuses everyone else).
+	const ADMIN_ONLY = new Set(['/waitlist']);
 	// Someone limited to some sites gets only the pages that show nothing from other sites (the server refuses the rest).
 	const SCOPED_LINKS = new Set(['/', '/chat', '/alerts', '/team']);
 	const shown = $derived(data.user?.scoped ? links.filter(([href]) => SCOPED_LINKS.has(href)) : links);
-	const menu = $derived(data.user?.scoped ? workspace.filter(([href]) => SCOPED_LINKS.has(href)) : workspace);
+	const menu = $derived((data.user?.scoped ? workspace.filter(([href]) => SCOPED_LINKS.has(href)) : workspace).filter(([href]) => !ADMIN_ONLY.has(href) || !data.user || data.user.role === 'owner' || data.user.role === 'admin'));
 	const inMenu = $derived(menu.find(([href]) => page.url.pathname.startsWith(href)) ?? null);
 	let wsOpen = $state(false);
 	let wsBox = $state<HTMLDetailsElement>();

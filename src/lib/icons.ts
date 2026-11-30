@@ -7,6 +7,7 @@ import type { Component } from 'svelte';
 import {
 	Bell,
 	Bot,
+	ClipboardList,
 	ChartLine,
 	Compass,
 	FileText,
@@ -104,7 +105,8 @@ export const PAGE_ICON: Record<string, Icon> = {
 	'/accounts': Users,
 	'/team': UserCog,
 	'/digest': Megaphone,
-	'/updates': ChartLine
+	'/updates': ChartLine,
+	'/waitlist': ClipboardList
 };
 
 /** The colour family of each "More" group and of the page headers under it, so a page's badge says where it lives. */
