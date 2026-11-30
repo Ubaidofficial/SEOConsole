@@ -16,6 +16,9 @@ export type AlertKind =
 	| 'tracked_drop'
 	| 'clicks_rise'
 	| 'top3_new'
+	| 'sitemap_errors'
+	/** not a rule: a Search Console email forwarded to the inbound endpoint (src/lib/server/gscmail.ts) */
+	| 'gsc_message'
 	/** not a rule: raised by the property sync when Google stops listing a site for its account (see setSearchConsoleAccess) */
 	| 'access_lost';
 
@@ -33,6 +36,8 @@ export interface AlertKindInfo {
 	scopable: boolean;
 	/** switched on for every site from the start */
 	builtinOn: boolean;
+	/** judges the state Search Console reports now, not a comparison of two windows: there is no window to pick */
+	noWindow?: boolean;
 }
 
 export const ALERT_KINDS: AlertKindInfo[] = [
@@ -43,6 +48,7 @@ export const ALERT_KINDS: AlertKindInfo[] = [
 	{ kind: 'top10_lost', label: 'Top-10 searches lost', rule: '{t} or more searches left the top 10', unit: 'count', threshold: 5, window: 7, positive: false, scopable: true, builtinOn: true },
 	{ kind: 'pages_drop', label: 'Pages losing clicks', rule: '{t} or more pages each lost half their clicks (10+ clicks before)', unit: 'count', threshold: 3, window: 28, positive: false, scopable: true, builtinOn: true },
 	{ kind: 'deindexed', label: 'Pages leaving Google', rule: '{t} or more watched pages dropped out of Google’s index', unit: 'count', threshold: 1, window: 7, positive: false, scopable: false, builtinOn: true },
+	{ kind: 'sitemap_errors', label: 'Sitemap errors', rule: 'Search Console reports {t} or more errors in the site’s sitemaps', unit: 'count', threshold: 1, window: 7, positive: false, scopable: false, builtinOn: true, noWindow: true },
 	{ kind: 'tracked_drop', label: 'Tracked searches falling', rule: 'A tracked search fell {t} places or more, or left the top 10', unit: 'places', threshold: 3, window: 7, positive: false, scopable: false, builtinOn: true },
 	{ kind: 'clicks_rise', label: 'Clicks rising', rule: 'Clicks rose by {t}% or more', unit: '%', threshold: 25, window: 7, positive: true, scopable: true, builtinOn: true },
 	{ kind: 'top3_new', label: 'New top-3 searches', rule: '{t} or more searches reached the top 3', unit: 'count', threshold: 3, window: 7, positive: true, scopable: true, builtinOn: true }

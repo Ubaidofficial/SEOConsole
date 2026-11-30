@@ -5,6 +5,7 @@ import { addDays, pacificToday, retentionHorizon } from './dates';
 import { config } from './config';
 import { SEARCH_TYPES } from '../searchTypes';
 import { PERIODS } from '../periods';
+import { readSitemapReport } from './gscnotices';
 
 const PAGE = 25_000;
 const OVERLAP_DAYS = 3; // re-pull the newest days: fresh data is revised for a few days
@@ -273,6 +274,8 @@ export async function syncSite(siteId: number, opts: SyncOptions = {}): Promise<
 			/* ignored on purpose */
 		}
 		await pullHourly(client, siteId, site.site_url, today);
+		// Search Console's sitemap report (errors and warnings per sitemap), for the "Sitemap errors" alert rule. Never fails the sync.
+		await readSitemapReport(client, siteId, site.site_url);
 
 		// 2. One backfill chunk towards the retention horizon
 		site = clientForSite(siteId).site;

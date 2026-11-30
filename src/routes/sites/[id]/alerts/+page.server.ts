@@ -15,7 +15,7 @@ export const load: PageServerLoad = ({ params, locals, url }) => {
 	const site = getSite(Number(params.id))!;
 	const rules = listRules(site.id).map((r) => {
 		const k = alertKind(r.kind)!;
-		return { ...r, label: k.label, text: ruleText(k, r.threshold), unit: k.unit, positive: k.positive, scope: scopeText(site.id, r) };
+		return { ...r, label: k.label, text: ruleText(k, r.threshold), unit: k.unit, positive: k.positive, noWindow: !!k.noWindow, scope: scopeText(site.id, r) };
 	});
 	const raw = url.searchParams.get('show');
 	const show: AlertShow = raw === 'closed' ? 'resolved' : (ALERT_SHOWS as readonly string[]).includes(raw ?? '') ? (raw as AlertShow) : 'open';

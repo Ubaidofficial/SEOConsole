@@ -915,6 +915,30 @@ CREATE TABLE IF NOT EXISTS alert_rules (             -- what raises an alert for
 	created_at INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS alert_rules_builtin ON alert_rules(site_id, kind) WHERE builtin = 1;
+CREATE TABLE IF NOT EXISTS gsc_sitemaps (             -- what Search Console reports for each submitted sitemap, replaced on each sync (src/lib/server/gscnotices.ts)
+	site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+	path TEXT NOT NULL,
+	errors INTEGER NOT NULL DEFAULT 0,
+	warnings INTEGER NOT NULL DEFAULT 0,
+	is_pending INTEGER NOT NULL DEFAULT 0,
+	last_submitted TEXT,
+	last_downloaded TEXT,
+	PRIMARY KEY (site_id, path)
+);
+CREATE TABLE IF NOT EXISTS gsc_messages (             -- Search Console emails forwarded to the inbound endpoint (src/lib/server/gscmail.ts)
+	id INTEGER PRIMARY KEY,
+	received_at INTEGER NOT NULL,
+	message_key TEXT NOT NULL UNIQUE,   -- the email's Message-ID, else a hash of sender, subject and body: the same email is stored once
+	sender TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	body TEXT,                          -- plain text, cut to 20,000 characters
+	kind TEXT NOT NULL,                 -- message | forwarding (Gmail's forwarding confirmation) | ignored (not from Search Console)
+	property TEXT,                      -- the Search Console property the email names, when it names one
+	link TEXT,                          -- the email's first link into Search Console (search.google.com), for the alert's button
+	site_id INTEGER REFERENCES sites(id) ON DELETE SET NULL,
+	alert_id INTEGER REFERENCES alert_events(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS gsc_messages_received ON gsc_messages(received_at);
 CREATE TABLE IF NOT EXISTS alert_events (            -- one alert: opened when a rule's condition starts to hold, ended when it stops
 	id INTEGER PRIMARY KEY,
 	site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
@@ -1091,6 +1115,8 @@ function migrate(db: Database.Database) {
 	// Which team member a session belongs to (NULL = the owner). Earlier sessions were all the owner's, so they stay valid.
 	if (!cols('sessions').includes('user_id')) db.exec('ALTER TABLE sessions ADD COLUMN user_id INTEGER');
 	db.exec('CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)');
+	// When Search Console's sitemap report was last read for the site (ms), for the "Sitemap errors" alert rule.
+	if (!cols('sites').includes('gsc_sitemaps_at')) db.exec('ALTER TABLE sites ADD COLUMN gsc_sitemaps_at INTEGER');
 	// v1: earlier versions could mark a property "fully backfilled" after one empty stretch, or never start walking
 	// back at all. Re-open every backfill; it resumes from the stored cursor, so nothing already stored is re-downloaded.
 	const version = db.pragma('user_version', { simple: true }) as number;

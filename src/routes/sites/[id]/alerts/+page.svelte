@@ -48,7 +48,7 @@
 		{ label: data.webhook.site ? 'Own webhook' : data.webhook.global ? 'Default webhook' : 'Webhook', on: !!(data.webhook.site || data.webhook.global), icon: Webhook, note: data.webhook.site || data.webhook.global ? FORMAT[data.webhook.format ?? ''] ?? 'on' : 'not set' },
 		{ label: 'Email', on: !!(data.email.configured && data.email.recipients), icon: Mail, note: data.email.configured ? (data.email.recipients ? `${data.email.recipients} recipient${data.email.recipients === 1 ? '' : 's'}` : 'no recipients') : 'not set up' }
 	]);
-	const windowText = (r: { kind: string; windowDays: number }) => (r.kind === 'deindexed' ? `last ${r.windowDays} days` : `over ${r.windowDays} days`);
+	const windowText = (r: { kind: string; windowDays: number; noWindow?: boolean }) => (r.noWindow ? 'as Search Console reports it now' : r.kind === 'deindexed' ? `last ${r.windowDays} days` : `over ${r.windowDays} days`);
 </script>
 
 {#snippet ruleRow(r: (typeof data.rules)[number])}
@@ -66,7 +66,7 @@
 		</div>
 		{#if editing === r.id}
 			<label class="flex items-center gap-1 text-xs text-muted-foreground">Threshold<input class="input w-20 tnum" name="threshold" type="number" step="any" value={r.threshold} />{UNIT[r.unit]}</label>
-			{#if r.kind !== 'deindexed'}
+			{#if r.kind !== 'deindexed' && !r.noWindow}
 				<label class="flex items-center gap-1 text-xs text-muted-foreground">over<select class="input" name="window" value={String(r.windowDays)}>{#each [7, 14, 28] as w}<option value={String(w)}>{w} days</option>{/each}</select></label>
 			{:else}<input type="hidden" name="window" value={r.windowDays} />{/if}
 			<button class="btn btn-primary btn-xs">Save</button>
