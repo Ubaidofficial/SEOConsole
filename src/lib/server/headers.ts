@@ -16,3 +16,15 @@ export function securityHeaders(o: { https: boolean; hasCacheControl: boolean })
 	if (!o.hasCacheControl) h['cache-control'] = 'private, no-store';
 	return h;
 }
+
+/**
+ * SvelteKit repeats every preload of a page as a `Link` response header (one entry per JS chunk and stylesheet). On the bigger
+ * signed-in pages that header alone passed 3.5 KB (the dashboard's response headers came to about 4.4 KB, a site's Overview to
+ * 5.6 KB), past the 4 KB a reverse proxy such as nginx reads for response headers by default, which then answers 502 and
+ * Openship shows "upstream not responding" while the sign-in page still loads. The same preloads are also written into the
+ * page's <head> (svelte.config.js sets output.preloadStrategy to 'preload-js' for that), so the header is dropped: the browser
+ * fetches exactly the same files, found in the HTML instead.
+ */
+export function dropPreloadHeader(headers: Headers): void {
+	headers.delete('link');
+}

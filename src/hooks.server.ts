@@ -6,7 +6,7 @@ import { db } from '$lib/server/db';
 import { sessionUser, SESSION_COOKIE } from '$lib/server/sessions';
 import { OWNER, accessRefusal, refusalText } from '$lib/server/roles';
 import { crossSiteRefused, isLocalRequest, siteFormAllowed } from '$lib/server/guard';
-import { securityHeaders } from '$lib/server/headers';
+import { dropPreloadHeader, securityHeaders } from '$lib/server/headers';
 
 let booted: Promise<void> | null = null;
 function boot() {
@@ -112,5 +112,7 @@ export const handle: Handle = async (input) => {
 	const res = await gate(input);
 	// Every response gets the headers, early refusals and the MCP endpoint included.
 	for (const [k, v] of Object.entries(securityHeaders({ https: input.event.url.protocol === 'https:', hasCacheControl: res.headers.has('cache-control') }))) res.headers.set(k, v);
+	// The preloads stay in the page's <head>; as a header they pushed signed-in pages past the proxy's 4 KB header limit (502).
+	dropPreloadHeader(res.headers);
 	return res;
 };
