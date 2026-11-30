@@ -2,6 +2,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
@@ -60,8 +61,17 @@
 {#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 {#if data.crawl?.error && !running}<p class="mb-3 text-xs text-bad">{data.crawl.error}</p>{/if}
 {#if data.crawl?.finishedAt || data.summary.pagesCrawled}
+	{#if data.groups.length}
+		<Verdict tone="warn">
+			<b class="tnum">{fmtInt(data.summary.suggestions)}</b> link{data.summary.suggestions === 1 ? '' : 's'} to add; the best points to <span class="pii">{path(data.groups[0].target)}</span>, <span class="tnum">≈ {fmtInt(Math.round(data.groups[0].prize))}</span> clicks at stake.
+		</Verdict>
+	{:else if data.summary.orphans}
+		<Verdict tone="warn" text="No links to add, but {fmtInt(data.summary.orphans)} page{data.summary.orphans === 1 ? '' : 's'} with impressions have no link in." />
+	{:else if data.summary.pagesCrawled}
+		<Verdict tone="good" text="No links to add: pages that mention a nearby search already link to it." />
+	{/if}
 	<!-- At a glance: how much of the shortlist has a page to link from, which targets are worth most, and what the crawl saw. -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
 		<section class="card flex items-center gap-4 p-4" aria-labelledby="ln-cov-h">
 			<ScoreRing value={data.groups.length} max={Math.max(1, data.summary.targets)} size={76} color="var(--good)" label="{data.groups.length}/{data.summary.targets}" sub="pages" title="{fmtInt(data.summary.suggestions)} suggestions for {fmtInt(data.groups.length)} of {fmtInt(data.summary.targets)} pages close to ranking better" />
 			<div class="min-w-0 text-sm">

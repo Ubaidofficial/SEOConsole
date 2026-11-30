@@ -8,11 +8,12 @@
 	import { ago } from '$lib/format';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	let { data, form } = $props();
-	/** The timeline strip: the last 365 days, one lane per kind, each update a bar from its start to its end (or today while it rolls out). */
+	/** The timeline strip (kinds are categories, not good or bad, so they get identity colours, not red and amber): the last 365 days, one lane per kind, each update a bar from its start to its end (or today while it rolls out). */
 	const KINDS = [
-		{ key: 'core', label: 'Core', color: 'var(--bad)' },
-		{ key: 'spam', label: 'Spam', color: 'var(--warn)' },
+		{ key: 'core', label: 'Core', color: 'var(--chart-1)' },
+		{ key: 'spam', label: 'Spam', color: 'var(--chart-2)' },
 		{ key: 'discover', label: 'Discover', color: 'var(--violet)' },
 		{ key: 'other', label: 'Other', color: 'var(--muted-foreground)' }
 	];
@@ -47,6 +48,12 @@
 	{#snippet meta()}<span class="text-xs text-muted-foreground">{data.checkedAt ? 'last checked ' + ago(data.checkedAt) : 'not checked yet'}</span>{/snippet}
 	{#snippet actions()}<form method="POST" action="?/import" use:enhance><button class="btn btn-primary btn-sm"><RefreshCw class="size-3.5" />Check Google now</button></form>{/snippet}
 </PageHeader>
+<!-- The opening sentence: is an update rolling out now, so that a ranking move could be Google's rather than yours. -->
+{#if rolling.length}
+	<Verdict tone="warn" text="The {rolling[0].name} has been rolling out since {fmtDay(rolling[0].begin)}: ranking moves now may be Google's, not yours." detail={rolling.length > 1 ? `${rolling.length - 1} more update${rolling.length === 2 ? ' is' : 's are'} rolling out too.` : ''} />
+{:else if latest}
+	<Verdict tone="info" text="No update is rolling out{latest.end ? `; the last one, the ${latest.name}, finished ${fmtDay(latest.end)}` : ''}." />
+{/if}
 
 {#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 
@@ -54,7 +61,7 @@
 	<!-- At a glance: is one rolling out now, how much of the year had one running, and when each kind landed. -->
 	<div class="stagger mb-4 grid grid-cols-1 gap-3 lg:grid-cols-4">
 		<section class="card flex items-center gap-4 p-4" aria-label="Last 12 months">
-			<ScoreRing value={busyDays} max={365} size={72} color="var(--warn)" label="{Math.round((busyDays / 365) * 100)}%" sub="of the year" title="{inYear.length} updates in the last 12 months; one was rolling out on {busyDays} of 365 days" />
+			<ScoreRing value={busyDays} max={365} size={72} color="var(--chart-1)" label="{Math.round((busyDays / 365) * 100)}%" sub="of the year" title="{inYear.length} updates in the last 12 months; one was rolling out on {busyDays} of 365 days" />
 			<div class="min-w-0 text-sm">
 				{#if rolling.length}
 					<div class="flex flex-wrap items-center gap-1.5 font-medium"><StatusPill tone="info" pulse>rolling out</StatusPill></div>

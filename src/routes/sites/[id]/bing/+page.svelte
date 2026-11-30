@@ -6,6 +6,7 @@
 	import SectionTabs from '$lib/components/SectionTabs.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import ConnectPreview from '$lib/components/ConnectPreview.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { Search, Hourglass, Map as MapIcon, RefreshCw, LoaderCircle, Link, CircleX, CircleCheck } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
@@ -37,9 +38,9 @@
 
 {#if !data.linked}
 	<PageHeader tab="/bing" title="Bing" lead="Bing Webmaster data for this site, once Bing is linked." />
-	<EmptyState icon={Search} tone="violet" title="Bing Webmaster isn't linked to this site yet." text="Link Bing Webmaster Tools to see Bing clicks, queries, pages, crawling and inbound links beside Google's.">
+	<ConnectPreview kind="lines" icon={Search} tone="violet" title="Bing Webmaster isn't linked to this site yet." text="Link Bing Webmaster Tools to see Bing clicks, queries, pages, crawling and inbound links beside Google's.">
 		<a class="btn btn-primary btn-sm" href="/connect"><img src="/logos/bing.svg" alt="" width="14" height="14" class="size-3.5 object-contain" />Connect Bing</a>
-	</EmptyState>
+	</ConnectPreview>
 {:else}
 	<PageHeader tab="/bing" title="Bing" lead="Bing clicks, queries, pages, crawling and inbound links, from Bing Webmaster Tools." label="Where these numbers come from">
 		<p>Daily totals come from Bing's traffic endpoint (updated daily; includes web, chat, news, images, videos from 24 Mar 2023). Query and page tables use Bing's detail endpoints, which Microsoft documents as <b>updated weekly</b>, so they lag the totals and are aggregated from weekly rows.</p>
@@ -143,7 +144,7 @@
 				<button class="btn btn-sm" disabled={busy || data.readOnly}>{#if busy}<LoaderCircle class="size-3.5 animate-spin" />Fetching…{:else}<RefreshCw class="size-3.5" />Refresh now{/if}</button>
 			</form>
 		</div>
-		{#if form?.error}<p class="mb-2 text-sm text-red-600" role="alert">{form.error}</p>{/if}
+		{#if form?.error}<p class="mb-2 text-sm text-bad" role="alert">{form.error}</p>{/if}
 		{#if !data.linksData}
 			<EmptyState icon={Hourglass} title="Not fetched yet." text="It is read once a week with the key you already connected, or press Refresh now." />
 		{:else if !data.linksData.report}

@@ -5,6 +5,8 @@
 	import type { Icon } from '$lib/icons';
 	import AreaSpark from '$lib/components/AreaSpark.svelte';
 	import Delta from '$lib/components/Delta.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import Donut from '$lib/components/viz/Donut.svelte';
 	import { trendOf } from '$lib/trend';
@@ -18,6 +20,9 @@
 	const pageTypes = $derived(active.filter((t) => t.type !== 'web' && data.typePages.types[t.type]?.rows.length));
 	const COLOR: Record<string, string> = { web: 'var(--chart-1)', image: 'var(--chart-2)', video: 'var(--chart-3)', news: 'var(--violet)', discover: 'var(--warn)', googleNews: 'var(--ord-3)' };
 	const ICON: Record<string, Icon> = { web: Globe, image: Image, video: Video, news: Newspaper, discover: Compass, googleNews: Rss };
+	/** The opening sentence: the biggest search type by share of clicks, and the type whose clicks fell most (when one fell). */
+	const biggest = $derived(active.reduce<(typeof active)[number] | null>((b, t) => (!b || t.clicks > b.clicks ? t : b), null));
+	const fallen = $derived(active.filter((t) => t.clicksDelta != null && t.clicksDelta < -0.005).sort((a, b) => (a.clicksDelta ?? 0) - (b.clicksDelta ?? 0))[0] ?? null);
 	let pick = $state<string | null>(null);
 	/** The search type whose pages are shown: the one picked, else the biggest. */
 	const shownType = $derived(pageTypes.find((t) => t.type === pick) ?? pageTypes[0]);
@@ -30,7 +35,10 @@
 {#if !data.typesPulled}
 	<EmptyState icon={RefreshCw} tone="blue" title="Search types are fetched on the next sync of this site." text="Press Sync (top right) to fetch them now." />
 {:else}
-	<div class="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+	{#if biggest && biggest.clicks}
+		<Verdict tone={fallen ? 'warn' : 'info'}>{TYPE_LABEL[biggest.type]} brings {fmtPct(biggest.share, 0)} of clicks{#if fallen}; {TYPE_LABEL[fallen.type]} fell most <Delta value={fallen.clicksDelta} />{:else if active.length > 1 && active.every((t) => t.clicksDelta != null)}; no search type lost clicks{/if}.</Verdict>
+	{/if}
+	<div class="stagger snap-row grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 		{#if active.length}
 			<section class="card p-4" aria-labelledby="share-h">
 				<h2 id="share-h" class="mb-3 text-sm font-medium">Share of clicks</h2>
@@ -48,7 +56,7 @@
 					</div>
 					<Delta value={t.clicksDelta} why="Needs 10+ clicks in the previous period" />
 				</div>
-				<div class="tnum mt-2 text-2xl font-semibold tracking-tight">{fmtInt(t.clicks)} <span class="text-xs font-normal text-muted-foreground">clicks</span></div>
+				<div class="tnum mt-2 text-2xl font-semibold tracking-tight"><CountUp value={t.clicks} format={fmtInt} /> <span class="text-xs font-normal text-muted-foreground">clicks</span></div>
 				<AreaSpark values={t.spark} trend={trendOf(t.clicksDelta, t.spark)} height={48} class="mt-2" />
 				<div class="tnum mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
 					<span>Impr. <b class="font-medium text-foreground">{fmtInt(t.impressions)}</b></span>

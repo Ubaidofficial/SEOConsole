@@ -4,6 +4,7 @@
 	import DataTable from '$lib/components/DataTable.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import { ChartScatter, ChartSpline, Lightbulb, Target, Send, Eye } from '@lucide/svelte';
 	import OppScatter from '$lib/components/viz/OppScatter.svelte';
 	import CtrCurve from '$lib/components/viz/CtrCurve.svelte';
@@ -68,6 +69,8 @@
 	/** Tiles counted in clicks share one bar scale; engaged visits and key events are not comparable with them, so they get no bar. */
 	const family = (unit: string) => (unit.startsWith('clicks') ? 'clicks' : unit);
 	const maxClicks = $derived(Math.max(1, ...found.filter((t) => t.best != null && family(t.unit) === 'clicks').map((t) => t.best!)));
+	/** The kind whose largest item is worth the most clicks (the longest bar among the tiles). */
+	const topKind = $derived(found.filter((t) => t.best != null && family(t.unit) === 'clicks').reduce<(typeof found)[number] | null>((b, t) => (t.best! > (b?.best ?? 0) ? t : b), null));
 	/** The tiles pick which list is shown under them; the first kind found is shown to start with. */
 	let picked = $state<string | null>(null);
 	const sel = $derived(found.find((t) => t.id === picked) ?? found[0] ?? null);
@@ -95,6 +98,12 @@
 		{#if data.openseo}<a class="btn btn-sm" href="#openseo-track"><Send class="size-3.5" aria-hidden="true" />Track in OpenSEO</a>{/if}
 	{/snippet}
 </PageHeader>
+
+{#if found.length}
+	<Verdict tone="warn">
+		<b class="tnum">{found.length}</b> kind{found.length === 1 ? '' : 's'} of opportunity found{#if topKind}; the biggest is in <button type="button" class="cursor-pointer underline underline-offset-2" onclick={() => pick(topKind.id)}>{topKind.title}</button>, <span class="tnum">≈ {fmtInt(Math.round(topKind.best!))}</span> {topKind.unit}{/if}.
+	</Verdict>
+{/if}
 
 <div class="mb-4 grid grid-cols-1 gap-3 xl:grid-cols-5">
 	<section class="card p-4 xl:col-span-3" aria-labelledby="scatter-h">

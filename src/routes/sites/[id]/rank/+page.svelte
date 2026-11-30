@@ -8,6 +8,8 @@
 	import RankSpark from '$lib/components/RankSpark.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
 	import { isBranded } from '$lib/analytics';
 	import { pagePath } from '$lib/rules';
 	import { fmtInt } from '$lib/format';
@@ -100,6 +102,11 @@
 		}
 		return m;
 	});
+	/**
+	 * The opening sentence: tracked searches that fell 3 or more places against the 7 days before (the default of the built-in
+	 * "Tracked searches falling" alert), the worst one named; otherwise how many moved each way.
+	 */
+	const fell = $derived(data.rows.filter((r) => r.change != null && r.change <= -3).sort((a, b) => (a.change ?? 0) - (b.change ?? 0)));
 	const dayTitle = (d: { date: string; bands: number[]; none: number }) => `${d.date}: ${BANDS.map((b, i) => `${b.label} ${d.bands[i]}`).join(', ')}, not shown ${d.none}`;
 	/** Google updates that began in the window, placed under the day they began (or the first day, if earlier). */
 	const marks = $derived(
@@ -143,13 +150,18 @@
 </PageHeader>
 
 {#if data.rows.length}
+	{#if fell.length}
+		<Verdict tone="warn">{fell.length} tracked search{fell.length === 1 ? '' : 'es'} fell 3 or more places this week; the worst is “<span class={isBranded(fell[0].query, data.brandTerms) ? 'pii' : ''}>{fell[0].query}</span>” <Delta mode="pos" value={-(fell[0].change ?? 0)} />.</Verdict>
+	{:else if mix.up + mix.down + mix.same}
+		<Verdict tone="good" text="No tracked search fell 3 or more places this week: {mix.up} moved up, {mix.down} down, {mix.same} held." />
+	{/if}
 	<!-- At a glance: how many are on page one, where they sit and which way they moved, and the bands day by day. -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Summary">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Summary">
 		<section class="card flex items-center gap-4 p-4" aria-labelledby="rk-h">
-			<ScoreRing value={mix.bands[0] + mix.bands[1]} max={Math.max(1, sum.tracked)} size={76} color="var(--ord-1)" label={fmtInt(sum.tracked)} sub="tracked" title="{mix.bands[0] + mix.bands[1]} of {sum.tracked} tracked searches on page one (last 7 days)" />
+			<ScoreRing value={mix.bands[0] + mix.bands[1]} max={Math.max(1, sum.tracked)} size={76} color="var(--ord-1)" count={sum.tracked} sub="tracked" title="{mix.bands[0] + mix.bands[1]} of {sum.tracked} tracked searches on page one (last 7 days)" />
 			<div class="min-w-0 text-sm">
 				<h3 id="rk-h" class="font-medium">Searches tracked</h3>
-				<div class="tnum mt-1 text-xs text-muted-foreground">avg position <b class="text-foreground">{pos(sum.position)}</b>{#if sum.change != null}, <span class="font-medium {avgMove.cls}">{avgMove.text}</span>{/if}</div>
+				<div class="tnum mt-1 text-xs text-muted-foreground">avg position <b class="text-foreground">{pos(sum.position)}</b>{#if sum.change != null} <span title="Places moved against the 7 days before: {avgMove.text}"><Delta mode="pos" value={-sum.change} /></span>{/if}</div>
 				<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{fmtInt(sum.top3)}</b> in the top 3, <span class="font-medium {top3Diff > 0 ? 'text-good' : top3Diff < 0 ? 'text-bad' : ''}">{top3Diff > 0 ? `+${top3Diff}` : top3Diff < 0 ? `−${-top3Diff}` : 'no change'}</span></div>
 				<div class="tnum mt-0.5 text-xs text-muted-foreground"><b class="text-foreground">{mix.bands[0] + mix.bands[1]}</b> on page one</div>
 			</div>

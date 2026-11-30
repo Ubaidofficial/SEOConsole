@@ -8,6 +8,7 @@
 	import { fmtCompact } from '$lib/format';
 	import Donut from '$lib/components/viz/Donut.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 
 	let { data } = $props();
 	const base = $derived(`/sites/${page.params.id}`);
@@ -60,6 +61,8 @@
 	]);
 	const gains = $derived(allPaths.filter((t) => t !== '/quickwins' && data.byTab[t]?.best).map((t) => ({ label: labelOf(t), value: data.byTab[t].best!, href: `${base}${t}?days=${days}`, note: `${data.byTab[t].findings} finding${data.byTab[t].findings === 1 ? '' : 's'}` })));
 	const maxBest = $derived(Math.max(1, ...allPaths.map((t) => data.byTab[t]?.best ?? 0)));
+	/** The report whose largest finding is worth the most (the top bar of the gains chart). */
+	const top = $derived(gains.reduce<(typeof gains)[number] | null>((b, g) => (g.value > (b?.value ?? 0) ? g : b), null));
 	const active = (t: string) => !!headline(t)[0] && headline(t)[0] !== '0';
 </script>
 
@@ -67,6 +70,12 @@
 	{#snippet meta()}<span class="text-xs text-muted-foreground">{total} open finding{total === 1 ? '' : 's'}</span>{/snippet}
 	<p>A card's big number is the largest click estimate of any one finding on that report, not a sum: findings overlap (one search can sit in two of them), so adding them up would overstate. A report with nothing flagged can still be worth opening; the card then says so.</p>
 </PageHeader>
+
+{#if total}
+	<Verdict tone="warn">
+		<b class="tnum">{total}</b> open finding{total === 1 ? '' : 's'}{#if top}; the biggest single gain is in <a class="underline underline-offset-2 hover:text-foreground" href={top.href}>{top.label}</a>, <span class="tnum">≈ +{fmtCompact(top.value)}</span> clicks / 28d{/if}.
+	</Verdict>
+{/if}
 
 {#if data.views.length}
 	<h3 class="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Saved</h3>
@@ -81,7 +90,7 @@
 {/if}
 
 {#if shares.length || gains.length}
-	<div class="stagger mb-6 grid grid-cols-1 gap-3 lg:grid-cols-3">
+	<div class="stagger snap-row mb-6 grid grid-cols-1 gap-3 lg:grid-cols-3">
 		<section class="card p-4" aria-labelledby="share-h">
 			<h2 id="share-h" class="mb-3 text-sm font-medium">Where the findings are</h2>
 			{#if shares.length}<Donut size={128} capitalize={false} center={String(total)} sub="findings" parts={shares} />{:else}<p class="text-sm text-muted-foreground">No open findings.</p>{/if}

@@ -5,9 +5,11 @@
 	import { Check, Send, X } from '@lucide/svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
+	import { ago, fmtInt } from '$lib/format';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { ago } from '$lib/format';
 	let { data, form } = $props();
 	let urls = $state('');
 	let busy = $state(false);
@@ -61,6 +63,16 @@
 	const mi = $derived(meter(q.indexnow.used24h, q.indexnow.cap));
 	const mg = $derived(meter(q.googleIndexingApi.usedToday, q.googleIndexingApi.cap));
 	const mu = $derived(meter(q.urlInspection.storedToday, q.urlInspection.approxDailyLimit));
+	/** The opening sentence: where submitted URLs stand with Google, and (second line) whether any channel can take new ones. */
+	const verdict = $derived.by(() => {
+		const total = data.submissions.length;
+		const noChannel = !ready.some((c) => c.on) ? 'No channel can take URLs yet: set up IndexNow or link Bing.' : '';
+		if (!total) return noChannel ? { tone: 'warn' as const, text: noChannel, detail: '' } : null;
+		const last = data.recheckDays[data.recheckDays.length - 1];
+		if (stillNot) return { tone: 'warn' as const, text: `${states.indexed} of ${total} submitted URLs are indexed; ${stillNot} still ${stillNot === 1 ? 'is' : 'are'} not after ${last} days.`, detail: noChannel };
+		if (states.indexed === total) return { tone: 'good' as const, text: `All ${total} submitted URLs are indexed.`, detail: noChannel };
+		return { tone: 'info' as const, text: `${states.indexed} of ${total} submitted URLs are indexed; the rest wait for Google's re-check.`, detail: noChannel };
+	});
 	const stepState = (done: boolean, current: boolean) => (done ? 'step step-done' : current ? 'step step-current' : 'step');
 </script>
 
@@ -70,9 +82,10 @@
 		for Google, keep your sitemap current (below), then watch whether each page got indexed in the table at the bottom. Google's Indexing API exists, but Google documents it for <b>job-posting and livestream pages only</b>, so every other page is refused, not sent.
 		A channel saying <i>accepted</i> means it received the URL, not that the page is indexed.</p>
 </PageHeader>
+{#if verdict}<Verdict tone={verdict.tone} text={verdict.text} detail={verdict.detail} />{/if}
 
 <!-- At a glance: what happened to what was sent, what is waiting, and which channels can take URLs. -->
-<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 	<a href="#results" class="card p-4 transition-colors hover:bg-accent/30 sm:col-span-2">
 		<div class="mb-2 flex items-baseline gap-2"><span class="text-sm font-medium">Submitted URLs</span><span class="tnum text-xs text-muted-foreground">{data.submissions.length} · what Google says</span>{#if stillNot}<span class="ml-auto text-xs font-medium text-bad">{stillNot} still not indexed</span>{/if}</div>
 		{#if data.submissions.length}
@@ -81,7 +94,7 @@
 	</a>
 	<a href="#limits" class="card flex flex-col p-4 transition-colors hover:bg-accent/30">
 		<span class="text-sm font-medium">Queue</span>
-		<span class="tnum mt-1 text-2xl font-semibold tracking-tight">{q.queue.total.toLocaleString('en-US')}</span>
+		<span class="tnum mt-1 text-2xl font-semibold tracking-tight"><CountUp value={q.queue.total} format={fmtInt} /></span>
 		<span class="text-xs text-muted-foreground">{#if !q.queue.total}nothing waiting{:else if q.queue.releasableNow}{q.queue.releasableNow} go at the next run{:else if q.queue.nextReleaseAt}next release {until(q.queue.nextReleaseAt)}{:else}waiting to be sent{/if}</span>
 	</a>
 	<section class="card p-4" aria-labelledby="ready-h">

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import { ChevronDown, FlaskConical, Plus, X } from '@lucide/svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
@@ -34,6 +35,8 @@
 	const decided = $derived((tally.positive ?? 0) + (tally.negative ?? 0));
 	const lifts = $derived(data.tests.map((t) => ({ t, lift: liftOf(t) })).filter((x): x is { t: (typeof data.tests)[number]; lift: number } => x.lift != null));
 	const maxLift = $derived(Math.max(0.05, ...lifts.map((x) => Math.abs(x.lift))));
+	/** The first test whose verdict is a likely real loss: the one to look at. */
+	const loss = $derived(data.tests.find((t) => verdictOf(t) === 'negative') ?? null);
 	let adding = $state(false);
 	const showForm = $derived(adding || data.tests.length === 0);
 </script>
@@ -45,9 +48,19 @@
 	<p>It is observational, not randomised: a significant result means “unlikely to be noise given the control”, not proof that the change caused it. Traffic drifts on its own, so the noise level is measured on this site's own earlier windows of the same length; that takes at least four windows of history before the change (112 days for 28-day windows, 56 for 14-day ones). With less, you get an estimate and no verdict. Real changes of around 40% are detectable on steady sites; on very drifty traffic only larger ones are.</p>
 </PageHeader>
 
+{#if evaluated}
+	{#if loss}
+		<Verdict tone="bad"><b class="tnum">{tally.negative}</b> test{tally.negative === 1 ? '' : 's'} show{tally.negative === 1 ? 's' : ''} a likely real loss; look at <a class="underline underline-offset-2" href="#test-{loss.id}">{loss.name}</a> first.</Verdict>
+	{:else if tally.positive}
+		<Verdict tone="good" text="{tally.positive} of {evaluated} tests show a likely real gain, and none a loss." />
+	{:else}
+		<Verdict tone="info" text="No test shows a clear gain or loss yet." />
+	{/if}
+{/if}
+
 {#if data.tests.length}
 	<!-- At a glance: how the tests came out, and each one's lift on one scale. -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		<section class="card flex items-center gap-4 p-4" aria-labelledby="t-sum-h">
 			<ScoreRing value={decided} max={Math.max(1, evaluated)} size={72} color="var(--good)" label={String(data.tests.length)} sub="tests" title="{decided} of {evaluated} evaluated tests have a clear result" />
 			<div class="min-w-0 text-sm">

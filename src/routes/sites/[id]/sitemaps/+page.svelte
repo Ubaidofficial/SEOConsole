@@ -8,6 +8,8 @@
 	import { LoaderCircle, Send, Map as MapIcon, ScanSearch, RefreshCw, Trash2, Bot, CalendarClock, CircleX, TriangleAlert, CircleCheck, Info, FileSearch } from '@lucide/svelte';
 	import { fmtInt, ago } from '$lib/format';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	let { data, form } = $props();
 	let busy = $state(false);
 	const r = $derived(data.lastmod.report);
@@ -24,12 +26,25 @@
 	const pending = $derived(data.sitemaps.filter((s) => s.isPending).length);
 	const lastRead = $derived(data.sitemaps.map((s) => s.lastDownloaded ?? '').sort().pop()?.slice(0, 10) ?? '');
 	const robotsBad = $derived(rb.blocked.length > 0 || rb.hosts.some((h) => h.state === 'error' && h.failStreak >= rb.errorStreak));
+	/** The opening sentence, worst first: robots.txt blocking pages, sitemap errors, untrustworthy dates, warnings, then all clear. */
+	const verdict = $derived.by(() => {
+		if (!data.sitemaps.length) return null;
+		const s = (n: number) => (n === 1 ? '' : 's');
+		if (rb.blocked.length) return { tone: 'bad' as const, text: `robots.txt blocks ${rb.blocked.length} page${s(rb.blocked.length)} that earn clicks: fix that first.` };
+		if (robotsBad) return { tone: 'bad' as const, text: 'robots.txt keeps answering with errors: fix that first.' };
+		if (smErrors) return { tone: 'bad' as const, text: `Search Console reports ${fmtInt(smErrors)} sitemap error${s(smErrors)}: check the sitemap below.` };
+		if (r.verdict === 'bad') return { tone: 'bad' as const, text: 'The dates in your sitemap need fixing: Google may ignore them.' };
+		if (smWarnings) return { tone: 'warn' as const, text: `Search Console reports ${fmtInt(smWarnings)} sitemap warning${s(smWarnings)}, no errors.` };
+		if (r.verdict === 'warn') return { tone: 'warn' as const, text: 'No sitemap errors, but the dates in your sitemap are worth a look.' };
+		return { tone: 'good' as const, text: `No sitemap errors${rb.hosts.length ? ', nothing blocked by robots.txt' : ''}${r.verdict === 'good' ? ', and the dates look believable' : ''}.` };
+	});
 	const verdictLabel = $derived(r.verdict === 'good' ? 'looks good' : r.verdict === 'warn' ? 'worth a look' : r.verdict === 'bad' ? 'needs fixing' : 'not checked');
 </script>
 
 <PageHeader tab="/sitemaps" title="Sitemaps" lead="Your sitemaps as Google sees them, with a check that each can be fetched and read.">
 	<p>Live from Search Console — not cached. Google reads a sitemap on its own schedule; resubmitting nudges it but does not guarantee immediate indexing.</p>
 </PageHeader>
+{#if verdict}<Verdict tone={verdict.tone} text={verdict.text} detail={pending ? `${pending} sitemap${pending === 1 ? ' is' : 's are'} pending: Google has not read ${pending === 1 ? 'it' : 'them'} yet.` : ''} />{/if}
 
 {#if data.error}<p class="mb-3 text-sm text-bad">{data.error}</p>{/if}
 {#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
@@ -50,13 +65,13 @@
 {/if}
 
 <!-- At a glance: what Google holds, whether robots.txt blocks anything, and whether the dates can be trusted. Each tile jumps to its detail. -->
-<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 	<a href="#list" class="card flex flex-col p-4 transition-colors hover:bg-accent/30">
 		<span class="flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><MapIcon class="size-3.5" /></span>In Search Console{#if smErrors}<span class="ml-auto"><StatusPill tone="bad">{fmtInt(smErrors)} errors</StatusPill></span>{:else if smWarnings}<span class="ml-auto"><StatusPill tone="warn">{fmtInt(smWarnings)} warnings</StatusPill></span>{:else if data.sitemaps.length}<span class="ml-auto"><StatusPill tone="good">no errors</StatusPill></span>{/if}</span>
 		<div class="mt-3 grid grid-cols-3 gap-2">
-			<div><div class="tnum text-2xl font-semibold tracking-tight">{fmtInt(smUrls)}</div><div class="text-[11px] text-muted-foreground">URLs</div></div>
-			<div><div class="tnum text-2xl font-semibold tracking-tight {smWarnings ? 'text-warn' : ''}">{fmtInt(smWarnings)}</div><div class="text-[11px] text-muted-foreground">warnings</div></div>
-			<div><div class="tnum text-2xl font-semibold tracking-tight {smErrors ? 'text-bad' : ''}">{fmtInt(smErrors)}</div><div class="text-[11px] text-muted-foreground">errors</div></div>
+			<div><div class="tnum text-2xl font-semibold tracking-tight"><CountUp value={smUrls} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">URLs</div></div>
+			<div><div class="tnum text-2xl font-semibold tracking-tight {smWarnings ? 'text-warn' : ''}"><CountUp value={smWarnings} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">warnings</div></div>
+			<div><div class="tnum text-2xl font-semibold tracking-tight {smErrors ? 'text-bad' : ''}"><CountUp value={smErrors} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">errors</div></div>
 		</div>
 		<div class="tnum mt-2 text-xs text-muted-foreground">{data.sitemaps.length} sitemap{data.sitemaps.length === 1 ? '' : 's'}{#if lastRead}{' · '}read {lastRead}{/if}{#if pending}{' · '}{pending} pending{/if}</div>
 	</a>

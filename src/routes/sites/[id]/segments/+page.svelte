@@ -1,6 +1,8 @@
 <script lang="ts">
 	import DataTable from '$lib/components/DataTable.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
 	import { Smartphone, Globe } from '@lucide/svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
@@ -8,6 +10,14 @@
 	// devices keep a fixed colour each (identity, not rank), so the bar reads the same on every site
 	const DEVICE_COLOR: Record<string, string> = { MOBILE: 'var(--chart-1)', DESKTOP: 'var(--chart-2)', TABLET: 'var(--chart-3)' };
 	let { data } = $props();
+	/** The opening sentence: the biggest device and country, each with its share of clicks and its change against the period before. */
+	const top = (rows: typeof data.devices) => {
+		const total = rows.reduce((a, r) => a + Number(r.clicks), 0);
+		const r = rows.reduce<(typeof rows)[number] | null>((b, x) => (!b || Number(x.clicks) > Number(b.clicks) ? x : b), null);
+		return r && total ? { key: String(r.key), share: Math.round((Number(r.clicks) / total) * 100), delta: (r.clicksDelta as number | null) ?? null } : null;
+	};
+	const topDevice = $derived(top(data.devices));
+	const topCountry = $derived(top(data.countries));
 	const mk = (label: string) => [
 		{ key: 'key', label, type: 'text' as const },
 		{ key: 'clicks', label: 'Clicks', type: 'int' as const },
@@ -20,7 +30,10 @@
 
 <PageHeader tab="/segments" title="Segments" lead="Clicks and impressions split by device and by country." />
 
-<div class="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+{#if topDevice}
+	<Verdict tone="info">{DEVICE_NAME[topDevice.key] ?? topDevice.key} brings {topDevice.share}% of clicks{#if topDevice.delta != null} <Delta value={topDevice.delta} />{/if}{#if topCountry}; the biggest country, {topCountry.key.toUpperCase()}, {topCountry.share}%{#if topCountry.delta != null} <Delta value={topCountry.delta} />{/if}{/if}.</Verdict>
+{/if}
+<div class="snap-row mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
 	<section class="card p-4"><h3 class="mb-3 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Smartphone class="size-3.5" /></span>Clicks by device</h3>
 		<SegBar title="Clicks by device" format={(v) => `${v.toLocaleString('en-US')} clicks`} parts={[...data.devices].sort((a, b) => ['MOBILE', 'DESKTOP', 'TABLET'].indexOf(String(a.key)) - ['MOBILE', 'DESKTOP', 'TABLET'].indexOf(String(b.key))).map((d) => ({ label: DEVICE_NAME[String(d.key)] ?? String(d.key), value: Number(d.clicks), color: DEVICE_COLOR[String(d.key)] ?? 'var(--muted-foreground)' }))} /></section>
 	<section class="card p-4"><h3 class="mb-3 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Globe class="size-3.5" /></span>Clicks by country, top 6</h3>

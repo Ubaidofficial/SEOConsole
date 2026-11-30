@@ -3,6 +3,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import { Swords } from '@lucide/svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
@@ -35,6 +36,8 @@
 	});
 	/** The leading page's average share of impressions: near 50% is a coin toss, near 100% means Google has mostly decided. */
 	const winShare = $derived(groups.length ? Math.round((groups.reduce((a, g) => a + (g.pages[0]?.share ?? 0), 0) / groups.length) * 100) : 0);
+	/** The close-position split with the most clicks at stake: the one to settle first. */
+	const worst = $derived(data.groups.filter((g) => g.severity === 'high').reduce<(typeof data.groups)[number] | null>((b, g) => (g.potentialClicks > (b?.potentialClicks ?? -1) ? g : b), null));
 	const sum = (k: 'totalClicks' | 'totalImpressions') => groups.reduce((a, g) => a + g[k], 0);
 </script>
 
@@ -45,9 +48,17 @@
 	{/snippet}
 </PageHeader>
 
+{#if worst}
+	<Verdict tone="bad">
+		<b class="tnum">{fmtInt(high)}</b> search{high === 1 ? '' : 'es'} split between pages close in position; start with “<span class:pii={worst.branded}>{worst.query}</span>”, up to <span class="tnum">~{fmtInt(worst.potentialClicks)}</span> clicks at stake.
+	</Verdict>
+{:else if data.groups.length}
+	<Verdict tone="good" text="No search is split between pages close in position; in the {fmtInt(data.groups.length)} found, one page already dominates." />
+{/if}
+
 {#if groups.length}
 	<!-- At a glance: how many searches are split and how badly, which hold the most clicks, and which pages keep turning up. -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
 		<section class="card flex items-center gap-4 p-4" aria-labelledby="cn-sev-h">
 			<ScoreRing value={winShare} size={76} color="var(--chart-1)" label="{winShare}%" sub="top page" title="On average the leading page gets {winShare}% of a split search's impressions" />
 			<div class="min-w-0 flex-1">

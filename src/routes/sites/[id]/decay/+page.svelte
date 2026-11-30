@@ -1,10 +1,11 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
 	import { ChartNoAxesGantt, CalendarRange } from '@lucide/svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import Dumbbell from '$lib/components/viz/Dumbbell.svelte';
 	import DecayMap from '$lib/components/viz/DecayMap.svelte';
-	import { fmtSigned } from '$lib/format';
 	import { page } from '$app/state';
 	let { data } = $props();
 	const yoy = $derived(data.mode === 'yoy');
@@ -13,6 +14,8 @@
 	const pathOf = (u: string) => { try { return new URL(u).pathname; } catch { return u; } };
 	/** the biggest losses first, as before -> now dots on one scale */
 	const bells = $derived([...data.rows].sort((a, b) => b.lostClicks - a.lostClicks).map((r) => ({ label: pathOf(r.page), before: r.prevClicks, after: r.clicks, href: r.page, pii: true })));
+	/** the page that lost the most clicks, named in the opening sentence */
+	const worst = $derived(data.rows.length ? data.rows.reduce((a, r) => (r.lostClicks > a.lostClicks ? r : a)) : null);
 	const cols = $derived([
 		{ key: 'page', label: 'Page', type: 'link' as const },
 		{ key: 'lostClicks', label: 'Lost clicks', type: 'int' as const },
@@ -29,7 +32,7 @@
 
 <PageHeader tab="/decay" title="Decay" lead="Pages that lost clicks, and passed a significance test.">
 	<p>Pages that lost 25%+ of clicks versus the {yoy ? 'same period a year earlier' : 'previous period'} <i>and</i> pass a significance test (a ±2σ Poisson check), so ordinary noise on low-traffic pages is ignored.
-	Whole-site change over the period: <b class="text-[color:var(--foreground)]">{fmtSigned(data.siteDelta)}</b>.
+	Whole-site change over the period: <Delta value={data.siteDelta} />.
 	“site-wide” means the page fell with the whole site (look at seasonality or a site-level issue); “page-specific” means it fell more than the site did.
 	{#if !data.hasYear}{yoy ? 'The year view' : 'Year-over-year'} needs 12+ months of stored history; it will appear once the backfill reaches that far.{/if}</p>
 	{#snippet actions()}
@@ -39,7 +42,11 @@
 		</div>
 	{/snippet}
 </PageHeader>
-<p class="mb-2 text-sm"><b>{data.rows.length}</b> decaying pages · <b>{specific}</b> page-specific</p>
+{#if worst}
+	<Verdict tone={specific ? 'bad' : 'warn'} detail="{data.rows.length} decaying page{data.rows.length === 1 ? '' : 's'} · {specific} page-specific{specific ? '' : ': they fell with the whole site'}">{data.rows.length} page{data.rows.length === 1 ? '' : 's'} lost {(data.rows.reduce((a, r) => a + r.lostClicks, 0)).toLocaleString('en-US')} clicks; start with <span class="pii">{pathOf(worst.page)}</span>.</Verdict>
+{:else if data.map.rows.length}
+	<Verdict tone="good" text="No page lost more than 25% of its clicks beyond noise: nothing to do here." />
+{/if}
 {#if bells.length}<section class="card mb-4 p-4"><h3 class="mb-3 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><ChartNoAxesGantt class="size-3.5" /></span>Clicks {yoy ? 'a year ago' : 'before'} and now, biggest losses first</h3><Dumbbell rows={bells} better="up" beforeLabel={yoy ? 'a year ago' : 'before'} afterLabel="now" /></section>{/if}
 {#if data.map.rows.length}
 <details class="card mb-4 p-4" open={!data.rows.length}>

@@ -9,6 +9,8 @@
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SavedViews from '$lib/components/SavedViews.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
 	import { Download, Funnel, Trash2, X } from '@lucide/svelte';
 	import { TEXT_OPS, describePattern, textFilter, type TextOp } from '$lib/textfilter';
 
@@ -82,6 +84,19 @@
 		{ label: 'New clicks', value: data.rows.filter((r) => r.clicksDelta == null && r.clicks > 0).length, color: 'var(--link)' },
 		{ label: 'No clicks yet', value: data.rows.filter((r) => r.clicksDelta == null && r.clicks === 0).length, color: 'color-mix(in oklab, var(--muted-foreground) 35%, transparent)' }
 	]);
+	/** The opening sentence: how many of the shown searches gained and lost clicks, and the one that lost the most clicks. */
+	const rising = $derived(moves[0].value);
+	const falling = $derived(moves[2].value);
+	const worst = $derived.by(() => {
+		let best: { query: string; branded: boolean; lost: number; delta: number } | null = null;
+		for (const r of data.rows) {
+			// a fall to zero (−100%) has no stored "before" figure here, so it cannot be sized
+			if (r.clicksDelta == null || r.clicksDelta >= 0 || r.clicksDelta <= -1) continue;
+			const lost = r.clicks / (1 + r.clicksDelta) - r.clicks;
+			if (!best || lost > best.lost) best = { query: r.query, branded: r.branded, lost, delta: r.clicksDelta };
+		}
+		return best;
+	});
 	const cols = $derived([
 		{ key: 'query', label: 'Query', type: 'text' as const, pii: (r: { branded: boolean }) => r.branded },
 		{ key: 'clicks', label: 'Clicks', type: 'int' as const, bar: true },
@@ -97,6 +112,15 @@
 <PageHeader tab="/queries" title="Queries" lead="Every search you were shown for, with quick filters, keyword buckets and saved views. Click a row for its full history.">
 	{#snippet actions()}<a class="btn btn-sm" href="/sites/{page.params.id}/export?dim=query&days={page.url.searchParams.get('days') ?? 28}"><Download class="size-3.5" />Export CSV</a>{/snippet}
 </PageHeader>
+{#if data.rows.length}
+	{#if rising + falling}
+		<Verdict tone={falling > rising ? 'warn' : 'info'}>{rising} search{rising === 1 ? '' : 'es'} gained clicks and {falling} lost some{#if worst}; the biggest loss is “<span class={worst.branded ? 'pii' : ''}>{worst.query}</span>” <Delta value={worst.delta} />{/if}.</Verdict>
+	{:else if moves[1].value}
+		<Verdict tone="good" text="No search gained or lost clicks against the period before." />
+	{:else}
+		<Verdict tone="info" text="The 10 biggest searches bring {top10Share}% of the clicks; there is no earlier period to compare with." />
+	{/if}
+{/if}
 <div class="mb-2 flex flex-wrap items-center gap-2">
 	<select class="input" aria-label="Query type" value={data.b} onchange={(e) => setParam('b', e.currentTarget.value)}>
 		<option value="all">All queries</option><option value="nonbrand">Non-branded</option><option value="brand">Branded</option>
@@ -156,7 +180,7 @@
 	{#if form?.ok}<p class="mb-2 text-xs text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-2 text-xs text-bad">{form.error}</p>{/if}
 {/if}
 {#if data.rows.length}
-	<div class="stagger mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+	<div class="stagger snap-row mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 		<section class="card flex items-center gap-4 p-4 sm:col-span-2 lg:col-span-1" aria-label="Clicks">
 			<ScoreRing value={top10} max={totals.clicks || 1} size={68} color="var(--chart-1)" label="{top10Share}%" sub="top 10" title="The 10 biggest searches bring {top10Share}% of the clicks" />
 			<div class="min-w-0 text-xs text-muted-foreground">

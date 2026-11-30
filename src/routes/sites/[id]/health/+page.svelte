@@ -3,6 +3,8 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
@@ -30,6 +32,15 @@
 	const bad = $derived(l.broken.length + l.redirected.length);
 	const invented = $derived(data.notFound.rows.filter((r) => r.likelyInvented).length);
 	const nf = $derived(data.notFound.rows.length);
+	/** The verdict adds up the three checks' own flags: stalled or slow sections, broken or detoured links, 404s visitors reach. */
+	const stalled = $derived(pub.sections.filter((s) => s.verdict === 'stalled').length);
+	const slow = $derived(pub.sections.filter((s) => s.verdict === 'slow').length);
+	const plural = (k: number, one: string, many = one + 's') => `${fmtInt(k)} ${k === 1 ? one : many}`;
+	const problems = $derived(
+		[stalled && plural(stalled, 'stalled section'), l.broken.length && plural(l.broken.length, 'broken link'), nf && plural(nf, '404 visitors reach', '404s visitors reach'), slow && plural(slow, 'slow section'), l.redirected.length && plural(l.redirected.length, 'link through a redirect', 'links through a redirect')].filter(Boolean) as string[]
+	);
+	const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+	const checked = $derived(pub.totals.urls > 0 || l.checked > 0 || data.notFound.ga4);
 </script>
 
 <PageHeader tab="/health" title="Content health" lead="Is what you publish being shown, what is your site actually good at, and are your own links sound?">
@@ -37,8 +48,12 @@
 	<p>"Shown" means at least one impression; Search Console's query data leaves out anonymised and very rare searches, so a "never shown" page is one to inspect, not proof it is not indexed. Topics are searches that share a word, not meanings. Thresholds are this app's own rules of thumb.</p>
 </PageHeader>
 
+{#if checked}
+	<Verdict tone={stalled || l.broken.length || nf ? 'bad' : problems.length ? 'warn' : 'good'} text={problems.length ? `To fix: ${list(problems)}.` : 'Nothing stalled, broken or not found in what was checked.'} detail={pub.historyComplete ? '' : 'Search Console history is still downloading, so section verdicts may change.'} />
+{/if}
+
 <!-- At a glance: one card per check, each a link to its section below. -->
-<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 	<a href="#publishing" class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30" aria-label="Publishing: {fmtPct(pub.totals.shownShare, 0)} of sitemap pages shown">
 		<ScoreRing value={pub.totals.urls ? pub.totals.shownShare * 100 : null} size={72} label={pub.totals.urls ? fmtPct(pub.totals.shownShare, 0) : '–'} sub="shown" title="{pub.totals.shown} of {pub.totals.urls} sitemap pages shown in 90 days" />
 		<div class="min-w-0 text-sm">
@@ -59,12 +74,12 @@
 	<div class="grid grid-cols-2 gap-3">
 		<a href="#links" class="card flex flex-col p-4 transition-colors hover:bg-accent/30">
 			<span class="flex items-center gap-1.5 text-sm font-medium"><Unlink class="size-3.5 text-muted-foreground" aria-hidden="true" />Links</span>
-			<span class="tnum mt-1 text-2xl font-semibold tracking-tight {bad ? 'text-bad' : ''}">{bad}</span>
+			<span class="tnum mt-1 text-2xl font-semibold tracking-tight {bad ? 'text-bad' : ''}"><CountUp value={bad} format={fmtInt} /></span>
 			<span class="text-[11px] text-muted-foreground">broken or detoured · {l.checked} checked{#if l.uncheckedTotal}, {l.uncheckedTotal} not{/if}</span>
 		</a>
 		<a href="#notfound" class="card flex flex-col p-4 transition-colors hover:bg-accent/30">
 			<span class="flex items-center gap-1.5 text-sm font-medium"><FileX class="size-3.5 text-muted-foreground" aria-hidden="true" />404s</span>
-			<span class="tnum mt-1 text-2xl font-semibold tracking-tight {nf ? 'text-bad' : ''}">{data.notFound.ga4 ? nf : '–'}</span>
+			<span class="tnum mt-1 text-2xl font-semibold tracking-tight {nf ? 'text-bad' : ''}">{#if data.notFound.ga4}<CountUp value={nf} format={fmtInt} />{:else}–{/if}</span>
 			<span class="text-[11px] text-muted-foreground">{#if !data.notFound.ga4}needs GA4{:else if invented}{invented} made up by AI{:else}reached by visitors · 28d{/if}</span>
 		</a>
 	</div>

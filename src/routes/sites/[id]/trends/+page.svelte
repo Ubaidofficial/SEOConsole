@@ -1,6 +1,9 @@
 <script lang="ts">
 	import DataTable from '$lib/components/DataTable.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
@@ -60,6 +63,19 @@
 	const trajCounts = $derived(Object.keys(dir).map((k) => ({ k, n: (data.trajectories ?? []).filter((t) => t.direction === k).length })).filter((c) => c.n));
 	const trajRows = $derived((data.trajectories ?? []).filter((t) => traj === 'all' || t.direction === traj));
 	const trajMax = $derived(Math.max(1, ...(data.trajectories ?? []).map((t) => t.clicks)));
+	/** The opening sentence of each view, from the rows it shows (movers already passed the page's noise test). */
+	const pathOf = (u: string) => {
+		try {
+			return new URL(u).pathname;
+		} catch {
+			return u;
+		}
+	};
+	const pageLoss = $derived(data.movers ? { n: data.movers.pages.losers.length, lost: -sum(data.movers.pages.losers), worst: biggest(data.movers.pages.losers, (a, b) => a.change < b.change) } : null);
+	const queryLoss = $derived(data.movers ? { n: data.movers.queries.losers.length, lost: -sum(data.movers.queries.losers), worst: biggest(data.movers.queries.losers, (a, b) => a.change < b.change) } : null);
+	const winners = $derived(data.movers ? data.movers.queries.winners.length + data.movers.pages.winners.length : 0);
+	const pageOne = $derived(bandRows.length > 1 ? { now: bandRows[0].queries + bandRows[1].queries, diff: bandRows[0].qDelta == null || bandRows[1].qDelta == null ? null : bandRows[0].qDelta + bandRows[1].qDelta } : null);
+	const trajN = (k: string) => (data.trajectories ?? []).filter((t) => t.direction === k).length;
 	const addedClicks = $derived((data.added ?? []).reduce((a, r) => a + r.clicks, 0));
 	const lostClicks = $derived((data.lost ?? []).reduce((a, r) => a + r.clicks, 0));
 </script>
@@ -84,11 +100,20 @@
 {#if (data.view === 'movers' || data.view === 'new') && data.comparable === false}
 	<EmptyState icon={ChartLine} tone="amber" title="No comparison yet" text={data.reason ?? ''} />
 {:else if data.view === 'movers' && data.movers}
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	{#if pageLoss && pageLoss.n && pageLoss.worst}
+		<Verdict tone="bad">{pageLoss.n} page{pageLoss.n === 1 ? '' : 's'} lost {fmtInt(pageLoss.lost)} clicks; start with <span class="pii">{pathOf(pageLoss.worst.key)}</span>.</Verdict>
+	{:else if queryLoss && queryLoss.n && queryLoss.worst}
+		<Verdict tone="warn">{queryLoss.n} quer{queryLoss.n === 1 ? 'y' : 'ies'} lost {fmtInt(queryLoss.lost)} clicks, the most on “<span class={brand(queryLoss.worst.key) ? 'pii' : ''}>{queryLoss.worst.key}</span>”; no page lost beyond noise.</Verdict>
+	{:else if winners}
+		<Verdict tone="good" text="Nothing lost clicks beyond noise; {winners} quer{winners === 1 ? 'y or page' : 'ies and pages'} gained." />
+	{:else}
+		<Verdict tone="good" text="Nothing moved by more than noise: change nothing." />
+	{/if}
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		{#each moverSummary as s (s.label)}
 			<section class="card p-4" aria-label="{s.label} that moved">
 				<div class="flex items-baseline gap-2"><h2 class="text-sm font-medium">{s.label}</h2><span class="tnum ml-auto text-xs text-muted-foreground"><b class="text-good">{s.winners}</b> up · <b class="text-bad">{s.losers}</b> down</span></div>
-				<div class="tnum mt-1 text-2xl font-semibold tracking-tight {s.gained - s.lost < 0 ? 'text-bad' : s.gained - s.lost > 0 ? 'text-good' : ''}">{s.gained - s.lost > 0 ? '+' : ''}{fmtInt(s.gained - s.lost)}</div>
+				<div class="tnum mt-1 text-2xl font-semibold tracking-tight {s.gained - s.lost < 0 ? 'text-bad' : s.gained - s.lost > 0 ? 'text-good' : ''}"><CountUp value={s.gained - s.lost} format={(n) => `${Math.round(n) > 0 ? '+' : ''}${fmtInt(n)}`} /></div>
 				<div class="mb-2 text-xs text-muted-foreground">net clicks across these rows</div>
 				<SegBar tall={false} title="{s.label}: clicks gained and lost" format={(v) => `${fmtInt(v)} clicks`} parts={[{ label: 'Gained', value: s.gained, color: 'var(--good)' }, { label: 'Lost', value: s.lost, color: 'var(--bad)' }]} />
 			</section>
@@ -127,7 +152,7 @@
 		</div>
 	{/if}
 {:else if data.view === 'new' && data.added}
-	{#if data.added.length || data.lost.length}<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+	{#if data.added.length || data.lost.length}<Verdict tone={addedClicks >= lostClicks ? 'info' : 'warn'} text="{fmtInt(data.added.length)} new and {fmtInt(data.lost.length)} lost queries: the new ones bring {fmtInt(addedClicks)} clicks, the lost ones brought {fmtInt(lostClicks)}." /><div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
 		<section class="card p-4" aria-label="New and lost queries">
 			<div class="flex items-baseline gap-2"><h2 class="text-sm font-medium">Queries</h2><span class="tnum ml-auto text-xs text-muted-foreground"><b class="text-good">{data.added.length}</b> new · <b class="text-foreground">{data.lost.length}</b> lost</span></div>
 			<div class="mt-2"><SegBar tall={false} title="New and lost queries" format={(v) => `${fmtInt(v)} queries`} parts={[{ label: 'New', value: data.added.length, color: 'var(--good)' }, { label: 'Lost', value: data.lost.length, color: 'var(--muted-foreground)' }]} legend={false} /></div>
@@ -149,7 +174,11 @@
 {:else if data.view === 'bands'}
 	{#if data.comparable === false}<p class="mb-3 text-xs text-warn">Comparison with the previous period is hidden: {data.reason}</p>{/if}
 	{#if bandRows.length}
-		<div class="stagger mb-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
+		{#if pageOne}
+			{#if pageOne.diff == null}<Verdict tone="info" text="{fmtInt(pageOne.now)} non-branded queries are on page one (positions 1–10)." />
+			{:else}<Verdict tone={pageOne.diff > 0 ? 'good' : pageOne.diff < 0 ? 'warn' : 'info'} text="{fmtInt(pageOne.now)} non-branded queries are on page one, {pageOne.diff === 0 ? 'the same as' : `${fmtInt(Math.abs(pageOne.diff))} ${pageOne.diff > 0 ? 'more' : 'fewer'} than`} the period before." />{/if}
+		{/if}
+		<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
 			<section class="card p-4 lg:col-span-2" aria-labelledby="bands-h">
 				<h2 id="bands-h" class="mb-3 text-sm font-medium">Non-branded queries by position band</h2>
 				<div class="space-y-3">
@@ -169,10 +198,10 @@
 		<DataTable rows={bandRows} cols={[{ key: 'band', label: 'Position band', type: 'text' }, { key: 'queries', label: 'Queries', type: 'int', bar: true }, { key: 'prevQueries', label: 'Previous', type: 'int' }, { key: 'qDelta', label: 'Change', type: 'int' }, { key: 'clicks', label: 'Clicks', type: 'int' }, { key: 'impressions', label: 'Impressions', type: 'int' }]} sortKey="band" sortDir="asc" filterable={false} />
 	</details>
 {:else if data.view === 'questions' && data.questions}
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
 		<section class="card p-4" aria-label="Question-style queries">
 			<div class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><MessageCircleQuestion class="size-3.5" /></span>Question-style queries</div>
-			<div class="tnum mt-1 text-2xl font-semibold tracking-tight">{fmtInt(data.questions.count)}</div>
+			<div class="tnum mt-1 text-2xl font-semibold tracking-tight"><CountUp value={data.questions.count} format={fmtInt} /></div>
 			<div class="text-xs text-muted-foreground">English only, a heuristic</div>
 		</section>
 		{#each [['Share of clicks', data.questions.clickShare], ['Share of impressions', data.questions.impressionShare]] as const as [label, v]}
@@ -186,6 +215,7 @@
 	<DataTable rows={data.questions.rows} cols={[{ key: 'query', label: 'Question', type: 'text', pii: (r: { query: string }) => brand(r.query) }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'clicksDelta', label: 'Δ clicks', type: 'delta' }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'ctr', label: 'CTR', type: 'pct' }, { key: 'position', label: 'Position', type: 'pos' }]} sortKey="clicks" filterable={false} pageSize={15} empty="No question-style queries yet." />
 {:else if data.view === 'trajectories' && data.trajectories}
 	{#if trajCounts.length}
+		<Verdict tone={trajN('falling') > trajN('rising') ? 'warn' : 'info'} text="Of the {data.trajectories.length} biggest queries, {trajN('rising')} are rising and {trajN('falling')} falling over 12 weeks." />
 		<section class="card mb-4 p-4" aria-labelledby="dir-h">
 			<div class="mb-2 flex flex-wrap items-baseline gap-2"><h2 id="dir-h" class="text-sm font-medium">Direction of the {data.trajectories.length} biggest queries</h2><span class="text-xs text-muted-foreground">click one to show only it</span></div>
 			<SegBar title="Queries by direction" format={(v) => `${v} quer${v === 1 ? 'y' : 'ies'}`} legend={false} parts={trajCounts.map((c) => ({ label: dir[c.k], value: c.n, color: dirColor[c.k], ink: c.k === 'flat' || c.k === 'too-little-data' ? 'var(--foreground)' : undefined }))} />
@@ -208,7 +238,7 @@
 							<tr>
 								<td class="td" class:pii={brand(t.query)}>{t.query}</td><td class="td tnum cellbar text-right" style="--w:{t.clicks / trajMax}">{fmtInt(t.clicks)}</td>
 								<td class="td text-xs"><StatusPill tone={dirTone[t.direction] ?? 'muted'}>{dir[t.direction]}</StatusPill></td>
-								<td class="td tnum text-right text-xs">{t.weeklyChangePct == null ? '–' : fmtSigned(t.weeklyChangePct / 100)}</td>
+								<td class="td tnum text-right text-xs"><Delta value={t.weeklyChangePct == null ? null : t.weeklyChangePct / 100} /></td>
 								<td class="td"><svg width="96" height="22" role="img" aria-label="weekly clicks">{#each t.weekly as v, i}<rect class="grow-bar" style="--i:{i}" x={i * 8} y={22 - (v / max) * 20} width="6" height={Math.max(1, (v / max) * 20)} fill="var(--c-clicks)" opacity="0.7" />{/each}</svg></td>
 							</tr>
 						{:else}<tr><td class="td" colspan="5"><EmptyState compact icon={ChartLine} title="No query data yet." /></td></tr>{/each}
@@ -222,10 +252,9 @@
 	{:else}
 		{@const h = fc.weekly.slice(-12)}
 		{@const last = h[h.length - 1].clicks}
-		<p class="mb-2 text-sm">
-			Weekly clicks over the next 8 weeks if recent behaviour continues: from about <b>{fmtInt(last)}</b> to <b>{fmtInt(fc.projection.points[7].clicks)}</b>
-			(range {fmtInt(fc.projection.points[7].low)}–{fmtInt(fc.projection.points[7].high)}), a trend of {fmtSigned(fc.projection.weeklyTrendPct)} per week.
-		</p>
+		<Verdict tone="info" detail="Range {fmtInt(fc.projection.points[7].low)}–{fmtInt(fc.projection.points[7].high)}, a trend of {fmtSigned(fc.projection.weeklyTrendPct)} per week. Not a forecast: see the note under the chart.">
+			If recent behaviour continues, weekly clicks go from about <b>{fmtInt(last)}</b> to <b>{fmtInt(fc.projection.points[7].clicks)}</b> in 8 weeks.
+		</Verdict>
 		<div class="card mb-3 p-4">
 			<LineChart
 				{xs}

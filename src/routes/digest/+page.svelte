@@ -4,6 +4,9 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import SiteAvatar from '$lib/components/SiteAvatar.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
+	import Delta from '$lib/components/Delta.svelte';
+	import CountUp from '$lib/components/CountUp.svelte';
 	import { Bell, Calendar, ChevronRight, History, LayoutList, ListChecks, Megaphone, RefreshCw, Send, Sparkles, TriangleAlert } from '@lucide/svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
@@ -36,6 +39,10 @@
 	const eventsTotal = $derived(sites.reduce((a, s) => a + s.events.length, 0));
 	const testsTotal = $derived(sites.reduce((a, s) => a + s.decidedTests.length, 0));
 	const updatesNow = $derived([...new Set(sites.flatMap((s) => s.updates.filter((u) => u.startedThisWeek || !u.end || u.endedThisWeek).map((u) => u.name)))]);
+	/** Sites whose clicks moved beyond normal wobble this week, each way (the same split as the summary bar). */
+	const downSites = $derived(sites.filter((s) => trendOf(s) === 'down').length);
+	const upSites = $derived(sites.filter((s) => trendOf(s) === 'up').length);
+	const first = $derived(d?.top[0] ?? null);
 	const hasDetail = (s: S) => !!(s.queryWinners.length || s.queryLosers.length || s.events.length || s.decidedTests.length);
 	const label = (k: string) => ({ deindexed: 'dropped from index', indexed: 'now indexed', canonical_changed: 'canonical changed', blocked: 'blocked by robots.txt', unblocked: 'unblocked', fetch_error: 'fetch problem' })[k] ?? k;
 </script>
@@ -53,12 +60,20 @@
 		<form method="POST" action="?/generate" use:enhance><button class="btn btn-primary btn-sm"><Sparkles class="size-3.5" />Generate now</button></form>
 	</EmptyState>
 {:else}
+	{#if sites.length}
+		<Verdict tone={blockingTotal ? 'bad' : downSites ? 'warn' : 'good'}>
+			{#if blockingTotal}<b class="tnum">{blockingTotal}</b> blocking item{blockingTotal === 1 ? '' : 's'} across your sites
+			{:else if downSites}<b class="tnum">{downSites}</b> site{downSites === 1 ? '' : 's'} lost clicks beyond normal wobble
+			{:else if upSites}<b class="tnum">{upSites}</b> site{upSites === 1 ? '' : 's'} gained clicks and nothing is blocking
+			{:else}No site moved beyond normal wobble and nothing is blocking{/if}{#if first && (blockingTotal || downSites)}; start with <a class="underline underline-offset-2" class:pii={NAMES_TARGETS.has(first.type as ActionType)} href={first.href}>{first.title}</a>{/if}.
+		</Verdict>
+	{/if}
 	<p class="mb-2 text-xs text-muted-foreground">Week ending {d.weekEnd} · made {ago(data.shown!.createdAt)}{data.shown!.delivery === 'sent' ? ' · sent to the webhook' : data.shown!.delivery === 'failed' ? ` · sending failed: ${data.shown!.message}` : ''}</p>
 	<!-- At a glance: clicks across the sites and which way each went, the work waiting, what else changed, and the alerts. -->
-	<div class="stagger mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		<section class="card p-4" aria-labelledby="wk-h">
 			<div class="flex items-baseline gap-2"><h2 id="wk-h" class="text-sm font-medium">Clicks this week</h2><span class="text-xs text-muted-foreground">{sites.length} site{sites.length === 1 ? '' : 's'}</span></div>
-			<div class="mt-1 flex items-baseline gap-2"><span class="tnum text-2xl font-semibold tracking-tight">{fmtInt(clicksNow)}</span>{#if clicksChange != null}<span class="tnum text-sm {clicksChange >= 0 ? 'text-good' : 'text-bad'}">{fmtSigned(clicksChange)}</span>{/if}</div>
+			<div class="mt-1 flex items-baseline gap-2"><span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={clicksNow} format={fmtInt} /></span>{#if clicksChange != null}<Delta value={clicksChange} pill />{/if}</div>
 			<div class="mt-2"><SegBar tall={false} title="Sites by change in clicks" format={(v) => `${v} site${v === 1 ? '' : 's'}`} parts={TRENDS.map((t) => ({ label: t.label, value: sites.filter((s) => trendOf(s) === t.key).length, color: t.color })).filter((p) => p.value)} /></div>
 		</section>
 		<a href={d.top.length ? '#top' : '#sites'} class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30" aria-label="{openTotal} open actions, {blockingTotal} blocking">
@@ -72,9 +87,9 @@
 		<section class="card p-4" aria-labelledby="chg-h">
 			<h2 id="chg-h" class="text-sm font-medium">Also this week</h2>
 			<div class="mt-2 grid grid-cols-3 gap-2">
-				<div><div class="tnum text-2xl font-semibold tracking-tight">{eventsTotal}</div><div class="text-[11px] text-muted-foreground">indexing changes</div></div>
-				<div><div class="tnum text-2xl font-semibold tracking-tight">{testsTotal}</div><div class="text-[11px] text-muted-foreground">tests decided</div></div>
-				<div><div class="tnum text-2xl font-semibold tracking-tight {updatesNow.length ? 'text-warn' : ''}">{updatesNow.length}</div><div class="text-[11px] text-muted-foreground">Google updates</div></div>
+				<div><div class="tnum text-2xl font-semibold tracking-tight"><CountUp value={eventsTotal} /></div><div class="text-[11px] text-muted-foreground">indexing changes</div></div>
+				<div><div class="tnum text-2xl font-semibold tracking-tight"><CountUp value={testsTotal} /></div><div class="text-[11px] text-muted-foreground">tests decided</div></div>
+				<div><div class="tnum text-2xl font-semibold tracking-tight {updatesNow.length ? 'text-warn' : ''}"><CountUp value={updatesNow.length} /></div><div class="text-[11px] text-muted-foreground">Google updates</div></div>
 			</div>
 			{#if updatesNow.length}<div class="mt-1 truncate text-[11px] text-muted-foreground" title={updatesNow.join(', ')}>{updatesNow.join(', ')}</div>{/if}
 		</section>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import ConnectPreview from '$lib/components/ConnectPreview.svelte';
 	import { Gauge, Smartphone, Monitor, Hourglass } from '@lucide/svelte';
 	import { fmtPct } from '$lib/format';
 	import { fmtVital, type Rating } from '$lib/vitals';
@@ -19,9 +20,9 @@
 </PageHeader>
 
 {#if !data.connected}
-	<EmptyState icon={Gauge} tone="violet" title="Core Web Vitals are not connected." text="Real-user speed data from Google's Chrome UX Report. It needs a free API key and takes a minute to set up.">
+	<ConnectPreview kind="gauges" icon={Gauge} tone="violet" title="Core Web Vitals are not connected." text="Real-user speed data from Google's Chrome UX Report. It needs a free API key and takes a minute to set up.">
 		<a class="btn btn-primary btn-sm" href="/connect"><img src="/logos/chrome.svg" alt="" width="14" height="14" class="size-3.5 object-contain" />Connect Core Web Vitals</a>
-	</EmptyState>
+	</ConnectPreview>
 {:else if !anyData}
 	<EmptyState icon={Hourglass} title="No Core Web Vitals data for this site yet." text="Chrome only reports a site once it has enough real visits, so small or new sites often have none. If the site should have enough traffic, press Sync; the data is also fetched once a day." />
 {:else}
