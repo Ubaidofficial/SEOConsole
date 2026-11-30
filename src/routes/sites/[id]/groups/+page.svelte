@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import Explainer from '$lib/components/Explainer.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import { fmtInt, fmtSigned, fmtCompact } from '$lib/format';
@@ -53,7 +54,7 @@
 	}
 </script>
 
-<PageHeader tab="/groups" title="Groups" lead="Your keyword buckets and page groups, plus pages by folder and queries by topic, to see which part of the site is growing or shrinking.">
+<PageHeader tab="/groups" title="Groups" lead="Which part of the site is growing or shrinking: your buckets and groups, folders and topics.">
 	{#snippet actions()}
 		{#if data.mine && canEdit}
 			<form method="POST" action="?/suggest" use:enhance={() => { suggesting = true; return async ({ update }) => { await update({ reset: false }); suggesting = false; }; }}><button class="btn btn-sm" disabled={suggesting} title={data.aiReady ? 'Your AI provider (the one Ask uses) reads your top searches and pages and proposes buckets, page groups and brand terms. Nothing is saved until you tick and add.' : 'Proposes buckets from your topic clusters and page groups from your folders. Set up Ask to have an AI propose them.'}><Sparkles class="size-3.5" />{suggesting ? 'Suggesting…' : data.aiReady ? 'Suggest with AI' : 'Suggest'}</button></form>
@@ -74,7 +75,7 @@
 
 {#if data.mine}
 	{@const bucket = data.mine.kind === 'bucket'}
-	<p class="mb-3 text-xs text-muted-foreground">{bucket ? 'Searches sorted into topics by your own rules. A search can sit in several buckets.' : 'Pages sorted into sections by your own rules on the path. A page can sit in several groups.'} Click a row for its daily chart.</p>
+	<p class="mb-3 inline-flex items-center gap-1 text-xs text-muted-foreground">Click a row for its daily chart <InfoTip label="How rows are sorted in" text={bucket ? 'Searches sorted into topics by your own rules. A search can sit in several buckets.' : 'Pages sorted into sections by your own rules on the path. A page can sit in several groups.'} /></p>
 	{#if form?.suggestions}
 		{@const sg = form.suggestions}
 		<section class="card mb-4 p-4" aria-labelledby="sg-h">

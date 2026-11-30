@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
@@ -116,7 +117,7 @@
 							<div class="flex items-start gap-2">
 								<div class="pii min-w-0 flex-1 text-sm">
 									<div class="flex items-center gap-1"><span class="shrink-0 text-[11px] text-muted-foreground">From</span><a class="truncate hover:underline" href={s.source} target="_blank" rel="noreferrer noopener" title={s.source}>{path(s.source)}</a><button class="tap shrink-0 text-muted-foreground hover:text-foreground" title="Copy the page URL" aria-label="Copy the page URL" onclick={() => copy(s.source, 'URL')}><Copy class="size-3.5" /></button></div>
-									<div class="tnum text-[11px] text-muted-foreground">{fmtInt(s.sourceClicks)} clicks · {fmtInt(s.sourceImpressions)} impr. · for <span title="The search this page is close to ranking better for">“{s.query}”</span>, position {s.position.toFixed(1)} · ≈ {fmtInt(Math.round(s.prize))} clicks</div>
+									<div class="tnum mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground" title="The page you link from: {fmtInt(s.sourceClicks)} clicks, {fmtInt(s.sourceImpressions)} impressions this period">{#if s.query.toLowerCase() !== s.anchor.toLowerCase()}<span class="pill pill-info max-w-full truncate" title="The search the target page is close to ranking better for">“{s.query}”</span>{/if}<span>pos {s.position.toFixed(1)}</span><span>≈ {fmtInt(Math.round(s.prize))} clicks</span></div>
 								</div>
 								<form method="POST" action="?/done" use:enhance class="shrink-0"><input type="hidden" name="key" value={s.key} /><button class="btn btn-xs !px-2.5" title="Hide it: the link is in place (the next crawl will see it too)"><Check class="size-3" />Done</button></form>
 							</div>
@@ -157,7 +158,7 @@
 {#if data.orphans.length}
 	<section id="orphans" class="card mt-4 scroll-mt-20 p-4">
 		<h3 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Unlink class="size-3.5" /></span>Pages nothing links to</h3>
-		<p class="mt-1 text-xs text-muted-foreground">They earn impressions, but none of the {fmtInt(data.summary.pagesCrawled)} crawled pages links to them. Link to them from a related page, or check they are meant to exist.</p>
+		<p class="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground">Shown in Google, but none of the {fmtInt(data.summary.pagesCrawled)} crawled pages links to them <InfoTip label="What to do" text="Link to them from a related page, or check they are meant to exist." /></p>
 		<ShowMore items={data.orphans} limit={10} noun="pages">
 		{#snippet children(rows)}
 		<div class="mt-3 overflow-x-auto">

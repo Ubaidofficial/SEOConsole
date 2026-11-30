@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import { ConfirmButton } from '$lib/components/ui/confirm';
 	import { enhance } from '$app/forms';
 	import { ago } from '$lib/format';
@@ -82,7 +83,7 @@
 </div>
 
 <h2 class="mt-6 mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><History class="size-3.5" /></span>Agent activity</h2>
-<p class="mb-2 text-xs text-muted-foreground">Every change an agent made through the MCP, and every time a key or sign-in was given or taken away the right to make changes. Newest first.</p>
+<p class="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground">Changes made by agents, and permission changes · newest first <InfoTip label="What is logged" text="Every change an agent made through the MCP, and every time a key or sign-in was given or taken away the right to make changes." /></p>
 <div class="card overflow-x-auto">
 	<table class="w-full">
 		<thead><tr><th class="th">When</th><th class="th">What</th><th class="th">Site</th><th class="th">Details</th></tr></thead>

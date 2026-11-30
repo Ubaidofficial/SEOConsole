@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import { enhance } from '$app/forms';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -125,7 +126,12 @@
 						</li>
 					{/each}
 				</ul>
-				<p class="mt-2 text-xs text-muted-foreground">{pub.velocity.last30} pages with a trustworthy date were touched in the last 30 days, {pub.velocity.last90} in 90 ({pub.velocity.known} of {pub.totals.urls} pages have one).</p>
+				<div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+					<span>Updated in</span>
+					<span class="chip gap-1.5 tnum"><b class="text-foreground">{pub.velocity.last30}</b> 30 days</span>
+					<span class="chip gap-1.5 tnum"><b class="text-foreground">{pub.velocity.last90}</b> 90 days</span>
+					<InfoTip label="Which pages count" text="Pages with a trustworthy date only: {pub.velocity.known} of {pub.totals.urls} pages have one." />
+				</div>
 			</div>
 		</div>
 	{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import Explainer from '$lib/components/Explainer.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
@@ -85,7 +86,7 @@
 	}
 </script>
 
-<PageHeader page="/connect" level={1} title="Connect your data" lead="Each step is optional and independent. Sites are matched by domain automatically; whatever can't be matched is listed so you can link it by hand.">
+<PageHeader page="/connect" level={1} title="Connect your data" lead="Every source is optional. Sites are matched by domain; anything unmatched can be linked by hand.">
 	{#snippet actions()}<a class="btn btn-sm" href="/accounts"><Users class="size-3.5" />Google accounts</a>{/snippet}
 </PageHeader>
 
@@ -272,7 +273,7 @@
 	<!-- 3 GA4 -->
 	<details id="src-ga4" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.ga4}>
 		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-gray" aria-hidden="true"><img src="/logos/ga4.svg" alt="" width="18" height="18" class="size-[18px] object-contain" /></span><h2 class="font-medium">3 · Google Analytics 4</h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.ga4.detail}<StatusPill tone={statusOf.ga4.tone}>{statusOf.ga4.word}</StatusPill></span></summary>
-		<p class="mb-3 text-xs text-muted-foreground">Needs the <b>Analytics Admin API</b> and <b>Analytics Data API</b> enabled in your Google Cloud project. Properties are matched to sites by the website address of their web data stream.</p>
+		<p class="mb-3 inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">Needs <span class="chip">Analytics Admin API</span><span class="chip">Analytics Data API</span> <InfoTip label="How GA4 is matched" text="Enable both APIs in your Google Cloud project. Properties are matched to sites by the website address of their web data stream." /></p>
 		<form method="POST" action="?/ga4Auto" use:enhance={submit('ga4')}><button class="btn btn-primary" disabled={busy === 'ga4'}>{busy === 'ga4' ? 'Matching…' : 'Find & link GA4 properties'}</button></form>
 		{#if msgFor('ga4')?.ok}<p class="mt-2 text-sm text-good">{msgFor('ga4')?.ok}</p>{/if}
 		{#if msgFor('ga4')?.error}<p class="mt-2 text-sm text-bad">{msgFor('ga4')?.error}</p>{/if}
@@ -331,7 +332,7 @@
 <!-- 5 OpenSEO -->
 <details id="openseo-source" class="card scroll-mt-20 p-4 [&[open]>summary]:mb-2" open={!complete.openseo}>
 		<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 select-none [&::-webkit-details-marker]:hidden"><span class="ibadge tone-blue" aria-hidden="true"><Telescope class="size-4" /></span><h2 class="font-medium">6 · OpenSEO <span class="chip ml-1">optional</span></h2><span class="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{statusOf.openseo.detail}<StatusPill tone={statusOf.openseo.tone}>{statusOf.openseo.word}</StatusPill></span></summary>
-	<p class="mb-3 text-xs text-muted-foreground">Links each site to its OpenSEO project (matched by domain) so an AI agent can combine OpenSEO's keyword/rank/audit data with this first-party data. Use an API key from OpenSEO → Settings.</p>
+	<p class="mb-3 inline-flex flex-wrap items-center gap-1 text-xs text-muted-foreground">Key from OpenSEO → Settings <InfoTip label="What linking OpenSEO does" text="Links each site to its OpenSEO project (matched by domain) so an AI agent can combine OpenSEO's keyword, rank and audit data with this first-party data." /></p>
 	{#if data.openseo}
 		<div class="mb-2 flex items-center gap-2 text-sm"><span class="pii">{data.openseo.baseUrl}</span><span class="text-xs text-muted-foreground">{data.openseo.linked} site(s) linked</span>
 			<form method="POST" action="?/openseoRemove" use:enhance class="ml-auto"><button class="btn btn-danger">Disconnect</button></form></div>

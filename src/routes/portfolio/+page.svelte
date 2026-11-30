@@ -108,9 +108,8 @@
 			<BarList items={bySite} limit={3} format={(v) => fmtCompact(Math.round(v))} />
 		</section>
 		<section class="card p-4" aria-labelledby="pf-split-h">
-			<h2 id="pf-split-h" class="mb-2 text-sm font-medium">{split.title} <span class="font-normal text-muted-foreground">· {splitTotal.toLocaleString('en-US')} rows</span></h2>
+			<h2 id="pf-split-h" class="mb-2 flex items-center gap-1 text-sm font-medium">{split.title} <span class="font-normal text-muted-foreground">· {splitTotal.toLocaleString('en-US')} rows</span><InfoTip class="ml-auto" label="What this tab lists" text={PORTFOLIO_TAB_EXPLAIN[data.tab]} /></h2>
 			<SegBar parts={split.parts} title={split.title} />
-			<p class="mt-3 text-xs leading-relaxed text-muted-foreground">{PORTFOLIO_TAB_EXPLAIN[data.tab]}</p>
 		</section>
 	</div>
 {:else}
