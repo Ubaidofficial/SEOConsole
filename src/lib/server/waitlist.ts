@@ -29,6 +29,21 @@ export function joinWaitlist(raw: unknown, source: string | null, now = Date.now
 
 export const waitlistCount = () => (db().prepare('SELECT COUNT(*) n FROM waitlist').get() as { n: number }).n;
 
+export interface WaitlistEntry { email: string; source: string | null; createdAt: number }
+/** Newest first, for the Waitlist page. */
+export function listWaitlist(limit = 5000): WaitlistEntry[] {
+	return (db().prepare('SELECT email, source, created_at FROM waitlist ORDER BY created_at DESC, id DESC LIMIT ?').all(limit) as { email: string; source: string | null; created_at: number }[]).map((r) => ({ email: r.email, source: r.source, createdAt: r.created_at }));
+}
+
+/** The list as CSV, with any cell that a spreadsheet would read as a formula made safe. */
+export function waitlistCsv(rows: WaitlistEntry[]): string {
+	const cell = (v: string) => {
+		const t = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+		return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+	};
+	return ['email,joined,page', ...rows.map((r) => [r.email, new Date(r.createdAt).toISOString(), r.source ?? ''].map(cell).join(','))].join('\n') + '\n';
+}
+
 /** Tell the owner on the default webhook, when there is one. A failed post never fails the sign-up. */
 export async function announceSignup(email: string, fetchImpl: typeof fetch = fetch): Promise<void> {
 	if (!webhook().url) return;

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, openDb } from '../src/lib/server/db';
-import { joinWaitlist, waitlistCount, waitlistLimited, WAITLIST_PER_HOUR } from '../src/lib/server/waitlist';
+import { joinWaitlist, listWaitlist, waitlistCount, waitlistCsv, waitlistLimited, WAITLIST_PER_HOUR } from '../src/lib/server/waitlist';
+import { load } from '../src/routes/waitlist/+page.server';
 import { POST } from '../src/routes/api/waitlist/+server';
 import { crossSiteRefused, siteFormAllowed } from '../src/lib/server/guard';
 
@@ -64,5 +65,23 @@ describe('waitlist', () => {
 		// every other route keeps refusing the marketing site's origin
 		expect(refused('/team', 'https://seoconsole.app')).toBe(true);
 		expect(refused('/login', 'https://seoconsole.app')).toBe(true);
+	});
+
+	it('the Waitlist page lists addresses newest first, for the owner and admins only', () => {
+		joinWaitlist('first@example.com', '/', 1_000);
+		joinWaitlist('second@example.com', '/search-console/', 2_000);
+		expect(listWaitlist().map((r) => r.email)).toEqual(['second@example.com', 'first@example.com']);
+		const as = (role: string) => (load as unknown as (e: unknown) => Record<string, unknown>)({ locals: { user: { id: 1, name: 'x', email: 'x@example.com', role, siteIds: null } } });
+		const page = as('admin');
+		expect(page.total).toBe(2);
+		expect(String(page.csv).split('\n')[0]).toBe('email,joined,page');
+		expect(as('owner').total).toBe(2);
+		for (const role of ['editor', 'viewer']) expect(() => as(role), role).toThrow();
+	});
+
+	it('makes cells that a spreadsheet would run as a formula safe in the CSV', () => {
+		const csv = waitlistCsv([{ email: '=cmd@example.com', source: '+x', createdAt: 0 }]);
+		expect(csv).toContain("'=cmd@example.com");
+		expect(csv).toContain("'+x");
 	});
 });
