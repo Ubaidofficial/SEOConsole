@@ -4,10 +4,13 @@
 #   ghcr.io/ubaidofficial/seoconsole-site  the marketing site (site/Dockerfile)  seoconsole.app
 # each tagged with the commit SHA and "main".
 #
-# Why: Openship builds on the same server that serves the app. On 2026-11-30 six builds from three projects in 30 minutes made
-# the app stop answering ("upstream not responding") and one build failed when a disk check on the server timed out. Once
-# Openship's services point at these images (image: ghcr.io/…:main, no build), a deploy only pulls and restarts.
-# Until then this workflow only publishes images and changes nothing in production.
+# Why: Openship used to build on the same server that serves the app. On 2026-11-30 six builds from three projects in 30
+# minutes made the app stop answering ("upstream not responding") and one build failed when a disk check on the server timed
+# out. Since that day Openship's two services use these images (image: ghcr.io/…:main, no build), so a deploy only pulls and
+# restarts (about 25 seconds instead of several minutes of building).
+#
+# After both images are pushed, the deploy job asks Openship to deploy main, when the OPENSHIP_* secrets are set (the same
+# request as deploy.yml). Auto-merge starts this workflow after a merge; a push to main starts it too.
 name: Image
 
 on:
@@ -53,3 +56,31 @@ jobs:
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Ask Openship to deploy main (pulls the images just pushed)
+        env:
+          OPENSHIP_URL: ${{ secrets.OPENSHIP_URL }}
+          OPENSHIP_TOKEN: ${{ secrets.OPENSHIP_TOKEN }}
+          OPENSHIP_PROJECT: ${{ secrets.OPENSHIP_PROJECT }}
+          OPENSHIP_ORG: ${{ secrets.OPENSHIP_ORG }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENSHIP_URL:-}" ] || [ -z "${OPENSHIP_TOKEN:-}" ] || [ -z "${OPENSHIP_PROJECT:-}" ]; then
+            echo "::notice::Openship secrets are not set, so nothing was deployed. The images are pushed: deploy main from Openship (it pulls :main)."
+            exit 0
+          fi
+          body=$(jq -nc --arg p "$OPENSHIP_PROJECT" '{projectId: $p, branch: "main"}')
+          org=()
+          if [ -n "${OPENSHIP_ORG:-}" ]; then org=(-H "X-Organization-Id: $OPENSHIP_ORG"); fi
+          code=$(curl -sS -o response.json -w '%{http_code}' -X POST "${OPENSHIP_URL%/}/api/deployments" \
+            -H "Authorization: Bearer $OPENSHIP_TOKEN" -H 'Content-Type: application/json' "${org[@]}" -d "$body")
+          echo "Openship answered HTTP $code"
+          jq -c '{id: (.id // .deployment.id // .data.deployment_id // null), status: (.status // .deployment.status // null)}' response.json 2>/dev/null || true
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then echo "::error::Openship refused the deploy (HTTP $code)."; exit 1; fi
