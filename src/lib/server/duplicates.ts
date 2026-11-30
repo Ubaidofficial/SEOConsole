@@ -18,6 +18,13 @@ export function hideCoveredDuplicates(): number {
 	return ids.length;
 }
 
+/** Sites hidden from the dashboard (not removed ones), within a team member's scope: named in a notice above the dashboard's cards. */
+export function hiddenSites(scope: number[] | null): { id: number; siteUrl: string; label: string | null }[] {
+	return allSites({ includeHidden: true })
+		.filter((s) => s.hidden && s.permission !== 'none' && (scope === null || scope.includes(s.id)))
+		.map((s) => ({ id: s.id, siteUrl: s.site_url, label: s.label }));
+}
+
 /**
  * Delete the stored data of a property Search Console no longer lists (permission 'none'). Refuses anything else, so a
  * live property can never be deleted from here. Returns whether a property was deleted.
