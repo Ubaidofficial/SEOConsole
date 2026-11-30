@@ -6,6 +6,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import { Tag, CircleX, TriangleAlert, Info, ShieldCheck, Target, Plug } from '@lucide/svelte';
 	let { data, form } = $props();
 	const tone = { critical: 'text-bad', warning: 'text-warn', info: 'text-muted-foreground' } as const;
@@ -13,6 +14,7 @@
 	/** Problems first; info notes are shown smaller underneath. */
 	const problems = $derived(data.findings.filter((f) => f.severity !== 'info'));
 	const notes = $derived(data.findings.filter((f) => f.severity === 'info'));
+	const critical = $derived(problems.filter((p) => p.severity === 'critical').length);
 	const active = $derived(data.snapshot ? data.snapshot.tags.filter((t) => !t.paused).length : 0);
 	// The one-click fixes sit inside the finding they fix. A finished fix stays visible even once its finding has gone.
 	const hasFinding = (id: string) => data.findings.some((f) => f.id === id);
@@ -23,13 +25,19 @@
 <PageHeader tab="/tags" title="Tag Manager" lead="What is in your Google Tag Manager container, checked against GA4 and Search Console.">
 	{#snippet meta()}{#if data.linked && data.status?.state === 'error'}<StatusPill tone="bad" title={data.status.message ?? undefined}>read failed</StatusPill>{/if}{/snippet}
 </PageHeader>
+<!-- The opening sentence, from the findings below: the first problem to fix, or that the container checked out. -->
+{#if data.linked && problems.length}
+	<Verdict tone={critical ? 'bad' : 'warn'} text="{problems.length} tracking problem{problems.length === 1 ? '' : 's'} to fix; start with “{problems[0].title.replace(/\.$/, '')}”." />
+{:else if data.linked && data.snapshot && (data.sources.gtm || data.sources.ga4)}
+	<Verdict tone="good" text="No tracking problems found: {active} active tag{active === 1 ? '' : 's'}{data.snapshot.published ? ` in live version v${data.snapshot.versionId}` : ''}." />
+{/if}
 
 {#if !data.linked}
 	<div class="mb-4"><EmptyState icon={Tag} tone="violet" title="No Tag Manager container is linked to this site yet." text="Link the container to check its tags against GA4 and Search Console, and to fix duplicate or broken Google tags in one click.">
 		<a class="btn btn-primary btn-sm" href="/connect"><img src="/logos/tag-manager.svg" alt="" width="14" height="14" class="size-3.5 object-contain" />Connect Tag Manager</a>
 	</EmptyState></div>
 {:else}
-	<div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+	<div class="snap-row mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
 		<div class="card px-3 py-2">
 			<div class="text-xs text-muted-foreground">Container</div>
 			<div class="pii truncate text-sm font-medium" title={data.container ?? ''}>{data.snapshot?.publicId ?? data.container}</div>

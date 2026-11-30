@@ -3,6 +3,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import Verdict from '$lib/components/Verdict.svelte';
 	import { KeyRound, Download, ShieldCheck, RefreshCw, Send, Zap, ZapOff, History, LoaderCircle, Map as MapIcon, Inbox } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -14,6 +15,15 @@
 	const verified = $derived(s.hosts.filter((h) => h.ok).length);
 	let busy = $state(false);
 	// A failed action (a verification that did not pass) does not reload the page's data by itself, so reload it: otherwise the row still says "not checked yet".
+	/** The opening sentence: how far the three steps (key, verified host, submitting) have got, and whether sending is paused. */
+	const verdict = $derived.by(() => {
+		const hosts = `${verified} host${verified === 1 ? '' : 's'}`;
+		if (!s.hasKey) return { tone: 'info' as const, text: 'No IndexNow key yet: create one below to start.' };
+		if (!verified) return { tone: 'warn' as const, text: 'The key exists but no host is verified yet, so nothing can be sent.' };
+		if (s.backoffUntil) return { tone: 'warn' as const, text: `Sending is paused until ${new Date(s.backoffUntil).toLocaleTimeString()}: an engine asked to slow down.` };
+		if (s.auto) return { tone: 'good' as const, text: `${hosts} verified; new and changed pages are sent automatically.` };
+		return { tone: 'info' as const, text: `${hosts} verified; changes are sent only when you submit them.` };
+	});
 	const run = () => { busy = true; return async ({ update }: { update: () => Promise<void> }) => { await update(); await invalidateAll(); busy = false; }; };
 </script>
 
@@ -22,6 +32,7 @@
 		<b class="text-foreground">Google does not take part in IndexNow</b>, so this does nothing for Google; for Google, your sitemap and the Indexing tab are what matter. And a notification is a hint: the engines say it does not guarantee indexing.</p>
 	{#snippet meta()}{#if s.hasKey}<StatusPill tone={verified ? 'good' : 'warn'}>{verified ? `${verified} host${verified === 1 ? '' : 's'} verified` : 'no host verified'}</StatusPill>{/if}{#if s.hasKey && s.auto}<StatusPill tone="info">automatic</StatusPill>{/if}{/snippet}
 </PageHeader>
+<Verdict tone={verdict.tone} text={verdict.text} />
 <section class="card mb-4 p-4">
 	<p class="text-sm">
 		{#if s.clicks28d.bing == null}Bing is not connected here, so I cannot show how much traffic it sends you. <a class="underline" href="/connect">Connect Bing Webmaster</a> to see whether this is worth the effort.
