@@ -9,7 +9,7 @@ const html = readFileSync('site/index.html', 'utf8');
 const css = readFileSync('site/assets/styles.css', 'utf8');
 const js = readFileSync('site/assets/main.js', 'utf8');
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
-const REPO = 'https://github.com/Ubaidofficial/OpenSiteConsole';
+const REPO = 'https://github.com/Ubaidofficial/SEOConsole';
 
 describe('site: files and links', () => {
 	it('every local file the page loads or links to exists', () => {
@@ -51,8 +51,9 @@ describe('site: self-contained and safe under a strict policy', () => {
 			if (/^<iframe\b/.test(m[0]) && /^https:\/\/www\.googletagmanager\.com\/ns\.html\?id=GTM-[A-Z0-9]+$/.test(m[1])) continue; // Tag Manager's noscript frame, checked below
 			expect(m[1], m[0].slice(0, 80)).toBe('NOTHING EXTERNAL');
 		}
-		// Links (never loads) may also go to the app's own legal pages: Google's verification needs the website to link to the privacy policy.
-		const LEGAL = ['https://app.seoconsole.app/privacy', 'https://app.seoconsole.app/terms'];
+		// Links (never loads) may also go to the app's own legal pages (Google's verification needs the website to link to the privacy
+		// policy) and to its sign-in page, for the owner and their team.
+		const LEGAL = ['https://app.seoconsole.app/privacy', 'https://app.seoconsole.app/terms', 'https://app.seoconsole.app/login'];
 		for (const m of html.matchAll(/<a\b[^>]*href="(https?:[^"]+)"/g)) expect(m[1].startsWith(REPO) || LEGAL.includes(m[1]), m[1]).toBe(true);
 		expect(css).not.toMatch(/url\(\s*['"]?https?:/);
 		expect(css).not.toMatch(/@import/);
@@ -91,7 +92,10 @@ describe('site: self-contained and safe under a strict policy', () => {
 		const conf = readFileSync('site/security-headers.conf', 'utf8');
 		const csp = /Content-Security-Policy "([^"]+)"/.exec(conf)?.[1] ?? '';
 		const hosts = [...csp.matchAll(/https:\/\/[^\s;]+/g)].map((m) => m[0]);
-		for (const h of hosts) expect(['https://*.googletagmanager.com', 'https://www.googletagmanager.com', 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.google.com'], h).toContain(h);
+		// the app is allowed only as the target of the waitlist form, never as a source of scripts, styles or connections
+		for (const h of hosts) expect(['https://*.googletagmanager.com', 'https://www.googletagmanager.com', 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.google.com', 'https://app.seoconsole.app'], h).toContain(h);
+		expect(csp).toMatch(/form-action https:\/\/app\.seoconsole\.app;/);
+		expect(csp.split(';').filter((d) => d.includes('app.seoconsole.app')).map((d) => d.trim().split(' ')[0])).toEqual(['form-action']);
 		expect(csp).toMatch(/frame-src https:\/\/www\.googletagmanager\.com;/);
 		// the noscript frame, when present, is hidden and uses the same container as the meta tag
 		const ns = /<noscript><iframe src="https:\/\/www\.googletagmanager\.com\/ns\.html\?id=(GTM-[A-Z0-9]+)"[^>]*\bhidden\b[^>]*><\/iframe><\/noscript>/.exec(html);
@@ -299,7 +303,7 @@ describe('site: the product visuals and their motion', () => {
 		for (const tr of t.match(/<tr(?: class="[a-z]+")?><th scope="row">[\s\S]*?<\/tr>/g)!) expect((tr.match(/<td>/g) ?? []).length, tr.slice(0, 80)).toBe(5);
 		expect(t).toMatch(/7 and 8 November 2026/);
 		expect(t).toMatch(/“not stated”, not “no”/);
-		expect(t).toContain('https://github.com/Ubaidofficial/OpenSiteConsole/blob/main/src/lib/compare.ts');
+		expect(t).toContain('https://github.com/Ubaidofficial/SEOConsole/blob/main/src/lib/compare.ts');
 	});
 	it('the wipe-in of the wide screenshot hides content only once the script has marked the page', () => {
 		expect(css).toMatch(/html\.js \.wipe\.rv \{ clip-path: inset\(0 100% 0 0\)/);
