@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that the dashboard and the marketing site answer, and keeps one GitHub issue in step with the result:
 # opened (labelled "uptime") when a check fails three times in a row, commented and closed when everything answers again.
-# Run by .github/workflows/uptime.yml every 5 minutes. Needs GH_TOKEN and GITHUB_REPOSITORY; DRY_RUN=1 prints instead of writing.
+# Run by .github/workflows/uptime.yml (by hand since 2026-12-02). Needs GH_TOKEN and GITHUB_REPOSITORY; DRY_RUN=1 prints instead of writing.
 # A failing check is retried twice, 20 seconds apart, so a deploy's few seconds of restart do not open an issue.
 set -uo pipefail
 
@@ -42,7 +42,7 @@ open_issue="$(gh api "repos/$REPO/issues?state=open&labels=$LABEL&per_page=1" --
 
 if [[ ${#down[@]} -gt 0 ]]; then
 	if [[ -z "$open_issue" ]]; then
-		body="SEOConsole stopped answering at about **$now** (checked from GitHub Actions every 5 minutes, three tries 20 seconds apart)."$'\n\n'"$report"$'\n'"Likely causes seen before: a deploy building on the same server, or the container stopped. Openship shows the deployments and logs. This issue closes by itself when every check answers again."$'\n\n'"---"$'\n'"_Opened by the uptime workflow (.github/workflows/uptime.yml)._"
+		body="SEOConsole stopped answering at about **$now** (checked from GitHub Actions, three tries 20 seconds apart)."$'\n\n'"$report"$'\n'"Likely causes seen before: a deploy building on the same server, or the container stopped. Openship shows the deployments and logs. This issue closes by itself when every check answers again."$'\n\n'"---"$'\n'"_Opened by the uptime workflow (.github/workflows/uptime.yml)._"
 		gh_api -X POST "repos/$REPO/labels" -f name="$LABEL" -f color="d73a4a" -f description="Opened and closed by the uptime workflow" >/dev/null 2>&1 || true
 		gh_api -X POST "repos/$REPO/issues" -f title="$TITLE" -f body="$body" -f "labels[]=$LABEL" --jq '.html_url'
 	else
