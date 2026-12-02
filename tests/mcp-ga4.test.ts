@@ -85,15 +85,18 @@ describe('the live GA4 tools', () => {
 	});
 
 	it('run_ga4_report defaults to the last 28 days sorted by the first metric, and can compare two ranges', async () => {
-		answerWith(() => json({ dimensionHeaders: [{ name: 'dateRange' }], metricHeaders: [{ name: 'sessions' }], rows: [{ dimensionValues: [{ value: 'date_range_0' }], metricValues: [{ value: '3' }] }], rowCount: 1 }));
+		answerWith(() => json({ dimensionHeaders: [{ name: 'dateRange' }], metricHeaders: [{ name: 'sessions' }], rows: [{ dimensionValues: [{ value: 'current' }], metricValues: [{ value: '3' }] }], rowCount: 1 }));
 		const plain = await post('run_ga4_report', { site: '1', metrics: ['sessions'] });
 		expect(plain.status).toBe(200);
-		expect(sent[0].body.dateRanges).toEqual([{ startDate: '28daysAgo', endDate: 'yesterday', name: 'date_range_0' }]);
+		expect(sent[0].body.dateRanges).toEqual([{ startDate: '28daysAgo', endDate: 'yesterday', name: 'current' }]);
+		expect(plain.body.data.dateRanges).toEqual([{ startDate: '28daysAgo', endDate: 'yesterday', name: 'current' }]);
 		expect(sent[0].body.orderBys).toEqual([{ metric: { metricName: 'sessions' }, desc: true }]);
 		expect(plain.body.data.more).toBeUndefined();
 		await post('run_ga4_report', { site: '1', metrics: ['sessions'], startDate: '7daysAgo', endDate: 'yesterday', compareStartDate: '14daysAgo', compareEndDate: '8daysAgo' });
 		expect(sent[1].body.dateRanges).toHaveLength(2);
-		expect(sent[1].body.dateRanges[1]).toEqual({ startDate: '14daysAgo', endDate: '8daysAgo', name: 'date_range_1' });
+		expect(sent[1].body.dateRanges[1]).toEqual({ startDate: '14daysAgo', endDate: '8daysAgo', name: 'compare' });
+		// GA4 rejects names beginning with "date_range_" (they are reserved for its own defaults).
+		for (const b of sent) for (const d of b.body.dateRanges) expect(d.name).not.toMatch(/^date_range_/);
 	});
 
 	it('run_ga4_report refuses a bad request before asking Google, and passes Google\'s own refusal on', async () => {
