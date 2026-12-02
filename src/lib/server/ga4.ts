@@ -631,3 +631,46 @@ export async function siteSearchTerms(accountId: number, property: string, start
 	}
 	return [...merged.values()].sort((a, b) => b.searches - a.searches);
 }
+
+/** A Data API report row as it comes back: values in the order of the response's headers. */
+export interface Ga4RawReport {
+	dimensionHeaders?: { name: string }[];
+	metricHeaders?: { name: string; type?: string }[];
+	rows?: { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] }[];
+	totals?: { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] }[];
+	rowCount?: number;
+	metadata?: { currencyCode?: string; timeZone?: string; subjectToThresholding?: boolean; dataLossFromOtherRow?: boolean; samplingMetadatas?: unknown[] };
+	propertyQuota?: Record<string, { consumed?: number; remaining?: number }>;
+}
+
+/**
+ * Any Data API report (runReport) on one property, with the request body passed through as built by the caller: the flexible
+ * counterpart of the fixed reports above, used by the MCP tool run_ga4_report. analytics.readonly, like every GA4 read here.
+ */
+export function runReportRaw(accountId: number, property: string, body: object, http: HttpOptions = {}): Promise<Ga4RawReport> {
+	return googleJson<Ga4RawReport>(tok(accountId), `${DATA}/${property}:runReport`, { method: 'POST', body: JSON.stringify(body) }, http);
+}
+
+/** Any Realtime report (runRealtimeReport, the last 30 minutes) on one property; used by the MCP tool run_ga4_realtime_report. */
+export function runRealtimeRaw(accountId: number, property: string, body: object, http: HttpOptions = {}): Promise<Ga4RawReport> {
+	return googleJson<Ga4RawReport>(tok(accountId), `${DATA}/${property}:runRealtimeReport`, { method: 'POST', body: JSON.stringify(body) }, http);
+}
+
+export interface Ga4Field { apiName: string; uiName?: string; description?: string; category?: string; customDefinition?: boolean; type?: string }
+
+/** Every dimension and metric the property's reports accept, its own custom ones included (Data API getMetadata). */
+export async function reportFields(accountId: number, property: string, http: HttpOptions = {}): Promise<{ dimensions: Ga4Field[]; metrics: Ga4Field[] }> {
+	const r = await googleJson<{ dimensions?: Ga4Field[]; metrics?: Ga4Field[] }>(tok(accountId), `${DATA}/${property}/metadata`, {}, http);
+	return { dimensions: r.dimensions ?? [], metrics: r.metrics ?? [] };
+}
+
+/** The property itself (Admin API): name, time zone, currency, industry and service level. */
+export function propertyInfo(accountId: number, property: string, http: HttpOptions = {}) {
+	return googleJson<{ name?: string; displayName?: string; timeZone?: string; currencyCode?: string; industryCategory?: string; serviceLevel?: string; createTime?: string; propertyType?: string; parent?: string }>(tok(accountId), `${ADMIN}/${property}`, {}, http);
+}
+
+/** One page of an Admin API list under the property (dataStreams, keyEvents, googleAdsLinks), up to 200 items. */
+export async function propertyList<T>(accountId: number, property: string, collection: 'dataStreams' | 'keyEvents' | 'googleAdsLinks', http: HttpOptions = {}): Promise<T[]> {
+	const r = await googleJson<Record<string, T[] | undefined>>(tok(accountId), `${ADMIN}/${property}/${collection}?pageSize=200`, {}, http);
+	return r[collection] ?? [];
+}

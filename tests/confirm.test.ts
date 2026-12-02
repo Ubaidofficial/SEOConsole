@@ -233,7 +233,8 @@ describe('the Agents page and the tool list', () => {
 		// Raised from 52,000 to 53,000 for fix_duplicate_google_tag (pause duplicate Google tags in Tag Manager, about 0.7 KB).
 		// Raised from 53,000 to 56,000 for seven tools at once (alerts, rank tracking, keyword buckets, update impact, not-found pages, track_queries, close_alert; about 2.8 KB after trimming).
 		// Raised from 56,000 to 57,000 for create_content_brief (about 0.4 KB) and the agent status, outcomes and health additions to existing tools.
-		expect(text.length, `tools/list is ${text.length} bytes`).toBeLessThan(57_000);
+		// Raised from 57,000 to 60,500 for the four live GA4 tools (run_ga4_report, run_ga4_realtime_report, get_ga4_fields, get_ga4_property; about 3.4 KB after trimming).
+		expect(text.length, `tools/list is ${text.length} bytes`).toBeLessThan(60_500);
 		for (const t of tools) {
 			// get_opportunities lists every kind of finding it can return, so it is the one long definition
 			const long = t.name === 'get_opportunities';
