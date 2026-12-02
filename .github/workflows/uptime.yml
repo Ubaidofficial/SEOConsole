@@ -1,12 +1,13 @@
-# Checks every 5 minutes, from outside the server, that app.seoconsole.app/login and seoconsole.app answer
-# (scripts/uptime-check.sh). When one fails three tries in a row it opens one GitHub issue labelled "uptime", so the owner
-# is told by GitHub's own notification email; when everything answers again it comments with the time and closes it.
-# GitHub may run a scheduled workflow a few minutes late, and pauses schedules in a repository with no activity for 60 days.
+# Checks that app.seoconsole.app/login and seoconsole.app answer (scripts/uptime-check.sh). When one fails three tries in a
+# row it opens one GitHub issue labelled "uptime"; when everything answers again it comments with the time and closes it.
+#
+# The 5-minute schedule was switched off on 2026-12-02 because it cost money: GitHub bills every job as at least one whole
+# minute, so ~85 runs a day of a ~10-second check (170 runs on 1–2 December) were the only GitHub cost this repository had.
+# It now runs only by hand (Actions → Uptime → Run workflow). For round-the-clock monitoring use a free external monitor
+# pointed at https://app.seoconsole.app/login and https://seoconsole.app/ instead of putting the schedule back.
 name: Uptime
 
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 permissions:
