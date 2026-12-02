@@ -132,10 +132,11 @@ export const GA4_READ_TOOLS: Tool[] = [
 				for (const d of [startDate, endDate]) if (!DATE.test(d)) throw new Error(`"${d}" is not a GA4 date: use YYYY-MM-DD, today, yesterday or NdaysAgo.`);
 				return { startDate, endDate, name };
 			};
-			const dateRanges = [range(a.startDate, a.endDate, 'date_range_0')];
+			// GA4 refuses range names that start with "date_range_"; with two ranges each row's dateRange dimension carries these names.
+			const dateRanges = [range(a.startDate, a.endDate, 'current')];
 			if (a.compareStartDate || a.compareEndDate) {
 				if (!a.compareStartDate || !a.compareEndDate) throw new Error('Give both compareStartDate and compareEndDate.');
-				dateRanges.push(range(a.compareStartDate, a.compareEndDate, 'date_range_1'));
+				dateRanges.push(range(a.compareStartDate, a.compareEndDate, 'compare'));
 			}
 			const limit = rowLimit(a);
 			const offset = Math.max(0, Number(a.offset) || 0);
@@ -155,7 +156,7 @@ export const GA4_READ_TOOLS: Tool[] = [
 			if (link.demo) return DEMO;
 			const r = await runReportRaw(link.accountId, link.property, body);
 			const { rows, totals } = ga4Rows(r);
-			return { property: link.property, dateRanges: dateRanges.map(({ startDate, endDate }) => ({ startDate, endDate })), rows, totals, ...about(r, rows.length, offset) };
+			return { property: link.property, dateRanges, rows, totals, ...about(r, rows.length, offset) };
 		}
 	},
 	{
