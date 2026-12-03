@@ -43,6 +43,14 @@ describe('scanHtml', () => {
 		expect(scanHtml('t.src="https://www.clarity.ms/tag/"+window.CID').clarityLoader).toBe(true);
 		expect(scanHtml('t.src="https://www.clarity.ms/tag/"+window.CID').clarityIds).toEqual([]);
 	});
+	it('reads the ID from a data-clarity-id attribute when the page’s own loader adds the tag (a consent banner, as on a live site)', () => {
+		// trimmed from a live page: the banner element carries the ID and a module script adds clarity.ms/tag/<id> after consent
+		const consent = '<div id="st-consent" data-gtm-id="GTM-K25538ZP" data-clarity-id="zaipgkmexo" hidden></div><script type="module">var i=`https://www.clarity.ms/tag/`;function A(){let r=t.createElement(`script`);r.src=i+encodeURIComponent(m.clarityId)}</script>';
+		expect(scanHtml(consent)).toEqual({ clarityIds: ['zaipgkmexo'], clarityLoader: true, gtmIds: [] });
+		expect(scanHtml(consent.replace('data-clarity-id="zaipgkmexo"', 'data-clarity-id=\\"zaipgkmexo\\"')).clarityIds).toEqual(['zaipgkmexo']); // escaped inside a framework payload
+		// the attribute alone is not an install: without Clarity's tag script nothing records
+		expect(scanHtml('<div data-clarity-id="zaipgkmexo"></div>')).toEqual({ clarityIds: [], clarityLoader: false, gtmIds: [] });
+	});
 	it('finds Tag Manager containers from both the snippet and a gtm.js URL, and nothing on a bare page', () => {
 		const html = `<script>(function(w,d,s,l,i){})(window,document,'script','dataLayer','GTM-ABC1234');</script><script src="https://www.googletagmanager.com/gtm.js?id=GTM-XYZ9876"></script>`;
 		expect(scanHtml(html).gtmIds.sort()).toEqual(['GTM-ABC1234', 'GTM-XYZ9876']);

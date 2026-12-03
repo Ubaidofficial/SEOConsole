@@ -20,6 +20,9 @@ const Q = String.raw`\\*["']`;
 const SNIPPET_ID = new RegExp(`${Q}clarity${Q}\\s*,\\s*${Q}script${Q}\\s*,\\s*${Q}([a-z0-9]{6,16})${Q}`, 'gi');
 const TAG_URL_ID = /clarity\.ms\/tag\/([a-z0-9]{6,16})(?![a-z0-9])/gi;
 const LOADER = /clarity\.ms\/tag\//i;
+// A site's own loader (a consent banner, say) may keep the ID in an attribute and add clarity.ms/tag/<id> itself, after consent.
+// Read only on a page that also names Clarity's tag script: the attribute alone records nothing.
+const DATA_ATTR_ID = new RegExp(`data-clarity-id\\s*=\\s*${Q}([a-z0-9]{6,16})${Q}`, 'gi');
 // gtm.js is the script part of Tag Manager's install code; ns.html is its <noscript> part, which stays in the HTML even when
 // the script is added by a separate file (as on a page whose Content-Security-Policy blocks inline scripts).
 const GTM_URL = /googletagmanager\.com\/(?:gtm\.js|ns\.html)\?id=(GTM-[A-Z0-9]{4,12})/gi;
@@ -28,7 +31,7 @@ const GTM_SNIPPET = new RegExp(`${Q}dataLayer${Q}\\s*,\\s*${Q}(GTM-[A-Z0-9]{4,12
 const all = (re: RegExp, s: string, up = false) => [...s.matchAll(re)].map((m) => (up ? m[1].toUpperCase() : m[1].toLowerCase()));
 
 export function scanHtml(html: string): ScriptScan {
-	const clarityIds = [...new Set([...all(SNIPPET_ID, html), ...all(TAG_URL_ID, html)])];
+	const clarityIds = [...new Set([...all(SNIPPET_ID, html), ...all(TAG_URL_ID, html), ...(LOADER.test(html) ? all(DATA_ATTR_ID, html) : [])])];
 	return { clarityIds, clarityLoader: clarityIds.length > 0 || LOADER.test(html), gtmIds: [...new Set([...all(GTM_URL, html, true), ...all(GTM_SNIPPET, html, true)])] };
 }
 
