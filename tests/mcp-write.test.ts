@@ -5,7 +5,8 @@ import { ensureDemoAccounts } from '../src/lib/server/accounts';
 import { syncSite } from '../src/lib/server/sync';
 import { DemoClient } from '../src/lib/server/demo';
 import { autoMatchGa4, connectBingKey } from '../src/lib/server/connect';
-import { queueDepth } from '../src/lib/server/jobs';
+import { linksToRefresh, queueDepth } from '../src/lib/server/jobs';
+import { CLARITY_FRESH_MS } from '../src/lib/server/clarity';
 import { authenticate, createApiKey, setKeyCanWrite } from '../src/lib/server/apikeys';
 import { handleMcp, MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_WRITE_TOOL_NAMES, MCP_WRITES_PER_MINUTE, resetRateLimits, resetWriteLimits } from '../src/lib/server/mcp';
 import { createKey } from '../src/lib/server/indexnow';
@@ -284,6 +285,36 @@ describe('the app-changing tools', () => {
 		expect(again.text).toMatch(/less than 5 minutes ago\. Try again in about [1-5] minutes?/);
 		expect((await call(writer, 'sync_site', { site: '1' })).data.ok).toBe(true); // another site is not held up by it
 		await drain();
+	});
+
+	it('sync_site: refreshes the linked sources after Search Console, and Clarity only once its data is 8 hours old', async () => {
+		const linked = (db().prepare("SELECT kind FROM site_links WHERE site_id = 1 AND kind IN ('bing','ga4','gtm','clarity') ORDER BY kind").all() as { kind: string }[]).map((r) => r.kind);
+		expect(linked).toContain('bing'); // the demo setup links Bing (and GA4) for site 1
+		const before = new Map((db().prepare('SELECT kind, last_sync_at t FROM site_links WHERE site_id = 1').all() as { kind: string; t: number | null }[]).map((r) => [r.kind, r.t ?? 0]));
+		await new Promise((r) => setTimeout(r, 5));
+		resetWriteLimits();
+		db().prepare("DELETE FROM kv WHERE key = 'mcp-cooldown:sync_site:1'").run(); // the test above used site 1's five minutes
+		const res = await call(writer, 'sync_site', { site: '1' });
+		if (res.isError) throw new Error(res.text);
+		expect([...res.data.linkedSourcesQueued].sort()).toEqual(linked.filter((k) => k !== 'clarity').sort());
+		await drain();
+		for (const k of res.data.linkedSourcesQueued as string[]) {
+			const row = db().prepare('SELECT last_sync_at t FROM site_links WHERE site_id = 1 AND kind = ?').get(k) as { t: number | null };
+			expect(row.t ?? 0, `${k} synced again`).toBeGreaterThan(before.get(k) ?? 0);
+		}
+
+		// Clarity: skipped while its last sync is younger than CLARITY_FRESH_MS (it would spend no calls but re-run the page scan).
+		const now = Date.now();
+		db().prepare("INSERT OR REPLACE INTO site_links (site_id, kind, external_id, last_sync_at, sync_status, created_at) VALUES (1, 'clarity', 'demo-project', ?, 'idle', ?)").run(now - 60_000, now);
+		try {
+			expect(linksToRefresh(1, now)).not.toContain('clarity');
+			db().prepare("UPDATE site_links SET last_sync_at = ? WHERE site_id = 1 AND kind = 'clarity'").run(now - CLARITY_FRESH_MS);
+			expect(linksToRefresh(1, now)).toContain('clarity');
+			db().prepare("UPDATE site_links SET last_sync_at = NULL WHERE site_id = 1 AND kind = 'clarity'").run();
+			expect(linksToRefresh(1, now)).toContain('clarity');
+		} finally {
+			db().prepare("DELETE FROM site_links WHERE site_id = 1 AND kind = 'clarity'").run();
+		}
 	});
 
 	it('read_sitemaps: reads them, and refuses a second read within two minutes', async () => {
