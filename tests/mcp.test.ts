@@ -111,6 +111,10 @@ describe('MCP server', () => {
 		expect(clarity.metrics[0].metricName).toBe('Traffic');
 		expect((await tool(key, 'get_clarity_snapshot', { site: '2' })).data.connected).toBe(false);
 		expect((await tool(key, 'get_openseo_project', { site: '2' })).data.linked).toBe(false);
+		const handoff = await tool(key, 'get_clarity_project', { site: '1' });
+		expect(handoff.isError).toBe(false);
+		expect(handoff.data.clarityMcp.package).toBe('@microsoft/clarity-mcp-server');
+		expect(handoff.data.projectId ?? handoff.data.found).toBeDefined();
 	});
 
 	it('stores only a hash of the key and supports revocation', async () => {

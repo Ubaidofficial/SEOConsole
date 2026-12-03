@@ -7,6 +7,7 @@
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { BookOpen, History, Key, KeyRound, Plus } from '@lucide/svelte';
 	import McpGuide from '$lib/components/McpGuide.svelte';
+	import { CLARITY_MCP_CONFIG, CLARITY_MCP_DOCS } from '$lib/clarityhandoff';
 	let { data, form } = $props();
 	const nameOf = (id: number) => data.sites.find((s) => s.id === id)?.name ?? `#${id}`;
 </script>
@@ -59,6 +60,14 @@
 		<p class="mt-2 text-xs text-muted-foreground"><b>REST API</b> with the same keys: <code class="pii">{data.mcpUrl.replace(/\/mcp$/, '/v1')}</code> lists the endpoints. Read with <code>GET /api/v1/&lt;tool&gt;?site=1</code>; tools that change things take <code>POST</code> with a JSON body.</p>
 		<p class="mt-2 text-xs text-muted-foreground"><b>{data.tools.length} tools</b> ({data.tools.length - data.changeTools.length} only read; {data.writeTools.submit.length} need submit, {data.writeTools.delete.length} need delete).</p>
 		<details class="mt-1 text-xs text-muted-foreground"><summary class="cursor-pointer select-none underline-offset-2 hover:underline">All {data.tools.length} tool names</summary><p class="mt-1.5 font-mono leading-relaxed">{data.tools.join(', ')}</p></details>
+		<details id="clarity-mcp" class="mt-2 text-xs text-muted-foreground">
+			<summary class="cursor-pointer select-none underline-offset-2 hover:underline">Add Microsoft Clarity's MCP server too</summary>
+			<p class="mt-1.5">Recordings, heatmap questions and AI visibility come from <a class="underline" href={CLARITY_MCP_DOCS} target="_blank" rel="noopener noreferrer">Microsoft's official Clarity MCP server</a>. Add it to the same app with this config from Microsoft's page:</p>
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex: a scrollable code block must be reachable by keyboard -->
+			<pre tabindex="0" class="mt-1.5 overflow-x-auto rounded bg-black/5 p-2 dark:bg-white/10">{JSON.stringify(CLARITY_MCP_CONFIG, null, 2)}</pre>
+			<p class="mt-1.5">Then ask the app to sign in to Microsoft Clarity. That sign-in stays between the app and Microsoft: SEOConsole never sees it. Clarity's server runs on your own computer, so add it in a desktop app such as Claude Desktop or VS Code, or in Claude Code.</p>
+			<p class="mt-1.5"><code>get_clarity_project</code> gives the app the site's Clarity project id and, for search pages with rage or dead clicks, ready <code>list-session-recordings</code> arguments.</p>
+		</details>
 	</section>
 </div>
 
