@@ -1,5 +1,5 @@
 import { runClarityScan } from './clarityscan';
-import { CLARITY_REFRESH_MS } from './clarity';
+import { CLARITY_FRESH_MS, CLARITY_REFRESH_MS } from './clarity';
 import { db } from './db';
 import { config } from './config';
 import { pacificToday } from './dates';
@@ -70,9 +70,41 @@ export function queueDepth() {
 	return { waiting: waiting.length, active: active.size };
 }
 
-export function enqueueSiteSync(siteId: number, mode: 'incremental' | 'auto' = 'auto'): boolean {
+type SyncedLink = Exclude<LinkKind, 'openseo'>;
+
+/**
+ * The linked sources a "sync this site now" refreshes after Search Console: Bing, GA4 and Tag Manager always, Clarity only when its
+ * last sync is older than CLARITY_FRESH_MS. A younger one would spend no Clarity calls (syncClarity skips fresh data) but would still
+ * re-run the Clarity page scan for nothing.
+ */
+export function linksToRefresh(siteId: number, now = Date.now()): SyncedLink[] {
+	const links = siteLinks(siteId);
+	return (['bing', 'ga4', 'gtm', 'clarity'] as const).filter((k) => {
+		const l = links[k];
+		if (!l) return false;
+		return k !== 'clarity' || !l.last_sync_at || now - l.last_sync_at >= CLARITY_FRESH_MS;
+	});
+}
+
+/**
+ * Search Console now, then the site's linked sources (linksToRefresh), each as its own job with its own quota rules. Returns whether
+ * the Search Console job was queued and which linked sources will follow. If a Search Console sync is already running, they are
+ * queued straight away.
+ */
+export function enqueueSiteAndLinks(siteId: number): { started: boolean; linked: SyncedLink[] } {
+	const linked = linksToRefresh(siteId);
+	const thenLinks = () => {
+		for (const k of linksToRefresh(siteId)) enqueueLinkSync(siteId, k);
+	};
+	const started = enqueueSiteSync(siteId, 'auto', thenLinks);
+	if (!started) thenLinks();
+	return { started, linked };
+}
+
+export function enqueueSiteSync(siteId: number, mode: 'incremental' | 'auto' = 'auto', then?: () => void): boolean {
 	const queued = enqueue(`site:${siteId}`, async () => {
-		const r = await syncSite(siteId, { mode });
+		// `then` runs once this pass has finished, whether it succeeded or not (a linked source does not depend on Search Console).
+		const r = await syncSite(siteId, { mode }).finally(() => then?.());
 		// Keep walking back through history without waiting for the next scheduler tick.
 		// Deferred: while this job runs its own key is still active, so re-queueing now would be dropped as a duplicate.
 		if (mode === 'auto' && !r.backfillDone) setTimeout(() => enqueueSiteSync(siteId, 'auto'), 0);

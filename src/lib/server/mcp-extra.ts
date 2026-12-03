@@ -19,7 +19,7 @@ import { actionsFor, actionStates, setActionState } from './actions';
 import { createTest, suggestControlMatched, testsByAnnotation } from './seotests';
 import { isAssistant } from './llmtests';
 import { AI_ASSISTANTS } from '../ai';
-import { afterSitemapRead, enqueueGa4Pages, enqueueLinkSync, enqueueSiteSync } from './jobs';
+import { afterSitemapRead, enqueueGa4Pages, enqueueLinkSync, enqueueSiteAndLinks, enqueueSiteSync } from './jobs';
 import { pauseDuplicateTagsViaGtm, planDuplicateFix } from './gtmwrite';
 import { syncSitemapUrls } from './sitemapcov';
 import { submitUrls } from './indexnow';
@@ -420,13 +420,14 @@ const writeTools: Tool[] = [
 	}),
 	w({
 		name: 'sync_site',
-		description: 'Ask SEOConsole to pull the latest data for a site now (Search Console, then its linked Bing, GA4 and Clarity). It runs in the background; check get_site_settings for when it finishes. Allowed once every 5 minutes per site.',
+		description: 'Pull the latest data for a site now: Search Console, then its linked Bing, GA4, Tag Manager and Clarity (if older than 8 hours). Runs in the background; get_site_settings shows when it finishes. Once every 5 minutes per site.',
 		schema: siteArg,
 		run: (a, sites) => {
 			const site = resolveSite(sites, a.site);
 			const left = cooldown('sync_site', site.id, 5 * 60_000);
 			if (left) throw new Error(`A sync for this site was asked for less than 5 minutes ago. Try again in about ${wait(left)} minute${wait(left) === 1 ? '' : 's'}.`);
-			return { ok: true, started: enqueueSiteSync(site.id, 'auto'), note: 'If started is false, a sync for this site is already running.' };
+			const { started, linked } = enqueueSiteAndLinks(site.id);
+			return { ok: true, started, linkedSourcesQueued: linked, note: 'If started is false, a Search Console sync for this site is already running; the linked sources are queued anyway.' };
 		}
 	}),
 	w({
