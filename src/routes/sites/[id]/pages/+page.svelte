@@ -68,7 +68,7 @@
 			: []),
 		...(data.sources.ai.hasData
 			? [
-					{ key: 'aiSessions', label: 'Sessions', type: 'int' as const, deltaKey: 'aiSessionsD', title: 'GA4 sessions that came from an AI assistant (ChatGPT, Perplexity, Gemini, Claude, Copilot) and landed on this page, with the change against the previous period', ...AI },
+					{ key: 'aiSessions', label: 'Sessions', type: 'int' as const, deltaKey: 'aiSessionsD', title: 'GA4 sessions that came from an AI assistant (ChatGPT, Perplexity, Gemini, Claude, Copilot, Meta AI) and landed on this page, with the change against the previous period', ...AI },
 					{ key: 'aiEngaged', label: 'Engaged', type: 'pct' as const, title: 'Share of those AI-assistant sessions that GA4 counted as engaged', ...AI },
 					{ key: 'aiTop', label: 'Top assistant', type: 'text' as const, title: 'The assistant that sent the most sessions to this page', ...AI }
 				]

@@ -7,7 +7,7 @@ import { liftTestCalibrated, MIN_CONTROL_PRE, MIN_POST_DAYS, MIN_TREATMENT_PRE, 
 
 /**
  * LLM tests: the same before/after comparison against control pages as an ordinary SEO test, measured on GA4 sessions that arrived
- * from AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot) instead of Search Console clicks. AI traffic is usually small,
+ * from AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot, Meta AI) instead of Search Console clicks. AI traffic is usually small,
  * so the answer often has to be "too little AI traffic to tell", with the smallest change the test could have seen; that is said
  * plainly rather than dressed up as "no effect". GA4 only sees assistants that send a referrer; the rest land in Direct.
  */

@@ -1,6 +1,6 @@
 /** Which AI assistant a GA4 session source belongs to. */
 
-export const AI_ASSISTANTS = ['ChatGPT', 'Perplexity', 'Gemini', 'Claude', 'Copilot'] as const;
+export const AI_ASSISTANTS = ['ChatGPT', 'Perplexity', 'Gemini', 'Claude', 'Copilot', 'Meta AI'] as const;
 export type Assistant = (typeof AI_ASSISTANTS)[number];
 
 const RULES: [Assistant, RegExp][] = [
@@ -8,7 +8,8 @@ const RULES: [Assistant, RegExp][] = [
 	['Perplexity', /^(perplexity\.ai|perplexity)$|\.perplexity\.ai$/],
 	['Gemini', /^(gemini\.google\.com|bard\.google\.com|gemini)$/],
 	['Claude', /^(claude\.ai|claude)$|\.claude\.ai$/],
-	['Copilot', /^(copilot\.microsoft\.com|copilot\.cloud\.microsoft|copilot)$/]
+	['Copilot', /^(copilot\.microsoft\.com|copilot\.cloud\.microsoft|copilot)$/],
+	['Meta AI', /^(meta\.ai|l\.meta\.ai)$/] // l.meta.ai: Meta AI's outbound link host (GA4 files it under Referral)
 ];
 
 /**
@@ -23,4 +24,4 @@ export function assistantOf(source: string): Assistant | null {
 }
 
 /** RE2 pattern for GA4's PARTIAL_REGEXP filter, matching the same families as assistantOf. */
-export const GA4_SOURCE_PATTERN = 'chatgpt\\.com|chat\\.openai\\.com|perplexity|gemini\\.google\\.com|bard\\.google\\.com|claude\\.ai|copilot\\.microsoft\\.com|copilot\\.cloud\\.microsoft|^(chatgpt|gemini|claude|copilot)$';
+export const GA4_SOURCE_PATTERN = 'chatgpt\\.com|chat\\.openai\\.com|perplexity|gemini\\.google\\.com|bard\\.google\\.com|claude\\.ai|copilot\\.microsoft\\.com|copilot\\.cloud\\.microsoft|meta\\.ai|^(chatgpt|gemini|claude|copilot)$';
