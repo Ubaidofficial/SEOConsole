@@ -234,7 +234,8 @@ describe('the Agents page and the tool list', () => {
 		// Raised from 53,000 to 56,000 for seven tools at once (alerts, rank tracking, keyword buckets, update impact, not-found pages, track_queries, close_alert; about 2.8 KB after trimming).
 		// Raised from 56,000 to 57,000 for create_content_brief (about 0.4 KB) and the agent status, outcomes and health additions to existing tools.
 		// Raised from 57,000 to 60,500 for the four live GA4 tools (run_ga4_report, run_ga4_realtime_report, get_ga4_fields, get_ga4_property; about 3.4 KB after trimming).
-		expect(text.length, `tools/list is ${text.length} bytes`).toBeLessThan(60_500);
+		// Raised from 60,500 to 61,500 for set_enhanced_measurement (GA4 Enhanced measurement switches, about 0.6 KB after trimming).
+		expect(text.length, `tools/list is ${text.length} bytes`).toBeLessThan(61_500);
 		for (const t of tools) {
 			// get_opportunities lists every kind of finding it can return, so it is the one long definition
 			const long = t.name === 'get_opportunities';
