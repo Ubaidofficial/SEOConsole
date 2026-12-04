@@ -28,6 +28,7 @@ import { checkUrls, hostAllowed, pagesToCheck } from './onpage';
 import { linksFor } from './links';
 import { applyKeyEvent, planKeyEvent } from './keyevents';
 import { planSetup, runSetup, type SetupPlan } from './setup';
+import { checkSwitches, enhancedMeasurement } from './ga4measurement';
 import { checkLiveScript } from './gtmlive';
 import { discoverSiteEvents } from './keyevents';
 import { parseScope } from '../experiments';
@@ -524,6 +525,21 @@ const writeTools: Tool[] = [
 			const r = await pauseDuplicateTagsViaGtm(site.id, mode);
 			if (r.ok) enqueueLinkSync(site.id, 'gtm');
 			return { ...r, check: r.ok && r.published ? 'Open Preview in Tag Manager and confirm one Google tag fires per page; unpausing the tag undoes this.' : undefined };
+		}
+	}),
+	w({
+		name: 'set_enhanced_measurement',
+		description: 'GA4 Enhanced measurement of the site\'s web stream. settings: switches stream (main), outboundClicks, scrolls, siteSearch, videoEngagement, fileDownloads, pageChanges, formInteractions → true/false. mode preview (default) or apply.',
+		schema: { ...siteArg, settings: { type: 'object' }, measurementId: { type: 'string' }, mode: { type: 'string', enum: ['preview', 'apply'] } },
+		run: async (a, sites) => {
+			const site = resolveSite(sites, a.site);
+			const settings = checkSwitches(a.settings);
+			if ('error' in settings) throw new Error(String(settings.error));
+			if (a.mode != null && a.mode !== 'preview' && a.mode !== 'apply') throw new Error('`mode` must be preview or apply.');
+			const r = await enhancedMeasurement(site.id, { settings, measurementId: a.measurementId ? String(a.measurementId) : undefined, apply: a.mode === 'apply' });
+			if (r.needsGrant) return { ...r, fix: 'The owner must allow SEOConsole to edit GA4 once (Connect page, Set up GA4 & Tag Manager).' };
+			if (r.ok && !r.applied && Object.keys(r.changes ?? {}).length) return { ...r, next: 'Call again with mode apply to make these changes.' };
+			return { ...r, ...(r.applied ? { check: 'New events reach GA4 Realtime within minutes and reports within a day.' } : {}) };
 		}
 	}),
 	w({
