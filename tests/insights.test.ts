@@ -408,7 +408,9 @@ describe('AI assistant traffic from GA4', () => {
 		expect(assistantOf('gemini.google.com')).toBe('Gemini');
 		expect(assistantOf('claude.ai')).toBe('Claude');
 		expect(assistantOf('copilot.microsoft.com')).toBe('Copilot');
-		for (const s of ['google', 'bing', '(direct)', 'newsletter', 'facebook.com', '']) expect(assistantOf(s), s).toBeNull();
+		expect(assistantOf('meta.ai')).toBe('Meta AI');
+		expect(assistantOf('l.meta.ai')).toBe('Meta AI'); // Meta AI's outbound link host, seen in a real GA4 property
+		for (const s of ['google', 'bing', '(direct)', 'newsletter', 'facebook.com', 'l.facebook.com', 'metamask.io', 'about.meta.com', '']) expect(assistantOf(s), s).toBeNull();
 	});
 	it('sends a regex filter on session source, merges query-string variants and drops unrecognised rows', async () => {
 		globalThis.__openSiteConsoleDb = openDb(':memory:');

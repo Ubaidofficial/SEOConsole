@@ -138,7 +138,7 @@ export async function organicGoogleLanding(accountId: number, property: string, 
 export interface Ga4Ai { assistant: Assistant; page: string; sessions: number; engagedSessions: number; keyEvents: number }
 
 /**
- * Sessions that arrived from AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot), by landing page. Sources are
+ * Sessions that arrived from AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot, Meta AI), by landing page. Sources are
  * picked with a regular-expression filter and then named by `assistantOf`; rows it does not recognise are dropped.
  */
 export async function aiAssistantTraffic(accountId: number, property: string, startDate: string, endDate: string, http: HttpOptions = {}): Promise<Ga4Ai[]> {

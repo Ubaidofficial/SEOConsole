@@ -649,7 +649,7 @@ const TOOLS: Tool[] = [
 	},
 	{
 		name: 'get_ai_traffic',
-		description: 'GA4 sessions that arrived from AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot) in a window: totals per assistant, share of all sessions and the landing pages they reach. Found by referrer name, so an assistant that sends no referrer appears as Direct and is not counted.',
+		description: 'GA4 sessions from AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot, Meta AI) in a window: totals per assistant, share of all sessions and the landing pages they reach. Found by referrer name, so an assistant that sends no referrer appears as Direct and is not counted.',
 		schema: { ...siteArg, ...daysArg, limit: { type: 'integer' } },
 		run: (a, sites) => {
 			const site = resolveSite(sites, a.site);
@@ -826,7 +826,7 @@ const TOOLS: Tool[] = [
 	},
 	{
 		name: 'get_performance',
-		description: `Search performance for one site by ONE dimension (query, page, country, device or date), over any date range, optionally compared with another and filtered by country, device, text, regex or exclusion. Dates YYYY-MM-DD; compare "previous" = the equally long window before, "custom" = compare_start/compare_end. Rows leave out anonymised queries, so they do not sum to \`totals\`.`,
+		description: `Search performance for one site by ONE dimension (query, page, country, device or date), any date range, optionally compared and filtered by country, device, text, regex or exclusion. Dates YYYY-MM-DD; compare "previous" = the equal window before, "custom" = compare_start/compare_end. Rows except unfiltered dates omit anonymised queries, so undercount \`totals\`.`,
 		schema: {
 			...siteArg,
 			dimension: { type: 'string', enum: ['query', 'page', 'country', 'device', 'date'], description: 'default query' },
@@ -878,13 +878,17 @@ const TOOLS: Tool[] = [
 			const notes = [...w.notes];
 			if (!site.backfill_done && site.backfilled_to && w.main.start < site.backfilled_to) notes.push(`History before ${site.backfilled_to} is still downloading, so the start of this window is incomplete.`);
 			const dimKey = dim as 'query' | 'page' | 'country' | 'device' | 'date';
-			const now = performanceBy(site.id, w.main.start, w.main.end, dimKey, f);
+			// Unfiltered dates come from the stored daily totals: query-level rows leave out anonymised queries, which on a small
+			// site can be every click (days showing 0 while the window's total is not).
+			const perf = (start: string, end: string) =>
+				dimKey === 'date' && !filtered ? dailySeries(site.id, start, end, false).map((r) => ({ key: r.date, clicks: r.clicks, impressions: r.impressions, position: r.position })) : performanceBy(site.id, start, end, dimKey, f);
+			const now = perf(w.main.start, w.main.end);
 			let comparison: { available: boolean; start: string; end: string; reason?: string } | null = null;
 			let rows: Joined[] | null = null;
 			if (w.compare) {
 				const covers = historyCoversPrevious(site, w.compare.start);
 				comparison = covers ? { available: true, ...w.compare } : { available: false, ...w.compare, reason: `Stored history does not yet reach back to ${w.compare.start} (it is still downloading), so no change is claimed.` };
-				if (covers) rows = joinWindows(now, performanceBy(site.id, w.compare.start, w.compare.end, dimKey, f));
+				if (covers) rows = joinWindows(now, perf(w.compare.start, w.compare.end));
 			}
 			const base: Joined[] = rows ?? now.map((r) => ({ ...r, prev: null, clicksChange: null, impressionsChange: null, positionChange: null }));
 			const requested = String(a.sort ?? (dim === 'date' ? 'key' : 'clicks'));
@@ -896,6 +900,7 @@ const TOOLS: Tool[] = [
 			const total = !filtered ? summary(site.id, w.main.start, w.main.end) : null;
 			const totalPrev = !filtered && comparison?.available ? summary(site.id, w.compare!.start, w.compare!.end) : null;
 			if (!filtered && dim !== 'date') notes.push('Rows are query-level data and leave out anonymised queries, so they add up to less than `totals`.');
+			if (filtered && dim === 'date') notes.push('With a filter, dates come from query-level data and leave out anonymised queries, so they can be lower than the site\'s daily totals.');
 			return {
 				site: displayName(site.site_url),
 				dimension: dim,

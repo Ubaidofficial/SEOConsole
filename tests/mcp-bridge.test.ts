@@ -114,6 +114,15 @@ describe('MCP bridge tools on demo data', () => {
 		expect(sum(only)).toBeLessThanOrEqual(country.rows[0].clicks);
 		const dates = (await call(key, 'get_performance', { site: '1', dimension: 'date', days: 7 })).data;
 		expect(dates.rows.map((x: { date: string }) => x.date)).toEqual([...dates.rows.map((x: { date: string }) => x.date)].sort()); // chronological
+		// unfiltered date rows are the site's daily totals, anonymised queries included, so they add up to `totals`
+		expect(sum(dates)).toBe(dates.totals.clicks);
+		const site = getSite(1)!;
+		const day = dates.rows[0].date as string;
+		expect(dates.rows[0].clicks).toBe(summary(site.id, day, day).clicks);
+		// filtered date rows come from query-level detail and say so
+		const mobileDates = (await call(key, 'get_performance', { site: '1', dimension: 'date', days: 7, device: 'mobile' })).data;
+		expect(mobileDates.totals).toBeNull();
+		expect(mobileDates.notes.join(' ')).toMatch(/anonymised/);
 	});
 	it('text filters are literal: a % or _ matches only itself', async () => {
 		const r = await call(key, 'get_performance', { site: '1', query_contains: '%' });

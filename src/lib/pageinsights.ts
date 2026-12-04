@@ -51,7 +51,7 @@ export interface PageSources {
 	bingPrev: Vol[] | null;
 	ga4: Ga4Page[] | null;
 	ga4Prev: Ga4Page[] | null;
-	/** GA4 sessions from AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot) by landing page */
+	/** GA4 sessions from AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot, Meta AI) by landing page */
 	ai: AiPage[] | null;
 	/** null when the previous window is not stored (or had no AI sessions to compare with): no change is claimed */
 	aiPrev: AiPage[] | null;
