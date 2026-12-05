@@ -2,7 +2,8 @@
 	import Explainer from '$lib/components/Explainer.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
-	import { CalendarClock, ExternalLink, Copy } from '@lucide/svelte';
+	import { CalendarClock, ExternalLink, Copy, ScanSearch } from '@lucide/svelte';
+	import { page } from '$app/state';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
@@ -151,7 +152,9 @@
 			<p class="mb-2 text-xs text-muted-foreground">Asking Google about these would not help: something stops them being indexed.</p>
 			<ShowMore items={q.problems} limit={5} noun="URLs">
 				{#snippet children(rows)}
-					<ul class="divide-y text-sm">{#each rows as it (it.url)}<li class="py-1.5"><span class="pii block truncate font-medium" title={it.url}>{short(it.url)}</span><div class="text-xs text-warn">{it.reason}</div></li>{/each}</ul>
+					<ul class="divide-y text-sm">{#each rows as it (it.url)}<li class="flex items-center gap-2 py-1.5"><div class="min-w-0 flex-1"><span class="pii block truncate font-medium" title={it.url}>{short(it.url)}</span><div class="text-xs text-warn">{it.reason}</div></div>
+						<a class="btn btn-ghost btn-xs shrink-0" href="/sites/{page.params.id}/inspect?url={encodeURIComponent(it.url)}" title="Ask Google what it sees on this page now"><ScanSearch class="size-3" /><span class="hidden sm:inline">Inspect</span></a>
+						<a class="btn btn-ghost btn-xs shrink-0 !px-1.5" href={it.url} target="_blank" rel="noreferrer noopener" aria-label="Open the page"><ExternalLink class="size-3" /></a></li>{/each}</ul>
 				{/snippet}
 			</ShowMore>
 		</section>

@@ -6,6 +6,7 @@
 	import DataTable from '$lib/components/DataTable.svelte';
 	import Dumbbell from '$lib/components/viz/Dumbbell.svelte';
 	import DecayMap from '$lib/components/viz/DecayMap.svelte';
+	import FindingButtons from '$lib/components/FindingButtons.svelte';
 	import { page } from '$app/state';
 	let { data } = $props();
 	const yoy = $derived(data.mode === 'yoy');
@@ -55,4 +56,6 @@
 	<DecayMap weeks={data.map.weeks} rows={data.map.rows} />
 </details>
 {/if}
-<DataTable rows={data.rows} {cols} sortKey="lostClicks"  empty="No significant decay. Nothing lost more than 25% with statistical confidence." />
+<DataTable rows={data.rows} {cols} sortKey="lostClicks" empty="No significant decay. Nothing lost more than 25% with statistical confidence.">
+	{#snippet rowActions(r)}<FindingButtons siteId={Number(page.params.id)} key={r.key} status={r.state} page={r.page} />{/snippet}
+</DataTable>

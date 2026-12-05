@@ -8,6 +8,7 @@
 	import CountUp from '$lib/components/CountUp.svelte';
 	import { Zap, ArrowRight } from '@lucide/svelte';
 	import { page } from '$app/state';
+	import FindingButtons from '$lib/components/FindingButtons.svelte';
 	import { fmtInt, fmtCompact } from '$lib/format';
 	let { data } = $props();
 	const base = $derived(`/sites/${page.params.id}`);
@@ -92,6 +93,7 @@
 										<div class="pii truncate text-sm" title={r.label}>{r.label}</div>
 										<div class="pii truncate text-[11px] text-muted-foreground" title={r.detail}>{r.detail}</div>
 									</div>
+									{#if r.key || r.query}<FindingButtons siteId={Number(page.params.id)} key={r.key ?? null} status={r.state} query={r.query ?? null} page={r.href ?? null} />{/if}
 									<div class="w-24 shrink-0 text-right sm:w-28">
 										<div class="tnum text-sm font-medium">{r.gain == null ? '–' : fmtInt(r.gain)}</div>
 										{#if r.gain != null}<div class="mt-0.5 h-1.5 w-full rounded-full bg-muted" aria-hidden="true"><div class="ml-auto h-full rounded-full" style="width:{Math.max(3, (r.gain / maxGain) * 100)}%; background:{COLOR[g.key] ?? 'var(--chart-1)'}"></div></div>{/if}

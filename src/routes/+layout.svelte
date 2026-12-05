@@ -77,8 +77,8 @@
 		['/sitemaps', 'Sitemaps', MapIcon, 'All sitemaps across your sites, with their health'],
 		['/updates', 'Google updates', ChartLine, 'Ranking updates, marked on every chart'],
 		['/connect', 'Connect', Plug, 'Link GA4, Bing, Tag Manager, Clarity and more'],
-		['/agent', 'Agent', Compass, 'A daily brief per site, and changes it proposes for you to approve'],
-		['/agents', 'MCP', Bot, 'Let Claude, ChatGPT or Cursor read your data'],
+		['/agent', 'Daily agent', Compass, 'A daily brief per site, and changes it proposes for you to approve'],
+		['/agents', 'AI connectors (MCP)', Bot, 'Let Claude, ChatGPT or Cursor read your data'],
 		['/accounts', 'Accounts', Users, 'The Google accounts that sync your sites'],
 		['/team', 'Team', UserCog, 'Who can see and change what'],
 		['/waitlist', 'Waitlist', ClipboardList, 'People waiting for the hosted plan, from seoconsole.app']

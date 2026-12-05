@@ -10,7 +10,8 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
-	import { Copy, Check, Undo2, Network, LoaderCircle, Unlink, Link } from '@lucide/svelte';
+	import { Copy, Check, Undo2, Network, LoaderCircle, Unlink, Link, Eye, FileText } from '@lucide/svelte';
+	import { page as pg } from '$app/state';
 	import { ago, fmtInt, shortUrl } from '$lib/format';
 	let { data, form } = $props();
 
@@ -163,10 +164,14 @@
 		{#snippet children(rows)}
 		<div class="mt-3 overflow-x-auto">
 			<table class="w-full text-sm">
-				<thead><tr><th class="th">Page</th><th class="th text-right">Impressions</th><th class="th text-right">Clicks</th><th class="th">Crawled</th></tr></thead>
+				<thead><tr><th class="th">Page</th><th class="th text-right">Impressions</th><th class="th text-right">Clicks</th><th class="th">Crawled</th><th class="th relative"><span class="sr-only">Actions</span></th></tr></thead>
 				<tbody>
 					{#each rows as o (o.page)}
-						<tr><td class="td pii max-w-96 truncate" title={o.page}>{shortUrl(o.page)}</td><td class="td tnum cellbar text-right" style="--w:{o.impressions / maxOrphanImpr}">{fmtInt(o.impressions)}</td><td class="td tnum text-right">{fmtInt(o.clicks)}</td><td class="td text-xs text-muted-foreground">{o.crawled ? 'yes' : 'no'}</td></tr>
+						<tr><td class="td pii max-w-96 truncate" title={o.page}>{shortUrl(o.page)}</td><td class="td tnum cellbar text-right" style="--w:{o.impressions / maxOrphanImpr}">{fmtInt(o.impressions)}</td><td class="td tnum text-right">{fmtInt(o.clicks)}</td><td class="td text-xs text-muted-foreground">{o.crawled ? 'yes' : 'no'}</td>
+							<td class="td w-px whitespace-nowrap"><span class="inline-flex gap-1">
+								<form method="POST" action="/sites/{pg.params.id}/indexing?/watchAdd" use:enhance><input type="hidden" name="urls" value={o.page} /><button class="btn btn-ghost btn-xs !px-2" title="Watch it: the indexing monitor checks it with Google before anything else"><Eye class="size-3" /><span class="hidden lg:inline">Watch</span></button></form>
+								<a class="btn btn-ghost btn-xs !px-2" href="/sites/{pg.params.id}/brief?page={encodeURIComponent(o.page)}" title="A content brief for this page, with the searches it shows for: useful anchor text for links to it"><FileText class="size-3" /><span class="hidden lg:inline">Brief</span></a>
+							</span></td></tr>
 					{/each}
 				</tbody>
 			</table>

@@ -10,9 +10,17 @@
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import { page } from '$app/state';
-	import { Newspaper, Target, Unlink, FileX, ChartLine, CircleCheck, ShieldCheck, Gauge } from '@lucide/svelte';
+	import { Newspaper, Target, Unlink, FileX, ChartLine, CircleCheck, ShieldCheck, Gauge, Copy, Search } from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
 	import { fmtCompact, fmtInt, fmtPct, shortUrl } from '$lib/format';
 	let { data, form } = $props();
+	/** The site's host, for a Google search limited to it (finding the page a broken address meant). */
+	const host = $derived(data.site.url.startsWith('sc-domain:') ? data.site.url.slice(10) : (() => { try { return new URL(data.site.url).hostname; } catch { return ''; } })());
+	const meantSearch = (path: string) => `https://www.google.com/search?q=${encodeURIComponent(`site:${host} ${path.replace(/[/_.-]+/g, ' ').replace(/\b(html?|php|aspx?)\b/g, '').trim()}`)}`;
+	async function copyNotFound() {
+		const lines = data.notFound.rows.map((r) => r.path).join('\n');
+		try { await navigator.clipboard.writeText(lines); toast.success(`Copied ${data.notFound.rows.length} addresses`); } catch { toast.error('Copy failed: your browser blocked the clipboard.'); }
+	}
 	const pub = $derived(data.publishing);
 	const n = $derived(data.niche);
 	const l = $derived(data.links);
@@ -231,14 +239,18 @@
 									<td class="td tnum cellbar !py-1.5 text-right" style="--w:{r.views / maxNotFoundViews}">{r.views}</td>
 									<td class="td tnum !py-1.5 text-right" title={r.assistants.join(', ')}>{r.ai || '–'}{#if r.assistants.length} <span class="text-xs text-muted-foreground">{r.assistants.join(', ')}</span>{/if}</td>
 									<td class="td !py-1.5 text-xs text-muted-foreground">{[r.inSearch ? 'Google' : '', r.inSitemap ? 'sitemap' : ''].filter(Boolean).join(', ') || 'neither'}</td>
-									<td class="td !py-1.5 text-xs">{#if r.likelyInvented}<StatusPill tone="bad">likely made up by AI: redirect it</StatusPill>{:else if r.inSitemap}<StatusPill tone="warn">in a sitemap: fix or remove</StatusPill>{/if}</td>
+									<td class="td !py-1.5 text-xs whitespace-nowrap">{#if r.likelyInvented}<StatusPill tone="bad">likely made up by AI: redirect it</StatusPill>{:else if r.inSitemap}<StatusPill tone="warn">in a sitemap: fix or remove</StatusPill>{/if}
+										{#if host}<a class="btn btn-ghost btn-xs ml-1 !px-1.5" href={meantSearch(r.path)} target="_blank" rel="noreferrer noopener" title="Search Google for the page on this site it probably meant, to redirect to"><Search class="size-3" /><span class="hidden lg:inline">Find the page it meant</span></a>{/if}</td>
 								</tr>
 							{/each}
 						</tbody>
 					</table></div>
 				{/snippet}
 			</ShowMore>
-			<p class="mt-2 text-xs text-muted-foreground">“Likely made up” means an AI assistant sent visits here and neither Google nor a sitemap has ever known the address. Redirect it to the page it meant.</p>
+			<div class="mt-2 flex flex-wrap items-start gap-2">
+				<p class="min-w-0 flex-1 text-xs text-muted-foreground">“Likely made up” means an AI assistant sent visits here and neither Google nor a sitemap has ever known the address. Redirect it to the page it meant.</p>
+				<button type="button" class="btn btn-xs shrink-0" onclick={copyNotFound}><Copy class="size-3" />Copy all {data.notFound.rows.length} addresses</button>
+			</div>
 		{/if}
 	</section>
 </div>
