@@ -8,6 +8,8 @@ import { listTracked, rankSeries, type RankDay } from './ranktrack';
 import { addDays, type Period } from './dates';
 import { ALERT_KINDS, ALERT_WINDOWS, MAX_CUSTOM_ALERTS, SCOPE_LABEL, alertKind, clampThreshold, countChangeReal, pctOf, ruleText, type AlertKind, type ScopeKind } from '../alerts';
 import { pagePath } from '../rules';
+import { detectAnomalies } from '../analytics';
+import { updateImpacts } from './updateimpact';
 import { safeRegex } from '../trends';
 import { chatSafe } from '../digest';
 import { mailConfig, parseRecipients, sendMail } from './mail';
@@ -189,6 +191,18 @@ function trackedFalls(siteId: number, r: AlertRule, end: string): { tracked: num
 	return { tracked: qs.length, fell };
 }
 
+/**
+ * Days between `start` and `end` whose clicks were unusually low for their weekday and at least `pct`% under it, newest first; null
+ * when there is not yet the ten weeks of daily totals the baseline needs.
+ */
+export function unusualDays(siteId: number, start: string, end: string, pct: number) {
+	const series = dailySeries(siteId, addDays(end, -(7 * 10 + 30)), end).map((d) => ({ date: d.date, value: d.clicks }));
+	if (series.filter((d) => d.value > 0).length < 70) return null;
+	return detectAnomalies(series, { minChange: pct / 100 })
+		.filter((a) => a.direction === 'drop' && a.date >= start && a.date <= end)
+		.sort((a, b) => b.date.localeCompare(a.date));
+}
+
 /** What a counting rule (top10_lost, top3_new, pages_drop) counts: the searches or pages it caught, biggest first. */
 function countHits(rd: Reader, r: AlertRule, p: Period): { dim: 'query' | 'page'; hits: Item[]; nowBy: Map<string, Item>; prevBy: Map<string, Item> } | null {
 	const prefer = r.kind === 'pages_drop' ? 'page' : 'query';
@@ -224,6 +238,16 @@ export function evaluateRule(rd: Reader, r: AlertRule, nowMs = Date.now()): Verd
 		return { fire: true, title, detail: `Search Console reports errors in ${bad.length} of ${rep.sitemaps.length} sitemap${rep.sitemaps.length === 1 ? '' : 's'}: ${each}${bad.length > 3 ? '…' : ''}. Open the sitemap in Search Console for what each error is.` };
 	}
 
+	if (r.kind === 'update_hurt') {
+		// Judged the same way as Diagnose's update list: clicks per day after the rollout against before, beyond noise, the site's
+		// own trend and last year's pattern. A correlation in time, not proof.
+		const since = addDays(p.end, -42);
+		const hurt = updateImpacts(site).filter((u) => u.verdict === 'hurt' && u.end && u.end >= since && u.change != null && -u.change * 100 >= r.threshold);
+		if (!hurt.length) return no();
+		const u = hurt.sort((a, b) => b.end!.localeCompare(a.end!))[0];
+		return { fire: true, title, detail: `Clicks per day fell ${Math.round(-u.change! * 100)}% after “${u.name}” (finished ${u.end}), beyond normal variation, the trend before and last year’s pattern. A correlation in time, not proof: check Diagnose before changing anything.` };
+	}
+
 	if (r.kind === 'deindexed') {
 		const uniq = [...new Set(deindexedSince(site.id, nowMs - r.windowDays * 86_400_000).map((u) => u.url))];
 		return uniq.length >= r.threshold ? { fire: true, title, detail: `${uniq.length} page${uniq.length === 1 ? '' : 's'} dropped out of Google’s index in the last ${r.windowDays} days: ${list(uniq.slice(0, 3), 'page')}${uniq.length > 3 ? '…' : ''}` } : no();
@@ -234,6 +258,16 @@ export function evaluateRule(rd: Reader, r: AlertRule, nowMs = Date.now()): Verd
 		if (!t) return no('no tracked searches');
 		const fell = t.fell.map((f) => `“${short(f.query)}” ${f.before.toFixed(1)} → ${f.now == null ? 'not shown' : f.now.toFixed(1)}`);
 		return fell.length ? { fire: true, title, detail: `${fell.length} tracked search${fell.length === 1 ? '' : 'es'} fell over the ${span}: ${fell.slice(0, 4).join('; ')}${fell.length > 4 ? '…' : ''}` } : no();
+	}
+
+	if (r.kind === 'unusual_day') {
+		// The same weekday-aware check as the Overview's anomaly list, run over enough history for its 8-week baseline; a day counts
+		// only when it is also at least the rule's percentage under that weekday's usual clicks.
+		const days = unusualDays(site.id, p.start, p.end, r.threshold);
+		if (days == null) return no('not enough history for a weekday baseline yet');
+		if (!days.length) return no();
+		const each = days.slice(0, 3).map((a) => `${a.date}: ${fmt(a.value)} clicks against about ${fmt(a.expected)} usual (${Math.round(a.deltaPct * 100)}%)`).join('; ');
+		return { fire: true, title, detail: `${days.length === 1 ? 'One day' : `${days.length} days`} in the last ${r.windowDays} came in far under what that weekday usually brings: ${each}${days.length > 3 ? '…' : ''}. Check for an outage, a tracking or robots change, or a release that day.` };
 	}
 
 	if (!historyCoversPrevious(site, p.prevStart)) return no('previous period not downloaded yet');
@@ -478,6 +512,7 @@ export interface AlertTrend { label: string; values: (number | null)[]; split: n
 const TREND_OF: Partial<Record<AlertKind, { label: string; pick: (d: { clicks: number; impressions: number; position: number }) => number | null; lowerIsBetter?: boolean }>> = {
 	clicks_drop: { label: 'Clicks', pick: (d) => d.clicks },
 	clicks_rise: { label: 'Clicks', pick: (d) => d.clicks },
+	unusual_day: { label: 'Clicks', pick: (d) => d.clicks },
 	impressions_drop: { label: 'Impressions', pick: (d) => d.impressions },
 	ctr_drop: { label: 'Click rate', pick: (d) => (d.impressions ? d.clicks / d.impressions : null) },
 	position_drop: { label: 'Average position', pick: (d) => (d.impressions && d.position ? d.position : null), lowerIsBetter: true }
@@ -512,6 +547,7 @@ export function alertTrends(alerts: Pick<AlertEvent, 'id' | 'siteId' | 'ruleId' 
 export const ALERT_FIX: Record<AlertKind, { group: string; tab: string; action: string }> = {
 	clicks_drop: { group: 'Clicks', tab: '/diagnose', action: 'Open Diagnose' },
 	clicks_rise: { group: 'Clicks', tab: '/trends', action: 'Open Trends' },
+	unusual_day: { group: 'Clicks', tab: '/diagnose', action: 'Open Diagnose' },
 	impressions_drop: { group: 'Impressions', tab: '/diagnose', action: 'Open Diagnose' },
 	position_drop: { group: 'Position', tab: '/diagnose', action: 'Open Diagnose' },
 	ctr_drop: { group: 'Click rate', tab: '/diagnose', action: 'Open Diagnose' },
@@ -521,6 +557,7 @@ export const ALERT_FIX: Record<AlertKind, { group: string; tab: string; action: 
 	deindexed: { group: 'Indexing', tab: '/inspect', action: 'Inspect' },
 	tracked_drop: { group: 'Rank tracking', tab: '/rank', action: 'Open Rank tracking' },
 	sitemap_errors: { group: 'Sitemaps', tab: '/sitemaps', action: 'Open Sitemaps' },
+	update_hurt: { group: 'Google updates', tab: '/diagnose', action: 'Open Diagnose' },
 	gsc_message: { group: 'Search Console message', tab: '', action: 'Open in Search Console' },
 	access_lost: { group: 'Search Console access', tab: '', action: 'Open Connect' }
 };

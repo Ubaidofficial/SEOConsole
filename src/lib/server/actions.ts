@@ -11,6 +11,7 @@ import { comparability, urlClassesReport } from './insights';
 import { trackingHealth } from './tracking';
 import { recentEvents } from './indexmon';
 import { storedChecks } from './onpage';
+import { testFromDone } from './donetests';
 import { sitemapCoverage } from './sitemapcov';
 import { requestQueue } from './requestindex';
 import { submissionStatus } from './submission';
@@ -561,9 +562,11 @@ export function setActionState(siteId: number, key: string, state: 'done' | 'sno
 	if (state === 'done') {
 		try {
 			const site = allSites({ includeHidden: true }).find((s) => s.id === siteId);
-			if (site) recordDone(site, key, actionsFor(site).find((a) => a.key === key));
+			const item = site ? actionsFor(site).find((a) => a.key === key) : undefined;
+			if (site) recordDone(site, key, item);
+			if (site) testFromDone(site, key, item?.title);
 		} catch {
-			/* the outcome is a bonus; the mark itself has been saved */
+			/* the outcome and the test are a bonus; the mark itself has been saved */
 		}
 	}
 }

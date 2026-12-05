@@ -7,6 +7,8 @@
  */
 export type AlertKind =
 	| 'clicks_drop'
+	/** one day far under what that weekday usually brings (the Overview's anomaly check), even when the week as a whole looks fine */
+	| 'unusual_day'
 	| 'impressions_drop'
 	| 'position_drop'
 	| 'ctr_drop'
@@ -17,6 +19,8 @@ export type AlertKind =
 	| 'clicks_rise'
 	| 'top3_new'
 	| 'sitemap_errors'
+	/** a Google ranking update that finished in the last six weeks and likely cost clicks (src/lib/server/updateimpact.ts) */
+	| 'update_hurt'
 	/** not a rule: a Search Console email forwarded to the inbound endpoint (src/lib/server/gscmail.ts) */
 	| 'gsc_message'
 	/** not a rule: raised by the property sync when Google stops listing a site for its account (see setSearchConsoleAccess) */
@@ -42,6 +46,7 @@ export interface AlertKindInfo {
 
 export const ALERT_KINDS: AlertKindInfo[] = [
 	{ kind: 'clicks_drop', label: 'Clicks falling', rule: 'Clicks fell by {t}% or more', unit: '%', threshold: 25, window: 7, positive: false, scopable: true, builtinOn: true },
+	{ kind: 'unusual_day', label: 'Unusual day', rule: 'A day’s clicks came in {t}% or more under what that weekday usually brings', unit: '%', threshold: 40, window: 7, positive: false, scopable: false, builtinOn: true },
 	{ kind: 'impressions_drop', label: 'Impressions falling', rule: 'Impressions fell by {t}% or more', unit: '%', threshold: 30, window: 7, positive: false, scopable: true, builtinOn: true },
 	{ kind: 'position_drop', label: 'Average position worse', rule: 'Average position got worse by {t} places or more', unit: 'places', threshold: 3, window: 7, positive: false, scopable: true, builtinOn: true },
 	{ kind: 'ctr_drop', label: 'Click rate falling', rule: 'Click-through rate fell by {t} percentage points or more', unit: 'pp', threshold: 1, window: 28, positive: false, scopable: true, builtinOn: true },
@@ -49,6 +54,7 @@ export const ALERT_KINDS: AlertKindInfo[] = [
 	{ kind: 'pages_drop', label: 'Pages losing clicks', rule: '{t} or more pages each lost half their clicks (10+ clicks before)', unit: 'count', threshold: 3, window: 28, positive: false, scopable: true, builtinOn: true },
 	{ kind: 'deindexed', label: 'Pages leaving Google', rule: '{t} or more watched pages dropped out of Google’s index', unit: 'count', threshold: 1, window: 7, positive: false, scopable: false, builtinOn: true },
 	{ kind: 'sitemap_errors', label: 'Sitemap errors', rule: 'Search Console reports {t} or more errors in the site’s sitemaps', unit: 'count', threshold: 1, window: 7, positive: false, scopable: false, builtinOn: true, noWindow: true },
+	{ kind: 'update_hurt', label: 'Google update likely hurt', rule: 'A Google update that finished in the last six weeks likely cost {t}% or more of clicks', unit: '%', threshold: 10, window: 7, positive: false, scopable: false, builtinOn: true, noWindow: true },
 	{ kind: 'tracked_drop', label: 'Tracked searches falling', rule: 'A tracked search fell {t} places or more, or left the top 10', unit: 'places', threshold: 3, window: 7, positive: false, scopable: false, builtinOn: true },
 	{ kind: 'clicks_rise', label: 'Clicks rising', rule: 'Clicks rose by {t}% or more', unit: '%', threshold: 25, window: 7, positive: true, scopable: true, builtinOn: true },
 	{ kind: 'top3_new', label: 'New top-3 searches', rule: '{t} or more searches reached the top 3', unit: 'count', threshold: 3, window: 7, positive: true, scopable: true, builtinOn: true }

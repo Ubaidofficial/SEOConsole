@@ -1,7 +1,8 @@
 import { db, audit } from './db';
 import type { SiteRow } from './clients';
 import { addDays } from './dates';
-import { periodFor, siteEnd } from './queries';
+import { brandTerms, periodFor, siteEnd } from './queries';
+import { isBranded } from '../analytics';
 import { bucketTracked } from './groups';
 import { POSITION_BUCKETS } from '../plan';
 
@@ -217,12 +218,37 @@ export function rankReport(site: Pick<SiteRow, 'id' | 'synced_through'>, days: n
 	};
 }
 
-/** Searches worth tracking that are not tracked yet: the biggest by impressions on page one or two in the last 28 days. */
-export function trackSuggestions(site: Pick<SiteRow, 'id' | 'synced_through'>, limit = 20): { query: string; impressions: number; position: number }[] {
+/**
+ * Searches worth tracking that are not tracked yet: the biggest by impressions on page one or two in the last 28 days, leaving out
+ * searches for the site's own name (they rank first anyway, so following them says little). `minPosition` skips the ones already at
+ * the very top.
+ */
+export function trackSuggestions(site: Pick<SiteRow, 'id' | 'synced_through' | 'brand_terms' | 'site_url'>, limit = 20, o: { minPosition?: number } = {}): { query: string; impressions: number; position: number }[] {
 	const p = periodFor(site, 28);
 	const have = new Set(listTracked(site.id).map((t) => t.query));
+	const terms = brandTerms(site);
 	const rows = db()
 		.prepare('SELECT query, SUM(impressions) impressions, SUM(position * impressions) / SUM(impressions) position FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY query HAVING SUM(impressions) > 0 ORDER BY impressions DESC LIMIT ?')
-		.all(site.id, p.start, p.end, limit * 4) as { query: string; impressions: number; position: number }[];
-	return rows.filter((r) => !have.has(r.query) && r.position <= 20.5).slice(0, limit);
+		.all(site.id, p.start, p.end, limit * 8) as { query: string; impressions: number; position: number }[];
+	const min = (o.minPosition ?? 1) - 0.5;
+	return rows.filter((r) => !have.has(r.query) && r.position <= 20.5 && r.position >= min && !isBranded(r.query, terms)).slice(0, limit);
+}
+
+/** How many searches a site starts tracking by itself. */
+export const AUTO_TRACK = 10;
+/**
+ * Once per site, when nothing is tracked yet: start tracking its biggest non-brand searches at positions 3 to 20, where a move up or
+ * down matters most. It never runs again for that site, so a search someone removes stays removed. Returns how many were added.
+ */
+export function autoTrack(site: Pick<SiteRow, 'id' | 'synced_through' | 'brand_terms' | 'site_url'>): number {
+	const key = `rank_autotrack:${site.id}`;
+	if (db().prepare('SELECT 1 FROM kv WHERE key = ?').get(key)) return 0;
+	const done = () => db().prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(key, String(Date.now()));
+	if (listTracked(site.id).length) return (done(), 0);
+	const picks = trackSuggestions(site, AUTO_TRACK, { minPosition: 3 });
+	if (!picks.length) return 0; // no data yet: try again after the next sync
+	const r = trackQueries(site.id, picks.map((x) => x.query));
+	done();
+	if (r.added) audit('rank tracking: searches added automatically', { siteId: site.id, detail: String(r.added) });
+	return r.added;
 }

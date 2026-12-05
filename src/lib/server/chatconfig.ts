@@ -14,6 +14,7 @@
  * `openai` together with CHAT_BASE_URL is read as `custom`, which is how the setting was first written.
  */
 import { env } from './config';
+import { storedKeyFor } from './storedkeys';
 import { CHAT_PROVIDER_IDS, providerById, validModelName, type ChatProviderChoice, type ChatProviderDef } from '../chatproviders';
 
 export interface ResolvedProvider {
@@ -73,6 +74,14 @@ function resolve(def: ChatProviderDef, isDefault: boolean): ResolvedProvider | n
 		if (k) {
 			apiKey = k;
 			keyName = 'CHAT_API_KEY';
+		}
+	}
+	// A key an admin pasted in the app, for the default provider only, when the environment has none.
+	if (!apiKey && isDefault && def.id !== 'custom') {
+		const k = storedKeyFor(def.id);
+		if (k) {
+			apiKey = k;
+			keyName = 'the key saved in the app';
 		}
 	}
 	const model = env(modelEnv(def.id)).trim() || (isDefault ? env('CHAT_MODEL').trim() : '') || def.defaultModel || '';

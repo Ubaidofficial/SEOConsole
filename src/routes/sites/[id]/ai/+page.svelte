@@ -11,6 +11,9 @@
 	import { ENGINE_LABEL } from '$lib/aivis';
 	let { data, form } = $props();
 	const r = $derived(data.report);
+	/** The prompt box, so a suggested question can be added to it with one click before pressing Add. */
+	let draft = $state('');
+	const addDraft = (q: string) => (draft = draft.split('\n').some((l) => l.trim().toLowerCase() === q.toLowerCase()) ? draft : (draft.trim() ? draft.trimEnd() + '\n' : '') + q);
 	const pct = (x: number) => `${Math.round(x * 100)}%`;
 	const usd = (x: number, digits: number) => '$' + x.toFixed(digits);
 	const maxMention = $derived(Math.max(0.0001, ...r.summary.voice.map((v) => v.mentionShare)));
@@ -155,10 +158,16 @@
 {/if}
 
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-	<form id="add-prompts" method="POST" action="?/addPrompts" use:enhance class="card scroll-mt-20 p-3 text-sm">
+	<form id="add-prompts" method="POST" action="?/addPrompts" use:enhance={() => async ({ result, update }) => { await update(); if (result.type === 'success') draft = ''; }} class="card scroll-mt-20 p-3 text-sm">
 		<label class="grid gap-1.5 text-xs font-medium text-muted-foreground">Add prompts, one per line (up to {r.limits.maxPrompts} per site)
-			<textarea class="input min-h-20 py-2 text-foreground" name="prompts" placeholder="best garden tools for a small yard&#10;is greenleaf or acme better for beginners?"></textarea>
+			<textarea class="input min-h-20 py-2 text-foreground" name="prompts" bind:value={draft} placeholder="best garden tools for a small yard&#10;is greenleaf or acme better for beginners?"></textarea>
 		</label>
+		{#if data.suggestions.length}
+			<div class="mt-2">
+				<p class="mb-1 text-xs text-muted-foreground">Questions people already find you for on Google (click to add):</p>
+				<div class="flex flex-wrap gap-1.5">{#each data.suggestions as sg (sg.prompt)}<button type="button" class="chip pii" title="{sg.impressions.toLocaleString('en-US')} impressions in 90 days" onclick={() => addDraft(sg.prompt)}><Plus class="size-3" aria-hidden="true" />{sg.prompt}</button>{/each}</div>
+			</div>
+		{/if}
 		<button class="btn btn-sm mt-2"><Plus class="size-3.5" />Add</button>
 	</form>
 	<form method="POST" action="?/competitors" use:enhance class="card p-3 text-sm">

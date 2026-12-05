@@ -116,17 +116,24 @@
 		{#snippet children(rows)}
 			<div class="overflow-x-auto">
 				<table class="w-full">
-					<thead><tr><th class="th">Update</th><th class="th">Type</th><th class="th">Started</th><th class="th">Finished</th><th class="th text-right" title="Days from start to finish">Days</th><th class="th">Source</th><th class="th relative"><span class="sr-only">Actions</span></th></tr></thead>
+					<thead><tr><th class="th">Update</th><th class="th">Type</th><th class="th">Started</th><th class="th">Finished</th><th class="th text-right" title="Days from start to finish">Days</th><th class="th" title="Sites where clicks per day likely rose or fell after it finished, beyond normal variation, the trend before and last year’s pattern">Your sites</th><th class="th">Source</th><th class="th relative"><span class="sr-only">Actions</span></th></tr></thead>
 					<tbody>
 						{#each rows as u (u.id)}
 							<tr>
 								<td class="td !py-2 font-medium">{u.name}</td><td class="td !py-2 text-xs"><span class="inline-flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full" style="background:{colorOf(u.kind)}" aria-hidden="true"></span>{u.kind}</span></td>
 								<td class="td tnum !py-2 whitespace-nowrap text-xs">{u.begin}</td><td class="td tnum !py-2 whitespace-nowrap text-xs">{#if u.end}{u.end}{:else}<StatusPill tone="info" pulse>rolling out</StatusPill>{/if}</td>
 								<td class="td tnum !py-2 text-right text-xs text-muted-foreground">{Math.round(((u.end ? at(u.end) : today) - at(u.begin)) / DAY) + 1}</td>
+								<td class="td !py-2 text-xs">
+									{#if data.impact[u.id]}{@const im = data.impact[u.id]}
+										{#if im.hurt.length}<span class="text-bad">hurt</span> {#each im.hurt.slice(0, 2) as h, i (h.id)}{i ? ', ' : ''}<a class="pii underline" href="/sites/{h.id}/diagnose" title="{Math.round(h.change * 100)}% clicks per day after it">{h.name}</a>{/each}{#if im.hurt.length > 2} +{im.hurt.length - 2}{/if}{/if}
+										{#if im.helped.length}<span class="whitespace-nowrap {im.hurt.length ? 'ml-1' : ''}"><span class="text-good">helped</span> {im.helped.length}</span>{/if}
+										{#if !im.hurt.length && !im.helped.length}<span class="text-muted-foreground">no clear effect on {im.judged}</span>{/if}
+									{:else}<span class="text-muted-foreground">–</span>{/if}
+								</td>
 								<td class="td !py-2 text-xs text-muted-foreground">{u.source === 'google' ? 'Google' : 'added by hand'}</td>
 								<td class="td !py-2 text-right">{#if u.source === 'manual'}<form method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={u.id} /><ConfirmButton title="Remove this update?" description="Only your own entry is removed." confirmLabel="Remove">Remove</ConfirmButton></form>{/if}</td>
 							</tr>
-						{:else}<tr><td class="td" colspan="7"><EmptyState compact icon={ChartLine} title="No updates stored yet." text="Check Google now to read the recent ones from Google's Search Status Dashboard." /></td></tr>{/each}
+						{:else}<tr><td class="td" colspan="8"><EmptyState compact icon={ChartLine} title="No updates stored yet." text="Check Google now to read the recent ones from Google's Search Status Dashboard." /></td></tr>{/each}
 					</tbody>
 				</table>
 			</div>
