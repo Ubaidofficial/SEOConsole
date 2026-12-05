@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { hubStatus } from '$lib/server/indexhub';
 import type { Actions, PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
 import { config } from '$lib/server/config';
@@ -16,6 +17,7 @@ export const load: PageServerLoad = ({ params }) => {
 	const site = getSite(Number(params.id))!;
 	const hosts = getKey(site.id) ? hostStatuses(site) : [];
 	return {
+		hub: hubStatus(site.id),
 		readOnly: config.readOnly,
 		maxUrls: MAX_SUBMIT_URLS,
 		maxDrip: MAX_DRIP_DAYS,

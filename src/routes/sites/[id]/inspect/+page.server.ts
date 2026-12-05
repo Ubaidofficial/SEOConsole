@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { hubStatus } from '$lib/server/indexhub';
 import type { Actions, PageServerLoad } from './$types';
 import { clientForSite } from '$lib/server/clients';
 import { db } from '$lib/server/db';
@@ -15,7 +16,7 @@ interface Row { url: string; fetched_at: number; result: string }
 
 export const load: PageServerLoad = ({ params }) => {
 	const rows = db().prepare('SELECT url, fetched_at, result FROM url_inspections WHERE site_id = ? ORDER BY fetched_at DESC LIMIT 200').all(Number(params.id)) as Row[];
-	return { results: rows.map((r) => ({ url: r.url, at: r.fetched_at, r: JSON.parse(r.result) as InspectionResult & { error?: string } })) };
+	return { hub: hubStatus(Number(params.id)), results: rows.map((r) => ({ url: r.url, at: r.fetched_at, r: JSON.parse(r.result) as InspectionResult & { error?: string } })) };
 };
 
 export const actions: Actions = {

@@ -6,7 +6,8 @@
 	import { ChevronDown, House, RefreshCw, Settings, Sparkles } from '@lucide/svelte';
 	import SiteSwitcher from '$lib/components/SiteSwitcher.svelte';
 	import PeriodPicker from '$lib/components/PeriodPicker.svelte';
-	import { SITE_PRIMARY_TABS, SITE_SOURCE_TABS, SITE_TABS, SITE_TAB_GROUPS, SOURCE_LINK } from '$lib/explain';
+	import { INDEXING_HUB, SITE_PRIMARY_TABS, SITE_SOURCE_TABS, SITE_TABS, SITE_TAB_GROUPS, SOURCE_LINK } from '$lib/explain';
+	import IndexingNav from '$lib/components/IndexingNav.svelte';
 	const tabOf = (t: string) => SITE_TABS.find(([p]) => p === t)!;
 	import Delta from '$lib/components/Delta.svelte';
 	import KpiSpark from '$lib/components/viz/KpiSpark.svelte';
@@ -39,7 +40,11 @@
 	/** A tab from under More that is open right now is shown in the row too, so you can always see where you are. */
 	const sourceTabs = SITE_SOURCE_TABS as readonly string[];
 	const inRow = [...(SITE_PRIMARY_TABS as readonly string[]), ...sourceTabs];
-	const activeExtra = $derived(SITE_TABS.map(([t]) => t as string).find((t) => t !== '' && isActive(t) && !inRow.includes(t)) ?? null);
+	/** The six indexing pages are one tab, Indexing, with their own row of links under the toolbar (IndexingNav). */
+	const HUB: string[] = INDEXING_HUB.map(([t]) => t);
+	const inHub = $derived(HUB.some((t) => isActive(t)));
+	const tabOn = (t: string) => (t === '/indexing' ? inHub : isActive(t));
+	const activeExtra = $derived(SITE_TABS.map(([t]) => t as string).find((t) => t !== '' && isActive(t) && !inRow.includes(t) && !HUB.includes(t)) ?? null);
 	/** A source tab whose source is not connected for this site: a hollow dot, and the tab opens on its Connect prompt. */
 	const unlinked = (t: string) => !!SOURCE_LINK[t] && !data.linked[SOURCE_LINK[t]];
 	/**
@@ -180,7 +185,8 @@
 {#snippet tabBadges(t: string)}{#if t === '/actions' && data.actionBadge.open}<span class="ml-1.5 inline-grid min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold {data.actionBadge.blocking ? 'bg-[color:var(--bad)] text-white' : 'bg-muted text-muted-foreground'}" title="{data.actionBadge.open} open{data.actionBadge.blocking ? ', ' + data.actionBadge.blocking + ' blocking' : ''}">{data.actionBadge.open}</span>{/if}{#if SOURCE_LINK[t]}{#if unlinked(t)}<span class="ml-1 text-muted-foreground" title="Not connected: open the tab to connect it">○</span>{:else}<span class="ml-1 text-good" title="connected">●</span>{/if}{/if}{/snippet}
 {#snippet tab(t: string)}
 	{@const [, label, about] = tabOf(t)}
-	<a href="{base}{t}?days={data.days}" title={about} aria-current={isActive(t) ? 'page' : undefined} class="-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] transition-colors duration-150 {isActive(t) ? 'border-[color:var(--link)] font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}">{@render tabLogo(t)}{label}{@render tabBadges(t)}</a>
+	<a href="{base}{t}?days={data.days}" title={about} aria-current={tabOn(t) ? 'page' : undefined} class="-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] transition-colors duration-150 {tabOn(t) ? 'border-[color:var(--link)] font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}">{@render tabLogo(t)}{label}{@render tabBadges(t)}</a>
 {/snippet}
 
+{#if inHub}<IndexingNav {base} days={data.days} hub={(page.data as { hub?: import('$lib/server/indexhub').HubStatus }).hub ?? null} />{/if}
 {#key page.url.pathname + '|' + (page.url.searchParams.get('view') ?? '')}<div class="page-in">{@render children()}</div>{/key}

@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { hubStatus } from '$lib/server/indexhub';
 import type { Actions, PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
 import { REQUEST_COOLDOWN_DAYS, buildQueue, dismissRequests, markRequested, requestQueue, setAutoBuild } from '$lib/server/requestindex';
@@ -6,7 +7,7 @@ import { webhook } from '$lib/server/digest';
 
 export const load: PageServerLoad = ({ params }) => {
 	const site = getSite(Number(params.id))!;
-	return { queue: requestQueue(site.id), cooldownDays: REQUEST_COOLDOWN_DAYS, auto: !!site.request_auto, webhookSet: !!webhook().url };
+	return { hub: hubStatus(site.id), queue: requestQueue(site.id), cooldownDays: REQUEST_COOLDOWN_DAYS, auto: !!site.request_auto, webhookSet: !!webhook().url };
 };
 
 const urlsOf = (f: FormData) => f.getAll('url').map(String).filter(Boolean);

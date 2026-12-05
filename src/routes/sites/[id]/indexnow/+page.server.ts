@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { hubStatus } from '$lib/server/indexhub';
 import type { Actions, PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
 import { audit } from '$lib/server/db';
@@ -7,7 +8,7 @@ import { createKey, getKey, indexNowStatus, recentSitemapUrls, removedUrls, setA
 
 export const load: PageServerLoad = ({ params }) => {
 	const site = getSite(Number(params.id))!;
-	return { status: indexNowStatus(site), presets: { recent: recentSitemapUrls(site.id, pacificToday()).length, removed: removedUrls(site).length } };
+	return { hub: hubStatus(site.id), status: indexNowStatus(site), presets: { recent: recentSitemapUrls(site.id, pacificToday()).length, removed: removedUrls(site).length } };
 };
 
 const summarise = (r: SubmitResult) => {

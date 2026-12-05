@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { hubStatus } from '$lib/server/indexhub';
 import type { Actions, PageServerLoad } from './$types';
 import { clientForSite, getSite } from '$lib/server/clients';
 import { config } from '$lib/server/config';
@@ -16,11 +17,12 @@ export const load: PageServerLoad = async ({ params }) => {
 	const robots = robotsReport(site);
 	// Sitemaps the daily read found on the site while Search Console listed none (not submitted unless the site opted in).
 	const found = foundSitemaps(site.id);
-	if (['siteUnverifiedUser', 'none'].includes(site.permission)) return { sitemaps: [], error: 'This property is not verified for this account.', lastmod, robots, found: null };
+	const hub = hubStatus(site.id);
+	if (['siteUnverifiedUser', 'none'].includes(site.permission)) return { sitemaps: [], error: 'This property is not verified for this account.', lastmod, robots, found: null, hub };
 	try {
-		return { sitemaps: await client.listSitemaps(site.site_url), error: null, lastmod, robots, found };
+		return { sitemaps: await client.listSitemaps(site.site_url), error: null, lastmod, robots, found, hub };
 	} catch (e) {
-		return { sitemaps: [], error: e instanceof Error ? e.message : 'Could not load sitemaps', lastmod, robots, found };
+		return { sitemaps: [], error: e instanceof Error ? e.message : 'Could not load sitemaps', lastmod, robots, found, hub };
 	}
 };
 
