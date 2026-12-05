@@ -105,7 +105,7 @@
 		<input type="checkbox" class="size-4 cursor-pointer" checked={allShownPicked} indeterminate={!allShownPicked && shown.some((a) => picked.has(pickId(a)))} onchange={(e) => shown.forEach((a) => toggle(picked, pickId(a), e.currentTarget.checked))} aria-label="Select all shown" title="Select all shown" />
 		<span class="mr-1 text-sm"><b>{rows.length}</b> {rows.length === data.open.length ? 'open' : `of ${data.open.length}`}</span>
 		<button class="chip {only === 'blocking' ? 'chip-on' : ''}" onclick={() => (only = only === 'blocking' ? 'all' : 'blocking')} disabled={!blocking}>Blocking ({blocking})</button>
-		<button class="chip {only === 'quick' ? 'chip-on' : ''}" onclick={() => (only = only === 'quick' ? 'all' : 'quick')} disabled={!quick} title="Low-effort items that are not blocking">Quick wins ({quick})</button>
+		<button class="chip {only === 'quick' ? 'chip-on' : ''}" onclick={() => (only = only === 'quick' ? 'all' : 'quick')} disabled={!quick} title="Low-effort items that are not blocking: minutes each">Low effort ({quick})</button>
 		{#if types.length > 1}
 			<label class="ml-1 flex items-center gap-1.5 text-xs text-muted-foreground">Kind
 				<select class="input !h-7 !py-0 text-xs" bind:value={type}>

@@ -132,10 +132,10 @@
 			{#if data.plan.blocking.length}
 				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold text-bad">Fix first</h3><span class="text-xs text-muted-foreground">These stop the site earning, or stop you measuring it.</span></div><PlanList items={data.plan.blocking} tone="bad" max={planMax} /></div>
 			{/if}
-			<!-- Quick wins and bigger opportunities side by side on wide screens, so the plan reads in one screen -->
+			<!-- Low-effort items and bigger opportunities side by side on wide screens, so the plan reads in one screen -->
 			<div class="grid grid-cols-1 gap-5 {data.plan.quick.length && data.plan.bigger.length ? 'xl:grid-cols-2' : ''}">
 			{#if data.plan.quick.length}
-				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold">Quick wins</h3><span class="text-xs text-muted-foreground">Small edits, usually minutes each.</span></div><PlanList items={data.plan.quick} start={data.plan.blocking.length + 1} max={planMax} /></div>
+				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold">Low effort</h3><span class="text-xs text-muted-foreground">Small edits, usually minutes each.</span></div><PlanList items={data.plan.quick} start={data.plan.blocking.length + 1} max={planMax} /></div>
 			{/if}
 			{#if data.plan.bigger.length}
 				<div><div class="mb-1.5 flex flex-wrap items-baseline gap-x-2"><h3 class="text-sm font-semibold">Bigger opportunities</h3><span class="text-xs text-muted-foreground">More work each, for more clicks.</span></div><PlanList items={data.plan.bigger} start={data.plan.blocking.length + data.plan.quick.length + 1} max={planMax} /></div>

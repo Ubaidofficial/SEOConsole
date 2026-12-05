@@ -2,7 +2,7 @@ import { CircleAlert, Gem, Link, ListChecks, Search, ShieldAlert, Sparkles, Tren
 
 /**
  * A colour and icon per kind of finding, so a list can be scanned by kind: red for things that are broken, amber for losses, blue for
- * growth, green for quick fixes, grey for the rest. Shared by the action cards, the compact rows and the Actions summary.
+ * growth, green for edits to the site (titles, links, sitemaps), grey for the rest. Shared by the action cards, the compact rows and the Actions summary.
  */
 export type Family = 'red' | 'amber' | 'blue' | 'green' | 'gray';
 
@@ -20,6 +20,6 @@ export const FAMILIES: { key: Family; label: string; color: string }[] = [
 	{ key: 'red', label: 'Broken', color: 'var(--bad)' },
 	{ key: 'amber', label: 'Losing clicks', color: 'var(--warn)' },
 	{ key: 'blue', label: 'Growth', color: 'var(--link)' },
-	{ key: 'green', label: 'Quick fixes', color: 'var(--good)' },
+	{ key: 'green', label: 'Site edits', color: 'var(--good)' },
 	{ key: 'gray', label: 'Other', color: 'var(--muted-foreground)' }
 ];

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Explainer from '$lib/components/Explainer.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { Check, Send, X } from '@lucide/svelte';
@@ -88,6 +87,8 @@
 	<p>One place to tell the search engines that accept it about new or changed pages. <b class="text-foreground">Google has no "request indexing" button for ordinary pages that a tool can press</b>:
 		for Google, keep your sitemap current (below), then watch whether each page got indexed in the table at the bottom. Google's Indexing API exists, but Google documents it for <b>job-posting and livestream pages only</b>, so every other page is refused, not sent.
 		A channel saying <i>accepted</i> means it received the URL, not that the page is indexed.</p>
+	<p><b class="text-foreground">The queue.</b> URLs that do not fit a channel's daily limit, or that you chose to spread over several days, wait in the queue and go automatically (every 15 minutes the server looks; the app must be running). Anything still unsent 7 days after it was due is dropped, and the log says so. The Google inspection limit is the figure Google documents as I understand it: verify it if it matters to you.</p>
+	<p><b class="text-foreground">After sending.</b> Each accepted URL is checked with Google again at day {data.recheckDays.join(', ')} automatically (and sits on the indexing monitor's watch list until then). "Not indexed" soon after sending is normal: Google decides on its own time, and the reason (such as "Crawled – currently not indexed") shows in the table at the bottom once it is inspected.</p>
 </PageHeader>
 {#if verdict}<Verdict tone={verdict.tone} text={verdict.text} detail={verdict.detail} />{/if}
 
@@ -217,9 +218,7 @@
 			<form method="POST" action="?/clearQueue" use:enhance={run} class="ml-auto"><button class="btn btn-sm" disabled={busy || data.readOnly}>Clear the queue</button></form>
 		{:else}<span class="text-muted-foreground">Nothing is waiting in the queue.</span>{/if}
 	</div>
-	<Explainer lead="Over-limit or spread-out URLs wait here and go automatically.">
-	<p>URLs that do not fit a channel's daily limit, or that you chose to spread over several days, wait here and go automatically (every 15 minutes the server looks; the app must be running). Anything still unsent 7 days after it was due is dropped, and the log says so. The Google inspection limit is the figure Google documents as I understand it: verify it if it matters to you.</p>
-</Explainer>
+	<p class="mt-2 text-xs text-muted-foreground">Over-limit or spread-out URLs wait here and go automatically.</p>
 </section>
 
 <section class="card p-4">
@@ -273,7 +272,5 @@
 	{/snippet}
 	</ShowMore>
 	{/if}
-	<Explainer lead="Each accepted URL is re-checked with Google at day 1, 3 and 5.">
-	<p>Each accepted URL is checked with Google again at day {data.recheckDays.join(', ')} automatically (and sits on the indexing monitor's watch list until then). "Not indexed" soon after sending is normal: Google decides on its own time, and the reason (such as "Crawled – currently not indexed") shows here once it is inspected.</p>
-</Explainer>
+	<p class="mt-2 text-xs text-muted-foreground">Each accepted URL is re-checked with Google at day {data.recheckDays.join(', ')}.</p>
 </section>

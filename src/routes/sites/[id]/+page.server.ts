@@ -5,7 +5,7 @@ import { getSite } from '$lib/server/clients';
 import { addDays } from '$lib/server/dates';
 import { cardTraffic } from '$lib/server/traffic';
 import { linksFor } from '$lib/server/links';
-import { anonymisedShare, annotationsFor, brandTerms, dailySeries, experiment, historyCoversPrevious, periodFor, topQueries } from '$lib/server/queries';
+import { anonymisedShare, annotationsFor, brandTerms, dailySeries, experiment, historyCoversPrevious, periodFor } from '$lib/server/queries';
 import { isBranded } from '$lib/analytics';
 import { detectAnomalies, relativeLift } from '$lib/analytics';
 import { db, audit } from '$lib/server/db';
@@ -15,28 +15,33 @@ import { createTest, evaluateTestCached, mainResult, suggestControlMatched, test
 import { queueFor } from '$lib/server/actions';
 import { planFrom, positionBuckets } from '$lib/plan';
 import { hourlyReport } from '$lib/server/hourly';
-import { aiVisits, brandByDay, bucketPanel, countries, devices, movers, newAndLost } from '$lib/server/overview';
+import { aiVisits, brandByDay, bucketPanel, countries, devices, movers, newAndLost, periodQueries, periodSplit, weeklyQueryTotals, type QueryTotal } from '$lib/server/overview';
 import { ga4 as ga4Summary } from '$lib/server/dashboard';
 
 /**
  * Clicks from searches that contain the brand against all the others, now and in the period before. Non-brand clicks are the ones
  * SEO work moves; brand clicks follow brand demand. Only counts queries Google lists (anonymised ones cannot be classed).
  */
-function brandSplit(site: Parameters<typeof brandTerms>[0] & { id: number; backfill_done: number; backfilled_to: string | null }, p: { start: string; end: string; prevStart: string; prevEnd: string }) {
+function brandSplit(site: Parameters<typeof brandTerms>[0], q: { now: QueryTotal[]; prev: QueryTotal[] | null }) {
 	const terms = brandTerms(site);
 	if (!terms.length) return null;
-	const sum = (start: string, end: string) => {
+	const sum = (rows: QueryTotal[]) => {
 		let brand = 0, other = 0;
-		for (const r of topQueries(site.id, start, end, {}, 50_000)) isBranded(r.query, terms) ? (brand += r.clicks) : (other += r.clicks);
+		for (const r of rows) isBranded(r.query, terms) ? (brand += r.clicks) : (other += r.clicks);
 		return { brand, other };
 	};
-	return { now: sum(p.start, p.end), prev: historyCoversPrevious(site as never, p.prevStart) ? sum(p.prevStart, p.prevEnd) : null, terms };
+	return { now: sum(q.now), prev: q.prev ? sum(q.prev) : null, terms };
 }
 
 export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const { days } = await parent();
 	const site = getSite(Number(params.id))!;
 	const period = periodFor(site, days);
+	// The period's searches, and its countries and devices, are read once here and shared by the panels below.
+	const pq = periodQueries(site, period);
+	const split = periodSplit(site, period);
+	const weekly = weeklyQueryTotals(site.id, period.end, 12);
+	const minImp = Math.max(5, Math.round((days / 28) * 10));
 	// Anomaly baseline needs weeks of history before the period, so look further back.
 	const long = dailySeries(site.id, addDays(period.end, -(days + 90)), period.end);
 	const anomalies = detectAnomalies(long.map((d) => ({ date: d.date, value: d.clicks })))
@@ -75,18 +80,17 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		changelogAuto: !!site.changelog_auto,
 		plan: planFrom(queueFor(site, days)),
 		health: healthScore(queueFor(site).open),
-		brand: brandSplit(site, period),
+		brand: brandSplit(site, pq),
 		// where the site's searches rank now, and in the period before (only when that period is really stored)
 		positions: {
-			now: positionBuckets(topQueries(site.id, period.start, period.end, {}, 50_000), Math.max(5, Math.round((days / 28) * 10))),
-				prev: historyCoversPrevious(site, period.prevStart) ? positionBuckets(topQueries(site.id, period.prevStart, period.prevEnd, {}, 50_000), Math.max(5, Math.round((days / 28) * 10))) : null,
-				// the same buckets week by week for the last 12 weeks, oldest first; weeks before the stored history starts are left out
-				weeks: Array.from({ length: 12 }, (_, i) => {
-					const end = addDays(period.end, -7 * (11 - i));
-					const start = addDays(end, -6);
-					return { start, end, counts: positionBuckets(topQueries(site.id, start, end, {}, 50_000), 3) };
-				}).filter((w) => w.counts.some((c) => c > 0))
-			},
+			now: positionBuckets(pq.now, minImp),
+			prev: pq.prev ? positionBuckets(pq.prev, minImp) : null,
+			// the same buckets week by week for the last 12 weeks, oldest first; weeks before the stored history starts are left out
+			weeks: Array.from({ length: 12 }, (_, i) => {
+				const end = addDays(period.end, -7 * (11 - i));
+				return { start: addDays(end, -6), end, counts: positionBuckets(weekly.get(11 - i) ?? [], 3) };
+			}).filter((w) => w.counts.some((c) => c > 0))
+		},
 		annotationTests,
 		series: dailySeries(site.id, period.start, period.end),
 		// the period before, day by day, for the dashed line under this one (only when that period is really stored)
@@ -113,13 +117,13 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		anonShare: anonymisedShare(site.id, period.start, period.end),
 		// the panels under the plan
 		panels: {
-			queries: movers(site, period, 'query'),
+			queries: movers(site, period, 'query', 8, pq),
 			pages: movers(site, period, 'page'),
-			newLost: newAndLost(site, period),
-			devices: devices(site, period),
+			newLost: newAndLost(site, period, 5, pq),
+			devices: devices(site, period, split),
 			brandDays: brandByDay(site, period),
 			buckets: bucketPanel(site, period, days),
-			countries: countries(site, period),
+			countries: countries(site, period, split),
 			// GA4: AI-assistant visits, channels and key events, when GA4 is linked and has synced
 			ga4: (() => {
 				if (!linksFor(site.id).ga4) return { linked: false as const };

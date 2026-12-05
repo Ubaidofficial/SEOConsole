@@ -453,14 +453,33 @@ html[data-privacy='on'] .pii {
 /* Touch screens: small chips, sort buttons and icon links get a finger-sized hit area without changing the layout. */
 @media (pointer: coarse) {
 	.chip,
-	.tap {
+	.tap,
+	.seg-item,
+	summary {
 		position: relative;
 	}
 	.chip::after,
-	.tap::after {
+	.tap::after,
+	.seg-item::after {
 		content: '';
 		position: absolute;
 		inset: -8px -4px;
+	}
+	/* a one-line toggle: reach a little above and below the text, never sideways into the content it opens */
+	summary::after {
+		content: '';
+		position: absolute;
+		inset: -6px 0;
+	}
+	/* links in table cells are often truncated (overflow hidden clips a pseudo-element): grow the box itself, not the row */
+	td a {
+		padding-block: 5px;
+		margin-block: -5px;
+	}
+	/* checkboxes in lists: a 24 px target without moving the row around them */
+	input[type='checkbox'] {
+		transform: scale(1.5);
+		transform-origin: center;
 	}
 }
 

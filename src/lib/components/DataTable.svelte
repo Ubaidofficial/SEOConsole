@@ -32,6 +32,8 @@
 		siteId?: (row: Row) => number | null | undefined;
 		/** Text to show for a link column instead of the address (the link still goes to the address). */
 		display?: (row: Row) => string;
+		/** false: left out on a phone-width screen, so the columns that matter fit without scrolling sideways (still in the CSV). */
+		phone?: boolean;
 	}
 
 	let {
@@ -208,7 +210,7 @@
 			{/if}
 			<tr>
 				{#each cols as c, ci}
-					<th class="th" class:text-right={numeric(c)} style="{tint(c)}{edge(ci)}" aria-sort={sortKey === c.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+					<th class="th {c.phone === false ? 'max-sm:hidden' : ''}" class:text-right={numeric(c)} style="{tint(c)}{edge(ci)}" aria-sort={sortKey === c.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
 						<Tip interactive text={c.title ?? COLUMN_HINT[c.label] ?? ''}><button class="tap inline-flex items-center gap-1 rounded-sm font-medium transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 {sortKey === c.key ? 'text-foreground' : ''}" onclick={() => sortBy(c.key)}>
 							{c.label}
 							{#if sortKey === c.key}
@@ -226,11 +228,13 @@
 			{#each view as row, ri}
 				<tr class="fade-in transition-colors hover:bg-muted/50" style="--i:{Math.min(ri, 12)}" class:cursor-pointer={!!onRowClick} onclick={() => onRowClick?.(row)}>
 					{#each cols as c, ci}
-						<td class="td" class:pii={isPii(c, row)} class:text-right={numeric(c)} class:tnum={numeric(c)} style="{tint(c)}{edge(ci)}{c.bar ? barStyle(c, row) : ''}{c.width ? `;max-width:${c.width}` : ''}">
+						<td class="td {c.phone === false ? 'max-sm:hidden' : ''}" class:pii={isPii(c, row)} class:text-right={numeric(c)} class:tnum={numeric(c)} style="{tint(c)}{edge(ci)}{c.bar ? barStyle(c, row) : ''}{c.width ? `;max-width:${c.width}` : ''}">
 							{#if c.type === 'spark'}
 								{#if Array.isArray(row[c.key]) && row[c.key].length > 1}<Sparkline values={row[c.key]} width={84} height={22} />{:else}<span class="text-muted-foreground">–</span>{/if}
+							{:else if c.type === 'link' && (row[c.key] == null || row[c.key] === '')}
+								<span class="text-muted-foreground">–</span>
 							{:else if c.type === 'link'}
-								<a class="block max-w-[34rem] truncate text-link hover:underline" href={c.href ? c.href(row) : String(row[c.key])} target="_blank" rel="noreferrer noopener" title={tip(c, row, String(row[c.key]))}>{c.display ? c.display(row) : String(row[c.key]).replace(/^https?:\/\/(www\.)?/, '')}</a>
+								<a class="block max-w-[34rem] max-sm:max-w-[12rem] truncate text-link hover:underline" href={c.href ? c.href(row) : String(row[c.key])} target="_blank" rel="noreferrer noopener" title={tip(c, row, String(row[c.key]))}>{c.display ? c.display(row) : String(row[c.key]).replace(/^https?:\/\/(www\.)?/, '')}</a>
 							{:else if c.type === 'delta'}
 								<span class:text-good={(row[c.key] ?? 0) > 0.005} class:text-bad={(row[c.key] ?? 0) < -0.005}>{cell(c, row[c.key])}</span>
 							{:else if c.deltaKey}
@@ -239,11 +243,11 @@
 									<span class="w-12 text-left text-[11px]" class:text-good={(row[c.deltaKey] ?? 0) > 0.005} class:text-bad={(row[c.deltaKey] ?? 0) < -0.005} class:text-muted-foreground={Math.abs(row[c.deltaKey] ?? 0) <= 0.005}>{deltaText(row[c.deltaKey])}</span>
 								</span>
 							{:else if c.siteId}
-								<span class="flex max-w-[34rem] items-center gap-2"><SiteAvatar name={String(row[c.key] ?? '')} siteId={c.siteId(row) ?? null} class="!size-5 !rounded-md !text-[10px]" /><span class="truncate" title={tip(c, row, String(row[c.key] ?? ''))}>{cell(c, row[c.key])}</span></span>
+								<span class="flex max-w-[34rem] max-sm:max-w-[12rem] items-center gap-2"><SiteAvatar name={String(row[c.key] ?? '')} siteId={c.siteId(row) ?? null} class="!size-5 !rounded-md !text-[10px]" /><span class="truncate" title={tip(c, row, String(row[c.key] ?? ''))}>{cell(c, row[c.key])}</span></span>
 							{:else if c.href}
-								<a class="block max-w-[34rem] truncate text-link hover:underline" href={c.href(row)} title={tip(c, row, String(row[c.key] ?? ''))}>{cell(c, row[c.key])}</a>
+								<a class="block max-w-[34rem] max-sm:max-w-[12rem] truncate text-link hover:underline" href={c.href(row)} title={tip(c, row, String(row[c.key] ?? ''))}>{cell(c, row[c.key])}</a>
 							{:else}
-								<span class="block max-w-[34rem] truncate" title={tip(c, row, String(row[c.key] ?? ''))}>{cell(c, row[c.key])}</span>
+								<span class="block max-w-[34rem] max-sm:max-w-[12rem] truncate" title={tip(c, row, String(row[c.key] ?? ''))}>{cell(c, row[c.key])}</span>
 							{/if}
 						</td>
 					{/each}

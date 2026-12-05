@@ -655,12 +655,12 @@ describe('privacy policy, terms and the menu', () => {
 
 // ───────────────────────────── the Actions pages ─────────────────────────────
 describe('the Actions pages', () => {
-	it('filter by blocking, quick wins, site and kind, with readable kind names rather than raw slugs', () => {
+	it('filter by blocking, low effort, site and kind, with readable kind names rather than raw slugs', () => {
 		const g = readFileSync('src/routes/actions/+page.svelte', 'utf8');
 		const s = readFileSync('src/routes/sites/[id]/actions/+page.svelte', 'utf8');
 		for (const t of [g, s]) {
 			expect(t).toMatch(/TYPE_LABEL\[/);
-			expect(t).toMatch(/Quick wins/);
+			expect(t).toMatch(/Low effort \(/);
 			expect(t).toMatch(/Blocking \(/);
 			expect(t).toMatch(/Clear them/);
 		}

@@ -143,6 +143,20 @@
 			</div>
 		</div>
 	{/if}
+	{#if data.neverShown.length}
+		<details class="mt-4 rounded-lg border p-3" id="never-shown">
+			<summary class="cursor-pointer text-sm font-medium select-none">Sitemap pages never shown in 90 days <span class="tnum font-normal text-muted-foreground">· {data.neverShown.length === 25 ? 'first 25' : data.neverShown.length}</span></summary>
+			<div class="mt-2 flex flex-wrap gap-2">
+				<a class="btn btn-xs" href="/sites/{data.site.id}/inspect?{data.neverShown.slice(0, 10).map((u) => 'url=' + encodeURIComponent(u)).join('&')}">Inspect the first 10</a>
+				<a class="btn btn-xs" href="/sites/{data.site.id}/submit" title="Its “Never shown” button fills in this list">Open Submit</a>
+			</div>
+			<ul class="mt-2 divide-y text-sm">
+				{#each data.neverShown as u (u)}
+					<li class="flex items-center gap-2 py-1"><span class="pii min-w-0 flex-1 truncate" title={u}>{u.replace(/^https?:\/\/[^/]+/, '') || '/'}</span><a class="btn btn-ghost btn-xs" href="/sites/{data.site.id}/inspect?url={encodeURIComponent(u)}">Inspect</a></li>
+				{/each}
+			</ul>
+		</details>
+	{/if}
 </section>
 
 <section class="card mb-4 scroll-mt-20 p-4" id="niche">

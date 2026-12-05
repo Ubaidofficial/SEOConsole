@@ -21,13 +21,13 @@
 		{ key: 'page', label: 'Page', type: 'link' as const },
 		{ key: 'lostClicks', label: 'Lost clicks', type: 'int' as const },
 		{ key: 'deltaPct', label: 'Δ clicks', type: 'delta' as const },
-		{ key: 'relativeDeltaPct', label: 'vs site', type: 'delta' as const, title: 'Page change minus whole-site change' },
-		...(yoy ? [] : [{ key: 'yoyDeltaPct', label: 'vs last year', type: 'delta' as const }]),
-		{ key: 'prevClicks', label: yoy ? 'Last year' : 'Before', type: 'int' as const },
-		{ key: 'clicks', label: 'Now', type: 'int' as const },
-		{ key: 'positionPrev', label: 'Pos before', type: 'pos' as const },
+		{ key: 'relativeDeltaPct', label: 'vs site', type: 'delta' as const, phone: false, title: 'Page change minus whole-site change' },
+		...(yoy ? [] : [{ key: 'yoyDeltaPct', label: 'vs last year', type: 'delta' as const, phone: false }]),
+		{ key: 'prevClicks', label: yoy ? 'Last year' : 'Before', type: 'int' as const, phone: false },
+		{ key: 'clicks', label: 'Now', type: 'int' as const, phone: false },
+		{ key: 'positionPrev', label: 'Pos before', type: 'pos' as const, phone: false },
 		{ key: 'positionNow', label: 'Pos now', type: 'pos' as const },
-		{ key: 'scope', label: 'Scope', type: 'text' as const }
+		{ key: 'scope', label: 'Scope', type: 'text' as const, phone: false }
 	]);
 </script>
 
