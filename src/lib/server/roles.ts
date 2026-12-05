@@ -81,7 +81,8 @@ export const FORM_ACTIONS: Record<string, Record<string, Role>> = {
 	// Everyone signed in may change their own account (each action checks the current password where it matters); the owner has no row to change.
 	'/profile': { name: 'viewer', email: 'viewer', password: 'viewer', linkGoogle: 'viewer', unlinkGoogle: 'viewer' },
 	'/sites/[id]': { addNote: E, makeTest: E, deleteNote: E, changelogAuto: E },
-	'/sites/[id]/actions': { state: E },
+	'/sites/[id]/actions': { state: E, bulk: E },
+	'/actions': { bulk: E },
 	'/sites/[id]/alerts': { rule: E, addRule: E, deleteRule: E, webhook: A, emails: A, testWebhook: A, resolve: E, dismiss: E, reopen: E, check: E },
 	'/sites/[id]/rank': { add: E, remove: E },
 	'/sites/[id]/groups': { saveGroup: E, deleteGroup: E, suggest: E, acceptSuggestions: E, useBrand: A, toggleTrack: E },
