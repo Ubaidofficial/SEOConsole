@@ -42,6 +42,15 @@ describe('cardTraffic', () => {
 		expect(t.bing).toMatchObject({ value: 6, comparable: false });
 	});
 
+	it('counts GA4 days before the first visit as zero: the first sync asked GA4 for every day back to the retention horizon', () => {
+		ga4Day('2026-11-17', 'Direct', 3);
+		ga4Day('2026-11-19', 'Direct', 5);
+		const t = cardTraffic({ id: 1 }, gscOf('2026-11-18', 7), 7, { ga4: { external_id: 'properties/1' } }, TODAY);
+		expect(t.ga4).toMatchObject({ value: 8, prev: 0, comparable: true });
+		// the line still starts at the first stored day: nothing is drawn where nothing was stored
+		expect(t.chart.ga4).toEqual([null, null, null, null, 3, 0, 5]);
+	});
+
 	it('leaves GA4 and Bing out when the site is not linked, even if rows are stored', () => {
 		ga4Day('2026-11-18', 'Direct', 9);
 		bingDay('2026-11-18', 9);
@@ -54,9 +63,11 @@ describe('cardTraffic', () => {
 
 describe('sumSource', () => {
 	const t = (externalId: string, value: number, prev: number, comparable = true) => ({ externalId, value, prev, comparable, window: { start: 'a', end: 'b' } });
-	it('counts a property linked to two sites once, and claims a change only when every property has its previous window', () => {
-		expect(sumSource([t('p1', 10, 5), t('p1', 10, 5), t('p2', 4, 2), null])).toEqual({ value: 14, prev: 7, comparable: true, properties: 2 });
-		expect(sumSource([t('p1', 10, 5), t('p2', 4, 0, false)])?.comparable).toBe(false);
+	it('counts a property linked to two sites once, and compares only the properties that have their previous window', () => {
+		expect(sumSource([t('p1', 10, 5), t('p1', 10, 5), t('p2', 4, 2), null])).toEqual({ value: 14, cmpValue: 14, prev: 7, comparable: true, excluded: 0, properties: 2 });
+		// a newly linked property counts in the total but stays out of the change, instead of blocking it for every other one
+		expect(sumSource([t('p1', 10, 5), t('p2', 4, 0, false)])).toEqual({ value: 14, cmpValue: 10, prev: 5, comparable: true, excluded: 1, properties: 2 });
+		expect(sumSource([t('p2', 4, 0, false)])?.comparable).toBe(false);
 		expect(sumSource([null, null])).toBeNull();
 	});
 });

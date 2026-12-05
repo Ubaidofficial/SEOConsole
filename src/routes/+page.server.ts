@@ -53,7 +53,8 @@ export const load: PageServerLoad = ({ url, locals }) => {
 	const counted = cards.filter((c) => !c.site.hidden && c.site.permission !== 'none' && c.coveredBy === null);
 	const ga4Total = sumSource(counted.map((c) => traffic.get(c.site.id)!.ga4));
 	const bingTotal = sumSource(counted.map((c) => traffic.get(c.site.id)!.bing));
-	const delta = (t: { value: number; prev: number; comparable: boolean } | null) => (t && t.comparable ? pctChangeMin(t.value, t.prev, 10) : null);
+	// A portfolio total compares only its properties with a previous window (cmpValue); a site's own source compares its value.
+	const delta = (t: { value: number; cmpValue?: number; prev: number; comparable: boolean } | null) => (t && t.comparable ? pctChangeMin(t.cmpValue ?? t.value, t.prev, 10) : null);
 	return {
 		days,
 		latest,
@@ -73,8 +74,8 @@ export const load: PageServerLoad = ({ url, locals }) => {
 			positionDelta: totals.comparable ? positionShift(totals.now, totals.prev) : null,
 			sites: totals.sites,
 			duplicates: totals.duplicates,
-			ga4: ga4Total && { sessions: ga4Total.value, delta: delta(ga4Total), comparable: ga4Total.comparable, properties: ga4Total.properties },
-			bing: bingTotal && { clicks: bingTotal.value, delta: delta(bingTotal), comparable: bingTotal.comparable, properties: bingTotal.properties }
+			ga4: ga4Total && { sessions: ga4Total.value, delta: delta(ga4Total), comparable: ga4Total.comparable, excluded: ga4Total.excluded, properties: ga4Total.properties },
+			bing: bingTotal && { clicks: bingTotal.value, delta: delta(bingTotal), comparable: bingTotal.comparable, excluded: bingTotal.excluded, properties: bingTotal.properties }
 		},
 		duplicates: scope === null ? hideableDuplicates().map((d) => ({ id: d.id, name: displayName(d.url) })) : [],
 		accounts: listAccounts()
