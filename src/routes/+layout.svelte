@@ -2,7 +2,9 @@
 	import '../app.css';
 	import { page, navigating } from '$app/state';
 	import { Toaster, toast } from 'svelte-sonner';
-	import { Bell, Bot, ChartLine, Compass, ChevronDown, LayoutDashboard, LayoutGrid, Sparkles, Layers, ListChecks, Map as MapIcon, Plug, RefreshCw, UserCog, Users, ClipboardList } from '@lucide/svelte';
+	import { Bell, Bot, ChartLine, Compass, ChevronDown, LayoutDashboard, LayoutGrid, Sparkles, Layers, ListChecks, Map as MapIcon, Plug, RefreshCw, UserCog, Users, ClipboardList, Search } from '@lucide/svelte';
+	import CommandPalette from '$lib/components/CommandPalette.svelte';
+	import { lockedText, postAllowed } from '$lib/rolegate';
 	import PrivacyToggle from '$lib/components/privacy-toggle.svelte';
 	import ThemeToggle from '$lib/components/theme-toggle.svelte';
 	import { pageTitle } from '$lib/titles';
@@ -51,9 +53,19 @@
 			});
 		});
 	});
-	/** ⌘J (Ctrl+J elsewhere) opens Ask from any page; on a site's pages the question starts with that site's name. */
+	let paletteOpen = $state(false);
+	/**
+	 * ⌘K (Ctrl+K elsewhere) opens the command palette. ⌘J (Ctrl+J) opens Ask from any page; on a site's pages the question starts
+	 * with that site's name.
+	 */
 	function shortcut(e: KeyboardEvent) {
-		if (!data.authed || e.key.toLowerCase() !== 'j' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+		if (!data.authed || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+		if (e.key.toLowerCase() === 'k') {
+			e.preventDefault();
+			paletteOpen = !paletteOpen;
+			return;
+		}
+		if (e.key.toLowerCase() !== 'j') return;
 		e.preventDefault();
 		if (page.url.pathname.startsWith('/chat')) return void document.querySelector<HTMLTextAreaElement>('textarea')?.focus();
 		const site = (page.data as { site?: { name?: string } }).site?.name;
@@ -89,6 +101,7 @@
 	const SCOPED_LINKS = new Set(['/', '/chat', '/alerts', '/team']);
 	const shown = $derived(data.user?.scoped ? links.filter(([href]) => SCOPED_LINKS.has(href)) : links);
 	const menu = $derived((data.user?.scoped ? workspace.filter(([href]) => SCOPED_LINKS.has(href)) : workspace).filter(([href]) => !ADMIN_ONLY.has(href) || !data.user || data.user.role === 'owner' || data.user.role === 'admin'));
+	const palettePages = $derived([...shown.map(([href, label]) => ({ href, label })), ...menu.map(([href, label, , about]) => ({ href, label, hint: about }))]);
 	const inMenu = $derived(menu.find(([href]) => page.url.pathname.startsWith(href)) ?? null);
 	let wsOpen = $state(false);
 	let wsBox = $state<HTMLDetailsElement>();
@@ -97,6 +110,46 @@
 		wsOpen = false;
 	});
 	const active = (href: string) => (href === '/' ? page.url.pathname === '/' || page.url.pathname.startsWith('/sites') : page.url.pathname.startsWith(href));
+
+	/**
+	 * Forms the signed-in role may not post are greyed out, with the reason on hover, instead of failing when pressed. The server
+	 * refuses them anyway (src/lib/server/roles.ts); this only spares the click. Rechecked whenever the page changes what it shows.
+	 */
+	$effect(() => {
+		const posts = data.posts;
+		const role = data.user?.role ?? 'viewer';
+		if (!posts) return;
+		const allowed = new Set(posts);
+		const why = lockedText(role);
+		let queued = 0;
+		const lock = () => {
+			queued = 0;
+			for (const f of document.querySelectorAll<HTMLFormElement>('form')) {
+				if (f.method !== 'post') continue;
+				let url: URL;
+				try {
+					url = new URL(f.getAttribute('action') ?? '', location.href);
+				} catch {
+					continue;
+				}
+				if (url.origin !== location.origin || postAllowed(allowed, url)) continue;
+				if (!f.dataset.locked) {
+					f.dataset.locked = '1';
+					f.title = why;
+				}
+				for (const el of f.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('button, input:not([type="hidden"]), select, textarea')) if (!el.disabled) el.disabled = true;
+			}
+		};
+		lock();
+		const obs = new MutationObserver(() => {
+			if (!queued) queued = requestAnimationFrame(lock);
+		});
+		obs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'action'] });
+		return () => {
+			obs.disconnect();
+			if (queued) cancelAnimationFrame(queued);
+		};
+	});
 
 	// One place turns every form-action result into a toast, so no action finishes silently.
 	let seen: unknown = null;
@@ -122,6 +175,7 @@
 <svelte:head><title>{pageTitle(page.url.pathname)}</title></svelte:head>
 <svelte:window onkeydown={(e) => { shortcut(e); if (e.key === 'Escape') wsOpen = false; }} onclick={(e) => wsOpen && wsBox && !wsBox.contains(e.target as Node) && (wsOpen = false)} />
 
+{#if data.authed}<CommandPalette bind:open={paletteOpen} pages={palettePages} />{/if}
 <Toaster theme={theme.dim ? 'dark' : 'light'} richColors closeButton position="bottom-right" />
 
 {#if loading}<div class="nav-progress" role="progressbar" aria-label="Loading the page"><span></span></div>{/if}
@@ -158,6 +212,7 @@
 			{/if}
 		</nav>{/if}
 		<div class="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+			{#if data.authed}<button type="button" class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 hover:bg-accent hover:text-accent-foreground" onclick={() => (paletteOpen = true)} aria-label="Go to a page or site ({mac ? '⌘K' : 'Ctrl K'})" title="Go to a page or site"><Search class="size-3.5" /><span class="hidden md:inline">Go to</span><kbd class="kbd hidden lg:inline-block">{mac ? '⌘K' : 'Ctrl K'}</kbd></button>{/if}
 			{#if data.queue.active + data.queue.waiting > 0}
 				<span class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1" title="Background syncs running"><RefreshCw class="size-3 animate-spin" />{data.queue.active + data.queue.waiting} syncing</span>
 			{/if}
@@ -175,7 +230,7 @@
 	</div>
 </header>
 {#if data.user?.role === 'viewer'}
-	<div class="border-b bg-accent/40 px-4 py-1.5 text-center text-xs text-muted-foreground">You have view-only access: buttons that change something will be refused.</div>
+	<div class="border-b bg-accent/40 px-4 py-1.5 text-center text-xs text-muted-foreground">You have view-only access: buttons that change something are greyed out.</div>
 {/if}
 {#if data.revoked}
 	<div class="border-b bg-destructive/10 px-4 py-2 text-sm text-destructive">

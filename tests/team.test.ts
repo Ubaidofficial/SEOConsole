@@ -19,6 +19,7 @@ import * as invitePage from '../src/routes/invite/[token]/+page.server';
 import * as teamPage from '../src/routes/team/+page.server';
 import { load as dashboardLoad } from '../src/routes/+page.server';
 import { load as layoutLoad } from '../src/routes/+layout.server';
+import { GET as paletteGet } from '../src/routes/palette/+server';
 
 const OWNER_PW = 'owner-password-for-team-tests';
 const DAY = 86_400_000;
@@ -411,6 +412,12 @@ describe('a member limited to some sites', () => {
 		for (const p of ['/?/syncAll', '/?/toggleHidden', '/updates?/add', '/sitemaps?/resubmitAll']) expect(await run('POST', p, cookie), p).toBe(403);
 		for (const p of ['/', '/team', '/updates']) expect(await run('GET', p, cookie), p).toBe(200);
 		expect(await run('POST', '/logout', cookie)).toBe(200);
+	});
+	it('the command palette may be opened, and lists only its sites', async () => {
+		expect(await run('GET', '/palette', cookie)).toBe(200);
+		const ids = async (u: CurrentUser) => ((await (await paletteGet({ locals: { user: u, authed: true } } as never)).json()) as { sites: { id: number }[] }).sites.map((s) => s.id).sort();
+		expect(await ids(asUser(id))).toEqual([1, 3]);
+		expect(await ids(OWNER)).toEqual([1, 2, 3]);
 	});
 	it('the dashboard lists only its sites', () => {
 		const cards = (u: CurrentUser) => ((dashboardLoad({ url: new URL(ORIGIN + '/'), locals: { user: u, authed: true } } as never) as { cards: { id: number }[] }).cards.map((c) => c.id).sort());
