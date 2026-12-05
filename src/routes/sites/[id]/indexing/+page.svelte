@@ -10,6 +10,7 @@
 	import { CalendarClock, FileCheck, FileSearch, RefreshCw } from '@lucide/svelte';
 	import SectionTabs from '$lib/components/SectionTabs.svelte';
 	import { enhance } from '$app/forms';
+	import { busy } from '$lib/busy';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import LineChart from '$lib/components/LineChart.svelte';
@@ -50,7 +51,7 @@
 <PageHeader tab="/indexing" title="Indexing" lead="Re-checks your biggest pages with Google and records what changed: de-indexed, newly indexed, blocked.">
 	{#snippet meta()}<StatusPill tone={data.monitoring ? 'good' : 'muted'} pulse={data.monitoring}>{data.monitoring ? 'Monitoring daily' : 'Monitor off'}</StatusPill><span class="text-xs text-muted-foreground">{data.summary.lastCheck ? 'last check ' + ago(data.summary.lastCheck) : 'never run'}</span>{/snippet}
 	{#snippet actions()}
-		<form method="POST" action="?/check" use:enhance><button class="btn btn-sm"><RefreshCw class="size-3.5" />Check now</button></form>
+		<form method="POST" action="?/check" use:enhance={busy}><button class="btn btn-sm"><RefreshCw class="size-3.5" />Check now</button></form>
 		<form method="POST" action="?/toggle" use:enhance><input type="hidden" name="on" value={data.monitoring ? '0' : '1'} /><button class="btn btn-sm {data.monitoring ? '' : 'btn-primary'}"><CalendarClock class="size-3.5" />{data.monitoring ? 'Switch off' : 'Monitor daily'}</button></form>
 	{/snippet}
 	<p>Re-inspects this site's biggest pages (plus pages that lost their visibility) with Google's URL Inspection and records what changed: de-indexed, newly indexed, canonical swapped, blocked by robots.txt, page fetch errors.
@@ -89,7 +90,7 @@
 	</div>
 {:else}
 	<div class="card mb-4"><EmptyState compact icon={FileSearch} tone="green" title="No pages inspected yet." text="Run a check to ask Google about this site's biggest pages, or switch on daily monitoring.">
-		<form method="POST" action="?/check" use:enhance><button class="btn btn-primary btn-sm"><RefreshCw class="size-3.5" />Check now</button></form>
+		<form method="POST" action="?/check" use:enhance={busy}><button class="btn btn-primary btn-sm"><RefreshCw class="size-3.5" />Check now</button></form>
 	</EmptyState></div>
 {/if}
 
@@ -139,7 +140,7 @@
 		<form method="POST" action="?/watchAdd" use:enhance class="mb-2 flex gap-2"><textarea class="input h-9 min-w-0 flex-1 !py-1.5" name="urls" aria-label="Full URLs" placeholder="Full URLs, one per line"></textarea><button class="btn">Add</button></form>
 		<ShowMore items={data.watch} limit={6} noun="URLs">
 			{#snippet children(rows)}
-				<ul class="space-y-1 text-xs">{#each rows as u (u)}<li class="flex items-center gap-2"><span class="pii min-w-0 flex-1 truncate">{u.replace(/^https?:\/\/(www\.)?/, '')}</span><form method="POST" action="?/watchRemove" use:enhance><input type="hidden" name="url" value={u} /><button class="text-muted-foreground hover:text-[color:var(--bad)]" aria-label="Remove">✕</button></form></li>{:else}<li class="text-muted-foreground">Nothing pinned yet.</li>{/each}</ul>
+				<ul class="space-y-1 text-xs">{#each rows as u (u)}<li class="flex items-center gap-2"><span class="pii min-w-0 flex-1 truncate">{u.replace(/^https?:\/\/(www\.)?/, '')}</span><form method="POST" action="?/watchRemove" use:enhance><input type="hidden" name="url" value={u} /><button class="tap text-muted-foreground hover:text-[color:var(--bad)]" aria-label="Remove">✕</button></form></li>{:else}<li class="text-muted-foreground">Nothing pinned yet.</li>{/each}</ul>
 			{/snippet}
 		</ShowMore>
 	</section>
@@ -150,7 +151,7 @@
 	<div class="mb-2 flex flex-wrap items-center gap-3">
 		<h2 class="font-medium">Sitemap coverage</h2>
 		<span class="text-xs text-muted-foreground">{cv.fetchedAt ? 'sitemaps read ' + ago(cv.fetchedAt) : 'not read yet'}</span>
-		<form method="POST" action="?/sitemapRefresh" use:enhance class="ml-auto"><button class="btn btn-sm"><RefreshCw class="size-3.5" />Read sitemaps now</button></form>
+		<form method="POST" action="?/sitemapRefresh" use:enhance={busy} class="ml-auto"><button class="btn btn-sm"><RefreshCw class="size-3.5" />Read sitemaps now</button></form>
 	</div>
 	<Explainer lead="Sitemap URLs that never got an impression are where indexing problems hide.">
 	<p>Compares the URLs in your submitted sitemaps with the pages Search Console has shown in the last {cv.window.days} days. A sitemap URL that never got a single impression is where indexing problems hide: Google may not have indexed it, or indexed it and found it useless. The first group is checked first by the indexing monitor.</p>

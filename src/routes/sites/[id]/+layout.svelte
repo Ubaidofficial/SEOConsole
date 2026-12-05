@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuKeys } from '$lib/menukeys';
 	import { privacy } from '$lib/privacy.svelte';
 	import { page } from '$app/state';
 	import { invalidateAll } from '$app/navigation';
@@ -131,15 +132,15 @@
 		<div bind:this={strip} onscroll={edges} class="fade-edges flex min-w-0 flex-1 items-end overflow-x-auto max-sm:order-2 max-sm:basis-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style="--fade-l:{fadeL ? 28 : 0}px; --fade-r:{fadeR ? 28 : 0}px">
 			{#each SITE_PRIMARY_TABS as t}{@render tab(t)}{#if t === '/insights' && activeExtra && !sourceTabs.includes(activeExtra) && activeExtra !== '/settings'}<span class="mb-2.5 text-muted-foreground" aria-hidden="true">›</span>{@render tab(activeExtra)}{/if}{/each}
 		</div>
-		<details class="shrink-0 max-sm:ml-auto" bind:open={srcOpen} bind:this={srcBox}>
+		<details use:menuKeys class="shrink-0 max-sm:ml-auto" bind:open={srcOpen} bind:this={srcBox}>
 			<summary class="-mb-px flex cursor-pointer list-none items-center gap-1.5 border-b-2 bg-background px-3 py-2 text-[13px] select-none hover:text-foreground [&::-webkit-details-marker]:hidden {sourceOn ? 'border-[color:var(--link)] font-medium text-foreground' : 'border-transparent text-muted-foreground'}">
 				<span class="flex -space-x-1" aria-hidden="true">{#each ['/analytics', '/bing', '/clarity'] as t}<img src="/logos/{SRC_LOGO[t]}" alt="" width="14" height="14" class="size-3.5 rounded-full bg-card object-contain ring-2 ring-background" />{/each}</span>
 				{sourceOn ? (tabOf(sourceTabs.find((t) => isActive(t))!)[1]) : 'Sources'}<span class="text-[11px] text-muted-foreground tnum">{linkedCount}/{sourceTabs.length - 1}</span><ChevronDown class="size-3.5 transition-transform {srcOpen ? 'rotate-180' : ''}" />
 			</summary>
-			<div class="absolute top-full right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border bg-card p-1.5 shadow-lg" role="menu">
+			<div class="absolute top-full right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border bg-card p-1.5 shadow-lg">
 				{#each sourceTabs as t}
 					{@const [, label, about] = tabOf(t)}
-					<a href="{base}{t}?days={data.days}" role="menuitem" class="flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent {isActive(t) ? 'bg-accent' : ''}">
+					<a href="{base}{t}?days={data.days}" class="flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent {isActive(t) ? 'bg-accent' : ''}">
 						<span class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md border bg-card">{#if SRC_LOGO[t]}<img src="/logos/{SRC_LOGO[t]}" alt="" width="14" height="14" class="size-3.5 object-contain" />{:else if TAB_ICON[t]}{@const I = TAB_ICON[t]}<I class="size-3.5 text-muted-foreground" />{/if}</span>
 						<span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 text-[13px] font-medium">{label}{@render tabBadges(t)}</span><span class="line-clamp-2 block text-xs leading-snug text-muted-foreground">{about}</span></span>
 					</a>

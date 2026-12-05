@@ -55,7 +55,6 @@
 	<Verdict tone="info" text="No update is rolling out{latest.end ? `; the last one, the ${latest.name}, finished ${fmtDay(latest.end)}` : ''}." />
 {/if}
 
-{#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 
 {#if data.updates.length}
 	<!-- At a glance: is one rolling out now, how much of the year had one running, and when each kind landed. -->

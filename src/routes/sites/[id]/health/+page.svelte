@@ -1,6 +1,7 @@
 <script lang="ts">
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import { enhance } from '$app/forms';
+	import { busy } from '$lib/busy';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
@@ -201,7 +202,7 @@
 	<section class="card scroll-mt-20 p-4 {bad ? 'lg:col-span-2' : ''}" id="links">
 		<div class="flex flex-wrap items-center gap-2">
 			<h3 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Unlink class="size-3.5" /></span>Links: broken or detoured</h3>
-			<form method="POST" action="?/verifyLinks" use:enhance class="ml-auto"><button class="btn btn-sm" disabled={!l.uncheckedTotal} title="Fetches up to {data.verifyMax} link targets from your own site"><ShieldCheck class="size-3.5" />Check {Math.min(l.uncheckedTotal, data.verifyMax)} unchecked</button></form>
+			<form method="POST" action="?/verifyLinks" use:enhance={busy} class="ml-auto"><button class="btn btn-sm" disabled={!l.uncheckedTotal} title="Fetches up to {data.verifyMax} link targets from your own site"><ShieldCheck class="size-3.5" />Check {Math.min(l.uncheckedTotal, data.verifyMax)} unchecked</button></form>
 		</div>
 		<div class="mt-3 flex items-center gap-3">
 			<ScoreRing value={l.targets ? l.checked : null} max={Math.max(1, l.targets)} size={48} stroke={5} color={bad ? 'var(--bad)' : 'var(--good)'} label={l.targets ? `${Math.round((l.checked / l.targets) * 100)}%` : '–'} title="{l.checked} of {l.targets} link targets checked; {bad} broken or detoured" />

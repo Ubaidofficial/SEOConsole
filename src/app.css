@@ -501,3 +501,9 @@ html[data-privacy='on'] .pii {
 	.snap-row::-webkit-scrollbar { display: none; }
 	.snap-row > * { scroll-snap-align: start; grid-column: auto !important; }
 }
+
+/* A button whose form is being sent (src/lib/busy.ts): its icon spins and the pointer says "working". */
+.btn.is-busy { cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+	.btn.is-busy > svg:first-child { animation: spin 1s linear infinite; }
+}

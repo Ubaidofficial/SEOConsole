@@ -16,8 +16,6 @@
 
 {#if data.connected}<p class="mb-3 text-sm text-good">Connected {data.connected}. Properties are importing and syncing in the background.</p>{/if}
 {#if data.error}<p class="mb-3 text-sm text-bad">Google returned: {data.error}</p>{/if}
-{#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}
-{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 
 {#if !data.googleConfigured}
 	<div class="card mb-5 p-4 text-sm">

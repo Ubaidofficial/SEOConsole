@@ -6,6 +6,7 @@
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import { enhance } from '$app/forms';
+	import { busy } from '$lib/busy';
 	import { ConfirmButton } from '$lib/components/ui/confirm';
 	import LineChart from '$lib/components/LineChart.svelte';
 	import { fmtInt, fmtPos } from '$lib/format';
@@ -95,7 +96,7 @@
 <div class="mb-5 grid grid-cols-1 gap-4 {data.tests.length ? '' : 'lg:grid-cols-3'}">
 <section class="card min-w-0 p-4 lg:col-span-2">
 	<h3 class="mb-2 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><FlaskConical class="size-3.5" /></span>New test</h3>
-	<form method="POST" action="?/create" use:enhance class="grid grid-cols-1 gap-x-3 gap-y-2.5 text-sm md:grid-cols-2">
+	<form method="POST" action="?/create" use:enhance={busy} class="grid grid-cols-1 gap-x-3 gap-y-2.5 text-sm md:grid-cols-2">
 		<input class="input" name="name" aria-label="Name" placeholder="Name, e.g. New titles on /guides/" required />
 		<select class="input" name="kind" aria-label="Kind of test" bind:value={kind}>{#each Object.entries(kinds) as [k, l]}<option value={k}>{l}</option>{/each}</select>
 		<label class="flex items-center gap-2"><span class="w-36 shrink-0 text-xs text-muted-foreground">Change went live on</span><input class="input min-w-0" type="date" name="startDate" max={data.today} required /></label>

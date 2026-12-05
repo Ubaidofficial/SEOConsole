@@ -47,7 +47,10 @@ export const actions: Actions = {
 		try {
 			const id = intParam(f.get('id'));
 			const perm = config.readOnly ? 'read' : asPermission(f.get('level'));
-			if (setKeyPermission(id, perm)) audit('apikey.changes', { detail: `key ${id}: ${perm === 'read' ? 'read-only' : perm === 'delete' ? 'submit and delete allowed' : 'changes allowed'}` });
+			const what = perm === 'read' ? 'read-only' : perm === 'delete' ? 'submit and delete allowed' : 'changes allowed';
+			if (!setKeyPermission(id, perm)) return fail(404, { error: 'That key no longer exists.' });
+			audit('apikey.changes', { detail: `key ${id}: ${what}` });
+			return { ok: config.readOnly ? 'READ_ONLY=1: keys stay read-only.' : `Key updated: ${what}.` };
 		} catch {
 			return fail(400, { error: 'Invalid key' });
 		}
@@ -58,7 +61,9 @@ export const actions: Actions = {
 		try {
 			const id = intParam(f.get('id'));
 			const on = f.get('on') === '1' && !config.readOnly;
-			if (setKeyCanWrite(id, on)) audit('apikey.changes', { detail: `key ${id}: ${on ? 'changes allowed' : 'read-only'}` });
+			if (!setKeyCanWrite(id, on)) return fail(404, { error: 'That key no longer exists.' });
+			audit('apikey.changes', { detail: `key ${id}: ${on ? 'changes allowed' : 'read-only'}` });
+			return { ok: on ? 'Key updated: changes allowed.' : 'Key updated: read-only.' };
 		} catch {
 			return fail(400, { error: 'Invalid key' });
 		}
@@ -66,6 +71,7 @@ export const actions: Actions = {
 	remove: async ({ request }) => {
 		try {
 			deleteApiKey(intParam((await request.formData()).get('id')));
+			return { ok: 'Key removed: anything using it stops working now.' };
 		} catch {
 			return fail(400, { error: 'Invalid key' });
 		}

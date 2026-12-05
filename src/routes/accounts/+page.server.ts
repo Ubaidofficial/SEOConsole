@@ -70,12 +70,15 @@ export const actions: Actions = {
 	},
 	relabel: async ({ request }) => {
 		const f = await request.formData();
-		relabelAccount(intParam(f.get('id')), String(f.get('label') ?? ''));
+		const label = String(f.get('label') ?? '').trim();
+		relabelAccount(intParam(f.get('id')), label);
+		return { ok: label ? `Renamed to “${label.slice(0, 80)}”.` : 'Name cleared: the account shows its email again.' };
 	},
 	remove: async ({ request }) => {
 		const f = await request.formData();
 		if (f.get('confirm') !== 'yes') return fail(400, { error: 'Confirm removal.' });
 		removeAccount(intParam(f.get('id')));
+		return { ok: 'Account removed.' };
 	},
 	addSite: async ({ request }) => {
 		if (config.readOnly) return fail(403, { error: 'READ_ONLY=1: adding properties is disabled.' });

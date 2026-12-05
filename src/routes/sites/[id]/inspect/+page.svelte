@@ -19,6 +19,9 @@
 	/** Pages handed over from another tab (?url=…&url=…), filled in ready to inspect. */
 	const prefill = page.url.searchParams.getAll('url').slice(0, 20).join('\n');
 	let busy = $state(false);
+	/** which of the ticked-URL buttons is running, so it cannot be pressed twice and shows it is working */
+	let sending = $state<string | null>(null);
+	let resultEl = $state<HTMLElement>();
 	let picked = $state<string[]>([]);
 	let show = $state<'all' | 'pass' | 'not' | 'error'>('all');
 	const notIndexed = $derived(data.results.filter((x) => !x.r.error && x.r.indexStatusResult?.verdict !== 'PASS').map((x) => x.url));
@@ -72,7 +75,6 @@
 			</div>
 		</form>
 		{#if form?.error}<p class="mt-2 text-sm text-bad">{form.error}</p>{/if}
-		{#if form?.submitted}<p class="mt-2 text-sm text-good">{form.submitted}</p>{/if}
 		{#if form && 'live' in form}<p class="mt-2 text-xs text-muted-foreground">{form.live} fetched from Google, {form.cached} from cache.{form.truncated ? ' Only the first 20 URLs were used.' : ''}</p>{/if}
 	</section>
 	{#if data.results.length}
@@ -91,7 +93,16 @@
 	{/if}
 </div>
 
-<form method="POST" use:enhance={() => async ({ update }) => { await update({ reset: false }); }}>
+<form method="POST" use:enhance={({ submitter, cancel }) => {
+	if (sending) return cancel();
+	sending = (submitter as HTMLButtonElement | null)?.value || 'submit';
+	return async ({ update }) => {
+		await update({ reset: false });
+		sending = null;
+		// the result is printed by the buttons that sent it; bring it into view if the list pushed it away
+		resultEl?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+	};
+}}>
 <div class="mb-2 flex flex-wrap items-center gap-2 text-xs">
 	{#if data.results.length}
 		<div class="mr-1 flex flex-wrap gap-1.5" role="group" aria-label="Show">
@@ -102,11 +113,12 @@
 		</div>
 	{/if}
 	<span class="text-muted-foreground sm:ml-auto">With the ticked URLs{picked.length ? ` (${picked.length})` : ''}:</span>
-	<button class="btn btn-sm" formaction="?/submitSelected" disabled={!picked.length} title="Send them to IndexNow, Bing and (for job and livestream pages) Google's Indexing API"><Send class="size-3.5" />Submit for indexing</button>
-	<button class="btn btn-sm" formaction="?/addToRequests" disabled={!picked.length} title="Put them on the Request indexing list, where you press Search Console's button"><ListPlus class="size-3.5" />Add to the Request list</button>
+	<button class="btn btn-sm" formaction="?/submitSelected" value="submit" disabled={!picked.length || !!sending} title="Send them to IndexNow, Bing and (for job and livestream pages) Google's Indexing API">{#if sending === 'submit'}<LoaderCircle class="size-3.5 animate-spin" />Submitting…{:else}<Send class="size-3.5" />Submit for indexing{/if}</button>
+	<button class="btn btn-sm" formaction="?/addToRequests" value="request" disabled={!picked.length || !!sending} title="Put them on the Request indexing list, where you press Search Console's button">{#if sending === 'request'}<LoaderCircle class="size-3.5 animate-spin" />Adding…{:else}<ListPlus class="size-3.5" />Add to the Request list{/if}</button>
 	<button class="btn btn-sm" type="button" onclick={() => (picked = [...notIndexed])} disabled={!notIndexed.length}><SquareCheck class="size-3.5" />Tick the not-indexed ({notIndexed.length})</button>
 	<button class="btn btn-sm" type="button" onclick={() => (picked = picked.length ? [] : [...allShown])}>{#if picked.length}<Square class="size-3.5" />Untick all{:else}<SquareCheck class="size-3.5" />Tick all{/if}</button>
 </div>
+<div bind:this={resultEl} aria-live="polite">{#if form?.submitted}<p class="mb-2 rounded-lg border bg-card px-3 py-2 text-sm text-good">{form.submitted}</p>{/if}</div>
 <ShowMore items={rows} limit={12} noun="URLs">
 	{#snippet children(list)}
 	<!-- ticked URLs that the filter or the fold hides still go with the form -->

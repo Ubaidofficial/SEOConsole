@@ -5,6 +5,7 @@
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { ConfirmButton } from '$lib/components/ui/confirm';
 	import { enhance } from '$app/forms';
+	import { busy as sending } from '$lib/busy';
 	import { LoaderCircle, Send, Map as MapIcon, ScanSearch, RefreshCw, Trash2, Bot, CalendarClock, CircleX, TriangleAlert, CircleCheck, Info, FileSearch } from '@lucide/svelte';
 	import { fmtInt, ago } from '$lib/format';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
@@ -47,15 +48,13 @@
 {#if verdict}<Verdict tone={verdict.tone} text={verdict.text} detail={pending ? `${pending} sitemap${pending === 1 ? ' is' : 's are'} pending: Google has not read ${pending === 1 ? 'it' : 'them'} yet.` : ''} />{/if}
 
 {#if data.error}<p class="mb-3 text-sm text-bad">{data.error}</p>{/if}
-{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
-{#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}
 
 {#if !data.sitemaps.length && data.found?.feeds.length}
 	<!-- Found on the site by the daily read while Search Console lists none: one click to submit it. -->
 	<div class="mb-4 rounded-xl border border-[color:var(--warn)]/40 bg-card p-4 text-sm shadow-xs">
 		<p class="mb-2"><b>Search Console has no sitemap for this site, but {data.found.feeds.length === 1 ? 'one was' : `${data.found.feeds.length} were`} found {data.found.from === 'robots' ? 'in robots.txt' : 'at a usual address'}.</b> The daily read already uses {data.found.feeds.length === 1 ? 'it' : 'them'} for sitemap coverage; submitting tells Google about {data.found.feeds.length === 1 ? 'it' : 'them'} too. (With <i>Resubmit sitemaps when pages change</i> on, this happens on its own.)</p>
 		{#each data.found.feeds as f}
-			<form method="POST" action="?/submit" use:enhance class="flex flex-wrap items-center gap-2 py-1"><input type="hidden" name="feed" value={f} /><a class="pii truncate hover:underline" href={f} target="_blank" rel="noreferrer noopener">{f}</a><button class="btn btn-sm btn-primary"><Send class="size-3.5" />Submit</button></form>
+			<form method="POST" action="?/submit" use:enhance={sending} class="flex flex-wrap items-center gap-2 py-1"><input type="hidden" name="feed" value={f} /><a class="pii truncate hover:underline" href={f} target="_blank" rel="noreferrer noopener">{f}</a><button class="btn btn-sm btn-primary"><Send class="size-3.5" />Submit</button></form>
 		{/each}
 	</div>
 {:else if !data.sitemaps.length && data.found && !data.found.feeds.length}
@@ -120,8 +119,8 @@
 					<td class="td tnum text-right {Number(s.warnings) ? 'text-warn' : ''}">{fmtInt(Number(s.warnings ?? 0))}</td>
 					<td class="td tnum text-right">{#if Number(s.errors)}<StatusPill tone="bad">{fmtInt(Number(s.errors))} errors</StatusPill>{:else}0{/if}</td>
 					<td class="td whitespace-nowrap text-right">
-						<form method="POST" action="?/check" use:enhance class="inline"><input type="hidden" name="feed" value={s.path} /><button class="btn btn-sm" title="Fetch the sitemap like a crawler and compare it with what Google reported"><ScanSearch class="size-3.5" />Check</button></form>
-						<form method="POST" action="?/submit" use:enhance class="inline"><input type="hidden" name="feed" value={s.path} /><button class="btn btn-sm"><RefreshCw class="size-3.5" />Resubmit</button></form>
+						<form method="POST" action="?/check" use:enhance={sending} class="inline"><input type="hidden" name="feed" value={s.path} /><button class="btn btn-sm" title="Fetch the sitemap like a crawler and compare it with what Google reported"><ScanSearch class="size-3.5" />Check</button></form>
+						<form method="POST" action="?/submit" use:enhance={sending} class="inline"><input type="hidden" name="feed" value={s.path} /><button class="btn btn-sm"><RefreshCw class="size-3.5" />Resubmit</button></form>
 						<form method="POST" action="?/delete" use:enhance class="inline"><input type="hidden" name="feed" value={s.path} /><ConfirmButton class="btn btn-danger btn-sm" title="Remove this sitemap from Search Console?" description="This removes the sitemap entry in Google Search Console itself, for everyone with access to the property." confirmLabel="Remove sitemap"><Trash2 class="size-3.5" />Remove</ConfirmButton></form>
 					</td>
 				</tr>
@@ -208,7 +207,7 @@
 			<ul class="mt-1 space-y-0.5">{#each r.recrawl.examples as e}<li class="pii break-all">{e.url} · dated {e.lastmod}, last crawled {e.lastCrawl}</li>{/each}</ul></details>
 	{/if}
 	<div class="mt-3 border-t pt-3" style="border-color:var(--border)">
-		<form method="POST" action="?/lastmodCompare" use:enhance class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+		<form method="POST" action="?/lastmodCompare" use:enhance={sending} class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 			<button class="btn btn-sm" disabled={!r.synced || r.withDate === 0} title="Fetches up to {data.lastmod.sample} of your pages and reads the Last-Modified header each sends"><CalendarClock class="size-3.5" />Compare with the pages' own dates</button>
 			<span class="text-xs text-muted-foreground">Fetches up to {data.lastmod.sample} pages from your site (only your own host). Many sites send no such header; then it says it cannot tell.</span>
 		</form>

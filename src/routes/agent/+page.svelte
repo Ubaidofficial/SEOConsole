@@ -7,7 +7,8 @@
 	import { enhance } from '$app/forms';
 	import { ago } from '$lib/format';
 	let { data, form } = $props();
-	let busy = $state(false);
+	/** which button is working: 'run' or 'approve', each with its own label, while the other stays usable */
+	let busy = $state<'run' | 'approve' | null>(null);
 	const TOOL_LABEL: Record<string, string> = { run_onpage_check: 'On-page checks', read_sitemaps: 'Sitemap reads', sync_site: 'Data syncs', watch_urls: 'Watching pages', track_queries: 'Tracking searches', submit_indexnow: 'IndexNow submissions', submit_sitemap: 'Sitemap resubmits' };
 	/** What each proposal would do, in words, instead of the tool's name. */
 	const ACTION_LABEL: Record<string, string> = {
@@ -32,17 +33,16 @@
 		<form method="POST" action="?/toggle" use:enhance><input type="hidden" name="on" value={data.enabled ? '0' : '1'} /><button class="btn btn-sm {data.enabled ? '' : 'btn-primary'}" disabled={!!data.setupProblem}>{data.enabled ? 'Switch off' : 'Switch on'}</button></form>
 	{/snippet}
 </PageHeader>
-{#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 {#if data.setupProblem}<div class="mb-3 text-sm"><p class="text-warn">{data.setupProblem}</p>{#if data.keyForm?.provider}<div class="max-w-xl"><ChatKeyForm provider={data.keyForm.provider} /></div>{/if}</div>{/if}
 
 <section class="card mb-4 flex flex-wrap items-center gap-3 p-4 text-sm">
 	<span>Runs today: <b>{data.budget.usedToday}</b> of {data.budget.perDay}</span>
 	<span class="text-muted-foreground">Daily runs start at {String(data.budget.hourUtc).padStart(2, '0')}:00 UTC, up to {data.budget.perSite} specialists per site</span>
 	{#if data.sites.length}
-		<form method="POST" action="?/run" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }} class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+		<form method="POST" action="?/run" use:enhance={() => { busy = 'run'; return async ({ update }) => { await update(); busy = null; }; }} class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
 			<select class="input pii !h-8 min-w-0 max-w-full flex-1 !py-0 text-sm sm:flex-none" name="siteId" aria-label="Site">{#each data.sites as s}<option value={s.id}>{s.name} · today: {s.today.join(', ')}</option>{/each}</select>
 			<select class="input !h-8 min-w-0 max-w-full !py-0 text-sm" name="specialist" aria-label="Specialist"><option value="auto">Picked from findings</option>{#each data.specialists as sp}<option value={sp.key}>{sp.name}</option>{/each}<option value="all">All-round</option></select>
-			<button class="btn btn-sm" disabled={busy || !!data.setupProblem}><Play class="size-3.5" />{busy ? 'Writing…' : 'Run now'}</button>
+			<button class="btn btn-sm" disabled={busy === 'run' || !!data.setupProblem}><Play class="size-3.5" />{busy === 'run' ? 'Writing…' : 'Run now'}</button>
 		</form>
 	{/if}
 </section>
@@ -59,7 +59,7 @@
 </details>
 
 <div class="mb-2 flex items-center gap-2"><h2 class="font-medium">Waiting for you ({data.proposals.length})</h2>
-	{#if data.proposals.length > 1}<form method="POST" action="?/approveAll" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }} class="ml-auto"><button class="btn btn-sm" disabled={busy}><Check class="size-3.5" />{busy ? 'Running…' : `Approve all ${data.proposals.length}`}</button></form>{/if}
+	{#if data.proposals.length > 1}<form method="POST" action="?/approveAll" use:enhance={() => { busy = 'approve'; return async ({ update }) => { await update(); busy = null; }; }} class="ml-auto"><button class="btn btn-sm" disabled={busy === 'approve'}><Check class="size-3.5" />{busy === 'approve' ? 'Running…' : `Approve all ${data.proposals.length}`}</button></form>{/if}
 </div>
 {#if data.proposals.length}
 	<div class="mb-6 space-y-2">

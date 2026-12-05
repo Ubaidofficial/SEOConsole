@@ -14,13 +14,20 @@
 	import FindingButtons from '$lib/components/FindingButtons.svelte';
 	import CsvButton from '$lib/components/CsvButton.svelte';
 	/** weekly positions per competing page, fetched the first time a query's history is opened */
-	let hist = $state<Record<string, { weeks: string[]; pages: { page: string; positions: (number | null)[] }[] } | 'loading'>>({});
+	let hist = $state<Record<string, { weeks: string[]; pages: { page: string; positions: (number | null)[] }[] } | 'loading' | 'failed'>>({});
 	async function loadHist(q: string, pages: string[]) {
-		if (hist[q]) return;
+		if (hist[q] && hist[q] !== 'failed') return;
 		hist[q] = 'loading';
 		const u = new URLSearchParams({ kind: 'split', value: q });
 		for (const p of pages.slice(0, 4)) u.append('page', p);
-		hist[q] = await fetch(`/sites/${pg.params.id}/history?${u}`).then((r) => r.json());
+		try {
+			const r = await fetch(`/sites/${pg.params.id}/history?${u}`);
+			if (!r.ok) throw new Error();
+			hist[q] = await r.json();
+		} catch {
+			// shown in place of "Loading…", with a way to try again
+			hist[q] = 'failed';
+		}
 	}
 	/** each competing page keeps one colour within its query: the first three slots, then grey for any others */
 	const swatch = (i: number) => (i < 3 ? `var(--chart-${i + 1})` : 'var(--muted-foreground)');
@@ -124,7 +131,8 @@
 						<details class="mt-2 text-xs" ontoggle={(e) => (e.currentTarget as HTMLDetailsElement).open && loadHist(g.query, g.pages.map((p) => p.page))}>
 							<summary class="cursor-pointer text-muted-foreground select-none">Position over time, last 16 weeks</summary>
 							<div class="mt-2">
-								{#if hist[g.query] === 'loading' || !hist[g.query]}<p class="text-muted-foreground">Loading…</p>
+								{#if hist[g.query] === 'failed'}<p class="text-bad">Could not load the history. <button type="button" class="underline underline-offset-2" onclick={() => loadHist(g.query, g.pages.map((x) => x.page))}>Try again</button></p>
+								{:else if hist[g.query] === 'loading' || !hist[g.query]}<p class="text-muted-foreground">Loading…</p>
 								{:else}{@const h = hist[g.query] as { weeks: string[]; pages: { page: string; positions: (number | null)[] }[] }}
 									<PositionLines weeks={h.weeks} pages={h.pages} colors={h.pages.map((_, i) => swatch(i))} />
 									<p class="mt-1 text-muted-foreground">Lines that keep swapping places mean Google cannot decide which page answers this search; one steady line on top means it has.</p>
