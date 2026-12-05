@@ -226,7 +226,19 @@
 		</thead>
 		<tbody>
 			{#each view as row, ri}
-				<tr class="fade-in transition-colors hover:bg-muted/50" style="--i:{Math.min(ri, 12)}" class:cursor-pointer={!!onRowClick} onclick={() => onRowClick?.(row)}>
+				<!-- a clickable row is reached with Tab and opened with Enter or Space, like the click; links and buttons inside keep their own keys -->
+				<tr
+					class="fade-in transition-colors hover:bg-muted/50 {onRowClick ? 'outline-none focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset' : ''}"
+					style="--i:{Math.min(ri, 12)}"
+					class:cursor-pointer={!!onRowClick}
+					tabindex={onRowClick ? 0 : undefined}
+					onclick={() => onRowClick?.(row)}
+					onkeydown={(e) => {
+						if (!onRowClick || e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+						e.preventDefault();
+						onRowClick(row);
+					}}
+				>
 					{#each cols as c, ci}
 						<td class="td {c.phone === false ? 'max-sm:hidden' : ''}" class:pii={isPii(c, row)} class:text-right={numeric(c)} class:tnum={numeric(c)} style="{tint(c)}{edge(ci)}{c.bar ? barStyle(c, row) : ''}{c.width ? `;max-width:${c.width}` : ''}">
 							{#if c.type === 'spark'}

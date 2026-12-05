@@ -63,7 +63,6 @@
 	{#snippet meta()}<StatusPill tone={data.webhook.configured ? 'good' : 'muted'} title={data.webhook.configured ? `Sent to your webhook (${data.webhook.format} format)` : 'Set DIGEST_WEBHOOK_URL in .env to send digests and alerts to Slack, Discord or any webhook'}>{data.webhook.configured ? 'webhook on' : 'no webhook'}</StatusPill>{/snippet}
 	{#snippet actions()}<form method="POST" action="?/generate" use:enhance><button class="btn btn-primary btn-sm"><Sparkles class="size-3.5" />Generate now</button></form>{/snippet}
 </PageHeader>
-{#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 
 {#if !d}
 	<EmptyState icon={Megaphone} tone="blue" title="No digest has been made yet." text="The first one appears on the next digest day, or make one now.">

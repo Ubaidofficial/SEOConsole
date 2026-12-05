@@ -65,7 +65,8 @@ export const actions: Actions = {
 	urls: async ({ params, request }) => {
 		const urls = String((await request.formData()).get('urls') ?? '').split(/\s+/).filter((u) => /^https?:\/\/\S+$/.test(u));
 		if (!urls.length) return fail(400, { error: 'Paste one or more full URLs from this site (up to 25).' });
-		const r = await checkUrls(Number(params.id), urls);
-		return { ok: `Checked ${r.ok} page(s)${r.failed ? `; ${r.failed} could not be fetched` : ''}.`, truncated: urls.length > 25 };
+		const r = await checkUrls(Number(params.id), urls.slice(0, 25));
+		const cut = urls.length > 25 ? ` Only the first 25 of the ${urls.length} URLs were checked; paste the rest next.` : '';
+		return { ok: `Checked ${r.ok} page(s)${r.failed ? `; ${r.failed} could not be fetched` : ''}.${cut}`, truncated: urls.length > 25 };
 	}
 };

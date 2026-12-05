@@ -253,7 +253,7 @@
 						<td class="px-3 py-1"><RankSpark values={r.series} /></td>
 						<td class="tnum cellbar px-3 py-2 text-right" style="--w:{r.clicks / maxClicks}">{fmtInt(r.clicks)}</td>
 						<td class="tnum px-3 py-2 text-right text-muted-foreground">{r.daysTop10}/{r.daysShown}</td>
-						<td class="px-2 py-2">{#if r.manual}<form method="POST" action="?/remove" use:enhance={from('remove')}><input type="hidden" name="query" value={r.query} /><button class="text-muted-foreground hover:text-foreground" aria-label="Stop tracking this search" title="Stop tracking"><X class="size-3.5" /></button></form>{/if}</td>
+						<td class="px-2 py-2">{#if r.manual}<form method="POST" action="?/remove" use:enhance={from('remove')}><input type="hidden" name="query" value={r.query} /><button class="tap text-muted-foreground hover:text-foreground" aria-label="Stop tracking this search" title="Stop tracking"><X class="size-3.5" /></button></form>{/if}</td>
 					</tr>
 				{:else}
 					<tr><td colspan="8" class="px-3 py-6 text-center text-sm text-muted-foreground">No tracked search matches.</td></tr>

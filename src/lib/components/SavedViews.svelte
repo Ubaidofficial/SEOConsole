@@ -26,7 +26,7 @@
 		{#each views as v (v.id)}
 			<span class="chip inline-flex items-center gap-1 {current === v.params ? 'chip-on' : ''}">
 				<a href={hrefOf(v.params)} title={v.createdBy ? `Saved by ${v.createdBy}` : undefined}>{v.name}</a>
-				{#if canSave}<form method="POST" action="?/deleteView" use:enhance class="inline-flex"><input type="hidden" name="id" value={v.id} /><button class="text-muted-foreground hover:text-foreground" aria-label="Remove the view {v.name}"><X class="size-3" /></button></form>{/if}
+				{#if canSave}<form method="POST" action="?/deleteView" use:enhance class="inline-flex"><input type="hidden" name="id" value={v.id} /><button class="tap text-muted-foreground hover:text-foreground" aria-label="Remove the view {v.name}"><X class="size-3" /></button></form>{/if}
 			</span>
 		{/each}
 		{#if !views.length}<span class="text-muted-foreground">No saved views.</span>{/if}

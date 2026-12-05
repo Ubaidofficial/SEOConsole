@@ -134,7 +134,7 @@
 					<div class="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-xs" style="border-color:var(--border)">
 						<Sparkles class="size-3.5 text-muted-foreground" /><span class="text-muted-foreground">Your agent is connected. Ask it:</span>
 						<span class="font-medium">“{current.agentPrompt}”</span>
-						<button type="button" class="ml-auto text-muted-foreground hover:text-foreground" aria-label="Copy the question" onclick={() => copy(current.agentPrompt!, 'Question')}><Copy class="size-3.5" /></button>
+						<button type="button" class="tap ml-auto text-muted-foreground hover:text-foreground" aria-label="Copy the question" onclick={() => copy(current.agentPrompt!, 'Question')}><Copy class="size-3.5" /></button>
 					</div>
 				{/if}
 				<!-- the three phases as bars: where you are in the whole set-up, at a glance, in the room the step leaves on wide screens -->

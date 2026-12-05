@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toast } from 'svelte-sonner';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { FileText } from '@lucide/svelte';
@@ -43,7 +44,7 @@
 			<h2 class="pii text-lg font-semibold">{b.query}</h2>
 			<span class="chip">{verdictLabel[b.verdict]}</span>
 			{#if b.branded}<span class="chip">brand search</span>{/if}
-			<button class="btn btn-sm ml-auto" onclick={async () => { try { await navigator.clipboard.writeText(copyText); copied = true; setTimeout(() => (copied = false), 1500); } catch { /* clipboard refused */ } }}>{copied ? 'Copied' : 'Copy brief'}</button>
+			<button class="btn btn-sm ml-auto" onclick={async () => { try { await navigator.clipboard.writeText(copyText); copied = true; setTimeout(() => (copied = false), 1500); } catch { toast.error('The browser blocked copying', { description: 'Select the brief and copy it by hand, or allow clipboard access for this site.' }); } }}>{copied ? 'Copied' : 'Copy brief'}</button>
 		</div>
 		{#if b.current}<p class="pii mt-1 text-xs text-muted-foreground">Now: title “{b.current.title ?? '–'}”, H1 “{b.current.h1 ?? '–'}”</p>{/if}
 		<div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">

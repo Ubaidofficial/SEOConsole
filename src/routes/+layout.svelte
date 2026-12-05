@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuKeys } from '$lib/menukeys';
 	import '../app.css';
 	import { page, navigating } from '$app/state';
 	import { Toaster, toast } from 'svelte-sonner';
@@ -201,11 +202,11 @@
 				</a>
 			{/each}
 			{#if menu.length}
-				<details class="relative" bind:open={wsOpen} bind:this={wsBox}>
+				<details use:menuKeys class="relative" bind:open={wsOpen} bind:this={wsBox}>
 					<summary class="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap select-none [&::-webkit-details-marker]:hidden {inMenu ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"><LayoutGrid class="size-3.5" />{inMenu ? inMenu[1] : 'Workspace'}<ChevronDown class="size-3 opacity-60" /></summary>
-					<div class="fixed inset-x-3 top-full z-50 mt-1 grid gap-0.5 rounded-xl border bg-card p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:mt-1.5 sm:w-80" role="menu">
+					<div class="fixed inset-x-3 top-full z-50 mt-1 grid gap-0.5 rounded-xl border bg-card p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:mt-1.5 sm:w-80">
 						{#each menu as [href, label, Icon, about]}
-							<a {href} role="menuitem" aria-current={under(page.url.pathname, href) ? 'page' : undefined} class="flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent {under(page.url.pathname, href) ? 'bg-accent' : ''}">
+							<a {href} aria-current={under(page.url.pathname, href) ? 'page' : undefined} class="flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent {under(page.url.pathname, href) ? 'bg-accent' : ''}">
 								<span class="ibadge ibadge-sm tone-gray mt-0.5" aria-hidden="true"><Icon class="size-3.5" /></span>
 								<span class="min-w-0"><span class="block text-[13px] font-medium">{label}</span><span class="block text-xs leading-snug text-muted-foreground">{about}</span></span>
 							</a>

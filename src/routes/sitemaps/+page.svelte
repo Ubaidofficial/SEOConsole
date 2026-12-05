@@ -37,7 +37,6 @@
 	{/snippet}
 </PageHeader>
 {#if form?.summary}<p class="mb-3 text-sm text-good">{form.summary}</p>{/if}
-{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 
 {#await data.rows}
 	<div class="card divide-y">
