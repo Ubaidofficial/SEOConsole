@@ -13,7 +13,17 @@
 	import { TYPE_LABEL } from '$lib/explain';
 	import { FAMILIES, familyOf, type Family } from '$lib/actionfamily';
 	import { fmtCompact } from '$lib/format';
+	import BulkBar from '$lib/components/BulkBar.svelte';
+	import OutcomesTable from '$lib/components/OutcomesTable.svelte';
+	import { pickId } from '$lib/bulk';
+	import { SvelteSet } from 'svelte/reactivity';
 	let { data } = $props();
+	/** Findings ticked for the bulk bar (open list) and for Restore (done or snoozed list), as "siteId:key". */
+	const picked = new SvelteSet<string>();
+	const pickedHidden = new SvelteSet<string>();
+	const pickedNow = $derived(data.open.map(pickId).filter((id) => picked.has(id)));
+	const pickedHiddenNow = $derived(data.hidden.map(pickId).filter((id) => pickedHidden.has(id)));
+	const toggle = (set: SvelteSet<string>, id: string, on: boolean) => (on ? set.add(id) : set.delete(id));
 	let type = $state('all');
 	let family = $state<Family | 'all'>('all');
 	let only = $state<'all' | 'blocking' | 'quick'>('all');
@@ -43,6 +53,7 @@
 	const quick = $derived(count((a) => a.effort === 'low' && !a.blocking));
 	/** The list is already in the order to do it (blocking first, then by weighted gain): the verdict names its first item. */
 	const first = $derived(data.open[0] ?? null);
+	const allShownPicked = $derived(shown.length > 0 && shown.every((a) => picked.has(pickId(a))));
 </script>
 
 <PageHeader tab="/actions" title="Actions" lead="Everything found for this site, in the order to do it: blocking items first, then by estimated gain.">
@@ -90,6 +101,7 @@
 	</div>
 
 	<div class="mb-2 flex flex-wrap items-center gap-1.5">
+		<input type="checkbox" class="size-4 cursor-pointer" checked={allShownPicked} indeterminate={!allShownPicked && shown.some((a) => picked.has(pickId(a)))} onchange={(e) => shown.forEach((a) => toggle(picked, pickId(a), e.currentTarget.checked))} aria-label="Select all shown" title="Select all shown" />
 		<span class="mr-1 text-sm"><b>{rows.length}</b> {rows.length === data.open.length ? 'open' : `of ${data.open.length}`}</span>
 		<button class="chip {only === 'blocking' ? 'chip-on' : ''}" onclick={() => (only = only === 'blocking' ? 'all' : 'blocking')} disabled={!blocking}>Blocking ({blocking})</button>
 		<button class="chip {only === 'quick' ? 'chip-on' : ''}" onclick={() => (only = only === 'quick' ? 'all' : 'quick')} disabled={!quick} title="Low-effort items that are not blocking">Quick wins ({quick})</button>
@@ -107,32 +119,21 @@
 	{#if rows.length === 0}<EmptyState icon={FunnelX} title="Nothing matches these filters."><button class="btn btn-sm" onclick={clear}><FunnelX class="size-3.5" />Clear them</button></EmptyState>
 	{:else}
 		<ol class="card divide-y overflow-hidden">
-			{#each shown as a, i (a.key)}<li animate:flip={{ duration: ms(260) }} in:fade={{ duration: ms(180) }} out:slide={{ duration: ms(260) }}><ActionRow {a} rank={i + 1} max={maxImpact} sameAs={sameAs[i]} /></li>{/each}
+			{#each shown as a, i (a.key)}<li animate:flip={{ duration: ms(260) }} in:fade={{ duration: ms(180) }} out:slide={{ duration: ms(260) }}><ActionRow {a} rank={i + 1} max={maxImpact} sameAs={sameAs[i]} picked={picked.has(pickId(a))} onpick={(on) => toggle(picked, pickId(a), on)} /></li>{/each}
 		</ol>
+		<BulkBar picked={pickedNow} action="?/bulk" onclear={() => picked.clear()} />
 	{/if}
 	{#if rows.length > PAGE}<button class="btn btn-sm mt-3" onclick={() => (showAll = !showAll)}>{#if showAll}<ChevronUp class="size-3.5" />Show fewer{:else}<ChevronDown class="size-3.5" />Show all {rows.length}{/if}</button>{/if}
 {/if}
 
-{#if data.outcomes.length}
-	<details class="mt-6">
-		<summary class="cursor-pointer text-sm font-medium">Did it work? ({data.outcomes.filter((o) => o.verdict !== 'pending').length} measured, {data.outcomes.filter((o) => o.verdict === 'pending').length} waiting)</summary>
-		<p class="mt-2 text-xs text-muted-foreground">Each item marked done is measured on its page or search over the 28 days after, against the rest of the site over the same days. Items about the whole site have no control.</p>
-		<div class="mt-2 overflow-x-auto"><table class="w-full text-sm">
-			<thead><tr><th class="th">Finding</th><th class="th">Done</th><th class="th text-right">Clicks before</th><th class="th text-right">After</th><th class="th text-right" title="What it would have had moving like the rest of the site">Expected</th><th class="th">Verdict</th></tr></thead>
-			<tbody>{#each data.outcomes as o (o.key + o.doneOn)}
-				<tr><td class="td"><span class={o.scope === 'site' ? '' : 'pii'}>{o.title}</span>{#if o.stillDetected}<div class="text-[11px] text-warn">still detected</div>{/if}</td><td class="td whitespace-nowrap text-xs">{o.doneOn}</td>
-					<td class="td text-right tabular-nums">{o.clicksBefore}</td><td class="td text-right tabular-nums">{o.clicksAfter ?? '–'}</td><td class="td text-right tabular-nums">{o.expectedAfter ?? '–'}</td>
-					<td class="td whitespace-nowrap text-xs">{#if o.verdict === 'pending'}<span class="text-muted-foreground">waiting until {o.measuredThrough}</span>{:else if o.verdict === 'improved'}<span class="text-good">▲ improved</span>{:else if o.verdict === 'worse'}<span class="text-bad">▼ worse</span>{:else if o.verdict === 'too-little-data'}<span class="text-muted-foreground">too few clicks to tell</span>{:else}no clear change{/if}</td></tr>
-			{/each}</tbody>
-		</table></div>
-	</details>
-{/if}
+{#if data.outcomes.length}<OutcomesTable outcomes={data.outcomes} />{/if}
 
 {#if data.hidden.length}
 	<details class="mt-6">
 		<summary class="cursor-pointer text-sm font-medium">Done or snoozed ({data.hidden.length})</summary>
 		<ol class="card mt-3 divide-y overflow-hidden opacity-80">
-			{#each data.hidden as a (a.key)}<li animate:flip={{ duration: ms(260) }} in:fade={{ duration: ms(180) }} out:slide={{ duration: ms(260) }}><ActionRow {a} rank={0} max={maxImpact} restore note="{a.status === 'done' ? 'Done' : 'Snoozed'}; back {new Date(a.until).toLocaleDateString()} if still detected" /></li>{/each}
+			{#each data.hidden as a (a.key)}<li animate:flip={{ duration: ms(260) }} in:fade={{ duration: ms(180) }} out:slide={{ duration: ms(260) }}><ActionRow {a} rank={0} max={maxImpact} restore note="{a.status === 'done' ? 'Done' : 'Snoozed'}; back {new Date(a.until).toLocaleDateString()} if still detected" picked={pickedHidden.has(pickId(a))} onpick={(on) => toggle(pickedHidden, pickId(a), on)} /></li>{/each}
 		</ol>
+		<BulkBar picked={pickedHiddenNow} action="?/bulk" restore onclear={() => pickedHidden.clear()} />
 	</details>
 {/if}

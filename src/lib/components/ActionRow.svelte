@@ -12,7 +12,7 @@
 	 * to do and why open under it on click, so a long list scans in one screen. `sameAs` points to an earlier row with the same steps.
 	 * `site` (with `siteHref`) names the site the finding belongs to, for lists that mix sites: a chip from md up, plain text on a phone.
 	 */
-	let { a, rank, max = null, restore = false, sameAs = null, note = '', site = null, siteHref = null }: { a: ActionItem; rank: number; max?: number | null; restore?: boolean; sameAs?: number | null; note?: string; site?: string | null; siteHref?: string | null } = $props();
+	let { a, rank, max = null, restore = false, sameAs = null, note = '', site = null, siteHref = null, picked = null, onpick }: { a: ActionItem; rank: number; max?: number | null; restore?: boolean; sameAs?: number | null; note?: string; site?: string | null; siteHref?: string | null; /** ticked for the bulk bar; null shows no tick box */ picked?: boolean | null; onpick?: (on: boolean) => void } = $props();
 	let open = $state(false);
 	/**
 	 * Set the moment Done, Snooze or Restore is pressed: the row turns green (Done) while the list refreshes, and then folds away
@@ -37,6 +37,7 @@
 	{#if leaving}<span class="absolute inset-y-0 left-0 w-[3px] bg-[color:var(--good)]" aria-hidden="true"></span>{/if}
 	{#if a.blocking}<span class="absolute inset-y-0 left-0 w-[3px] bg-[color:var(--bad)]" aria-hidden="true"></span>{/if}
 	<div class="flex items-center gap-3 px-3 py-2.5 sm:px-4">
+		{#if picked != null}<input type="checkbox" class="size-4 shrink-0 cursor-pointer" checked={picked} onchange={(e) => onpick?.(e.currentTarget.checked)} aria-label="Select “{a.title}”" />{/if}
 		{#if rank}<span class="tnum hidden w-5 shrink-0 text-right text-xs text-muted-foreground sm:block">{rank}</span>{/if}
 		<Tip text={TYPE_EXPLAIN[a.type]}><span class="ibadge ibadge-sm tone-{fam[0]} shrink-0" aria-hidden="true"><FamIcon class="size-3.5" /></span></Tip>
 		<button type="button" class="min-w-0 flex-1 cursor-pointer text-left" aria-expanded={open} aria-controls={id} onclick={() => (open = !open)}>

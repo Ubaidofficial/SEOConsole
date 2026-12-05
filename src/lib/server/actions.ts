@@ -573,13 +573,47 @@ export function queueFor(site: Site, days = 28): QueueView {
 /** Across every visible site: blocking first, then by score; each item carries its site's name. */
 /** `sites` limits the queue to those sites (an API key's scope): the limit is applied after the filter, never before it. */
 export function portfolioQueue(limit = 40, days = 28, sites: Site[] = allSites()) {
+	return portfolioView(limit, days, sites).open;
+}
+
+/** The cross-site queue and, from the same pass, what is done or snoozed on every site (newest first), each with its site's name. */
+export function portfolioView(limit = 40, days = 28, sites: Site[] = allSites()) {
 	const items: (ActionItem & { site: string })[] = [];
+	const hidden: (QueueView['hidden'][number] & { site: string })[] = [];
 	for (const s of sites.filter((x) => !['siteUnverifiedUser', 'none'].includes(x.permission))) {
 		try {
-			for (const a of queueFor(s, days).open) items.push({ ...a, site: displayName(s.site_url) });
+			const q = queueFor(s, days);
+			for (const a of q.open) items.push({ ...a, site: displayName(s.site_url) });
+			for (const a of q.hidden) hidden.push({ ...a, site: displayName(s.site_url) });
 		} catch {
 			/* one broken site must not hide the others */
 		}
 	}
-	return rankActions(items, learnedWeights()).slice(0, limit);
+	return { open: rankActions(items, learnedWeights()).slice(0, limit), hidden: hidden.sort((a, b) => b.until - a.until) };
+}
+
+/** The most findings one bulk request may change. */
+export const BULK_MAX = 200;
+/** "siteId:key" pairs from a bulk form (a key may itself contain colons); anything malformed is dropped. */
+export function parsePicked(values: unknown[]): { siteId: number; key: string }[] {
+	const out: { siteId: number; key: string }[] = [];
+	for (const v of values.slice(0, BULK_MAX)) {
+		const m = /^(\d+):(.+)$/s.exec(String(v));
+		if (m) out.push({ siteId: Number(m[1]), key: m[2] });
+	}
+	return out;
+}
+/**
+ * Mark several findings at once (the Actions pages' bulk bar), each exactly as its own Done, Snooze or Restore button would. Items on
+ * a site that does not exist or is outside `siteIds` (a person limited to some sites) are skipped. Returns how many were set.
+ */
+export function setActionStates(items: { siteId: number; key: string }[], state: 'done' | 'snoozed' | 'open', siteIds: number[] | null = null): number {
+	const known = new Set(allSites({ includeHidden: true }).map((s) => s.id));
+	let n = 0;
+	for (const it of items.slice(0, BULK_MAX)) {
+		if (!known.has(it.siteId) || (siteIds && !siteIds.includes(it.siteId))) continue;
+		setActionState(it.siteId, it.key, state);
+		n++;
+	}
+	return n;
 }
