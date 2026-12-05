@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ActionRow from '$lib/components/ActionRow.svelte';
+	import { listKeys } from '$lib/listkeys';
 	import { flip } from 'svelte/animate';
 	import { fade, slide } from 'svelte/transition';
 	import { ms } from '$lib/motion';
@@ -151,12 +152,12 @@
 			{#each [...types].sort((x, y) => count((a) => a.type === y) - count((a) => a.type === x)) as t}<option value={t}>{TYPE_LABEL[t]} ({count((a) => a.type === t)})</option>{/each}
 		</select>
 		{#if filtered}<button class="btn btn-ghost btn-xs" onclick={clear}><FunnelX class="size-3" />Clear filters</button>{/if}
-		<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Click a row for what to do</span>
+		<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Click a row for what to do</span><span class="hidden text-[11px] text-muted-foreground lg:inline" title="Keyboard: j and k move between rows; d marks Done, s snoozes, x selects, o opens, Enter shows what to do"><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> <kbd class="kbd">d</kbd> <kbd class="kbd">s</kbd> <kbd class="kbd">x</kbd></span>
 	</div>
 	{#if rows.length === 0}
 		<EmptyState icon={FunnelX} title="Nothing matches these filters."><button class="btn btn-sm" onclick={clear}>Clear them</button></EmptyState>
 	{:else}
-		<ol class="card divide-y overflow-hidden">
+		<ol class="card divide-y overflow-hidden" use:listKeys>
 			{#each shown as a, i (a.siteId + ':' + a.key)}<li animate:flip={{ duration: ms(260) }} in:fade={{ duration: ms(180) }} out:slide={{ duration: ms(260) }}><ActionRow {a} rank={i + 1} max={maxImpact} sameAs={sameAs[i]} site={a.site} siteHref="/sites/{a.siteId}/actions" picked={picked.has(pickId(a))} onpick={(on) => toggle(picked, pickId(a), on)} /></li>{/each}
 		</ol>
 		<BulkBar picked={pickedNow} action="?/bulk" onclear={() => picked.clear()} />

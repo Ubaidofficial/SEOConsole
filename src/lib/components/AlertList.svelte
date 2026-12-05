@@ -4,6 +4,7 @@
 	import { BellOff, Check, X, RotateCcw, Send, Mail } from '@lucide/svelte';
 	import { ago, fmtPos } from '$lib/format';
 	import { pagePath } from '$lib/rules';
+	import { listKeys } from '$lib/listkeys';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import SiteAvatar from '$lib/components/SiteAvatar.svelte';
@@ -161,11 +162,12 @@
 {/snippet}
 
 {#if alerts.length}
-	<ul class="stagger grid gap-3">
+	<p class="mb-2 hidden text-[11px] text-muted-foreground md:block"><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> move · <kbd class="kbd">r</kbd> resolve · <kbd class="kbd">x</kbd> dismiss · <kbd class="kbd">o</kbd> open the fix</p>
+	<ul class="stagger grid gap-3" use:listKeys>
 		{#each alerts as a (a.id)}
 			{@const c = cards[a.id]}
 			{@const e = c?.evidence ?? null}
-			<li class="card p-4 {a.status !== 'open' ? 'opacity-75' : ''}">
+			<li data-row tabindex="-1" class="card p-4 {a.status !== 'open' ? 'opacity-75' : ''}">
 				<div class="grid gap-4 {e ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]' : ''}">
 					<div class="flex min-w-0 flex-col gap-2.5">
 						<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -194,10 +196,10 @@
 							<span class="inline-flex items-center gap-1 {a.delivery === 'failed' ? 'text-bad' : ''}" title={a.deliveryMessage ?? undefined}>{#if a.delivery === 'sent'}<Send class="size-3" />{:else if a.delivery === 'failed'}<BellOff class="size-3" />{:else}<Mail class="size-3 opacity-60" />{/if}{DELIVERY[a.delivery] ?? a.delivery}</span>
 						</div>
 						<div class="mt-auto flex flex-wrap items-center gap-x-1.5 gap-y-2 pt-1">
-							{#if c}{@const external = /^https?:/.test(c.fix.href)}<a class="btn btn-sm font-semibold" href={withDays(c.fix.href)} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{c.fix.label} <span aria-hidden="true">{external ? '↗' : '→'}</span></a>{/if}
+							{#if c}{@const external = /^https?:/.test(c.fix.href)}<a class="btn btn-sm font-semibold" data-key="o" href={withDays(c.fix.href)} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{c.fix.label} <span aria-hidden="true">{external ? '↗' : '→'}</span></a>{/if}
 							{#if a.status === 'open'}
-								<form method="POST" action="?/resolve" use:enhance><input type="hidden" name="id" value={a.id} /><button class="btn btn-ghost btn-xs" title="Dealt with: close it. The rule stays quiet until this ends and starts again."><Check class="size-3.5" />Resolve</button></form>
-								<form method="POST" action="?/dismiss" use:enhance><input type="hidden" name="id" value={a.id} /><button class="btn btn-ghost btn-xs" title="Not relevant: close it. The rule stays quiet until this ends and starts again."><X class="size-3.5" />Dismiss</button></form>
+								<form method="POST" action="?/resolve" use:enhance><input type="hidden" name="id" value={a.id} /><button class="btn btn-ghost btn-xs" data-key="r" title="Dealt with: close it. The rule stays quiet until this ends and starts again."><Check class="size-3.5" />Resolve</button></form>
+								<form method="POST" action="?/dismiss" use:enhance><input type="hidden" name="id" value={a.id} /><button class="btn btn-ghost btn-xs" data-key="x" title="Not relevant: close it. The rule stays quiet until this ends and starts again."><X class="size-3.5" />Dismiss</button></form>
 							{:else if a.active && (a.status === 'resolved' || a.status === 'dismissed')}
 								<form method="POST" action="?/reopen" use:enhance><input type="hidden" name="id" value={a.id} /><button class="btn btn-ghost btn-xs" title="Put it back on the open list"><RotateCcw class="size-3.5" />Reopen</button></form>
 							{/if}

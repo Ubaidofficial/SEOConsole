@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { actionNameOf, routeOf } from '../routeof';
 
 /**
  * Who may do what. One table, applied to every request in src/hooks.server.ts before any form action or endpoint runs, so a page that
@@ -45,19 +46,7 @@ export function refusalText(need: Role): string {
 	return need === 'editor' ? 'Your role is Viewer: you can look at everything but not change anything. Ask an admin for the Editor role.' : 'Only the owner or an admin can do this (team, API keys, connections and site settings).';
 }
 
-/** The route a path belongs to: site ids become [id], SvelteKit's data requests count as their page, trailing slashes go. */
-export function routeOf(pathname: string): string {
-	let p = pathname.replace(/\/__data\.json$/, '');
-	if (p.length > 1) p = p.replace(/\/+$/, '');
-	p = p.replace(/^\/sites\/\d+(?=\/|$)/, '/sites/[id]').replace(/^\/invite\/[^/]+$/, '/invite/[token]').replace(/^\/reset\/[^/]+$/, '/reset/[token]');
-	return p || '/';
-}
-
-/** The form action a POST runs, worked out exactly as SvelteKit does (the first query key that starts with "/", else "default"). */
-export function actionNameOf(url: URL): string {
-	for (const [k] of url.searchParams) if (k.startsWith('/')) return k.slice(1);
-	return 'default';
-}
+export { routeOf, actionNameOf } from '../routeof';
 
 const E: Role = 'editor';
 const A: Role = 'admin';
@@ -122,6 +111,18 @@ export const ENDPOINTS: Record<string, Role> = {
 	'GET /auth/openseo/callback': A
 };
 
+/**
+ * The posts a role may make, for greying out the forms it cannot use: "route action" for form actions and "route *" for POST
+ * endpoints. null for a role that may post anything (admin and owner). Unlisted actions need admin, as in requiredRole.
+ */
+export function allowedPosts(role: Role): string[] | null {
+	if (hasRole(role, 'admin')) return null;
+	const out: string[] = [];
+	for (const [route, actions] of Object.entries(FORM_ACTIONS)) for (const [name, need] of Object.entries(actions)) if (hasRole(role, need)) out.push(`${route} ${name}`);
+	for (const [key, need] of Object.entries(ENDPOINTS)) if (key.startsWith('POST ') && hasRole(role, need)) out.push(`${key.slice(5)} *`);
+	return out;
+}
+
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export const isRead = (method: string) => READS.has(method.toUpperCase());
 
@@ -141,7 +142,7 @@ export function requiredRole(method: string, url: URL): Role {
 }
 
 /** Pages a person limited to some sites may still open: they show nothing from other sites. Everything else covers every site. */
-const SCOPED_READABLE = new Set(['/', '/team', '/updates', '/alerts']);
+const SCOPED_READABLE = new Set(['/', '/team', '/updates', '/alerts', '/palette']);
 /** Routes a person limited to some sites may also post to: the chat, whose tools only ever see that person's sites, and their own account page. */
 const SCOPED_USABLE = new Set(['/chat', '/chat/stream', '/chat/models', '/profile', '/alerts']);
 

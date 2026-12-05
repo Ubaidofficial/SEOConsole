@@ -37,14 +37,14 @@
 	let fixing = $state(false);
 </script>
 
-<div class="relative transition-colors duration-200 {leaving ? 'bg-good/10' : a.blocking ? 'bg-bad/[0.04]' : ''}">
+<div data-row tabindex="-1" class="relative transition-colors duration-200 {leaving ? 'bg-good/10' : a.blocking ? 'bg-bad/[0.04]' : ''}">
 	{#if leaving}<span class="absolute inset-y-0 left-0 w-[3px] bg-[color:var(--good)]" aria-hidden="true"></span>{/if}
 	{#if a.blocking}<span class="absolute inset-y-0 left-0 w-[3px] bg-[color:var(--bad)]" aria-hidden="true"></span>{/if}
 	<div class="flex items-center gap-3 px-3 py-2.5 sm:px-4">
-		{#if picked != null}<input type="checkbox" class="size-4 shrink-0 cursor-pointer" checked={picked} onchange={(e) => onpick?.(e.currentTarget.checked)} aria-label="Select “{a.title}”" />{/if}
+		{#if picked != null}<input type="checkbox" data-key="x" class="size-4 shrink-0 cursor-pointer" checked={picked} onchange={(e) => onpick?.(e.currentTarget.checked)} aria-label="Select “{a.title}”" />{/if}
 		{#if rank}<span class="tnum hidden w-5 shrink-0 text-right text-xs text-muted-foreground sm:block">{rank}</span>{/if}
 		<Tip text={TYPE_EXPLAIN[a.type]}><span class="ibadge ibadge-sm tone-{fam[0]} shrink-0" aria-hidden="true"><FamIcon class="size-3.5" /></span></Tip>
-		<button type="button" class="min-w-0 flex-1 cursor-pointer text-left" aria-expanded={open} aria-controls={id} onclick={() => (open = !open)}>
+		<button type="button" data-key="Enter" class="min-w-0 flex-1 cursor-pointer text-left" aria-expanded={open} aria-controls={id} onclick={() => (open = !open)}>
 			<span class="line-clamp-2 text-sm font-medium sm:block sm:truncate" class:pii={names} title={a.title}>{a.title}</span>
 			<span class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
 				{#if a.blocking}<Tip text={BLOCKING_EXPLAIN}><span class="font-medium text-bad">Blocking</span></Tip><span aria-hidden="true">·</span>{/if}
@@ -66,13 +66,13 @@
 		</Tip>
 		<div class="flex shrink-0 items-center gap-1">
 			{#if fix}<form method="POST" action="/sites/{a.siteId}/{fix.path}?/{fix.action}" use:enhance={() => { fixing = true; return async ({ update }) => { await update(); fixing = false; }; }}><button class="btn btn-xs !px-2" disabled={fixing} title={fix.title}><Wand class="size-3" /><span class="hidden lg:inline">{fixing ? 'Working…' : fix.label}</span></button></form>{/if}
-			<Tip interactive text={BUTTON_EXPLAIN.open}><a class="btn btn-xs !px-2 {a.blocking ? 'btn-primary' : ''}" href={a.href} aria-label="Open “{a.title}”"><span class="hidden md:inline">Open</span><ArrowUpRight class="size-3" /></a></Tip>
+			<Tip interactive text={BUTTON_EXPLAIN.open}><a class="btn btn-xs !px-2 {a.blocking ? 'btn-primary' : ''}" href={a.href} data-key="o" aria-label="Open “{a.title}”"><span class="hidden md:inline">Open</span><ArrowUpRight class="size-3" /></a></Tip>
 			<form method="POST" action="/sites/{a.siteId}/actions?/state" use:enhance={markLeaving} class="flex gap-1">
 				<input type="hidden" name="key" value={a.key} />
 				{#if restore}<Tip interactive text={BUTTON_EXPLAIN.restore}><button class="btn btn-xs !px-2" name="state" value="open" aria-label="Restore “{a.title}”"><RotateCcw class="size-3" /><span class="hidden md:inline">Restore</span></button></Tip>
 				{:else}
-					<Tip interactive text={BUTTON_EXPLAIN.done}><button class="btn btn-xs !px-2 {leaving === 'done' ? 'border-[color:var(--good)] text-good' : ''}" name="state" value="done" aria-label="Mark “{a.title}” done"><Check class="size-3" /><span class="hidden md:inline">{leaving === 'done' ? 'Done ✓' : 'Done'}</span></button></Tip>
-					<Tip interactive text={BUTTON_EXPLAIN.snooze}><button class="btn btn-ghost btn-xs !px-1.5 text-muted-foreground" name="state" value="snoozed" aria-label="Snooze “{a.title}”"><AlarmClock class="size-3" /></button></Tip>
+					<Tip interactive text={BUTTON_EXPLAIN.done}><button class="btn btn-xs !px-2 {leaving === 'done' ? 'border-[color:var(--good)] text-good' : ''}" name="state" value="done" data-key="d" aria-label="Mark “{a.title}” done"><Check class="size-3" /><span class="hidden md:inline">{leaving === 'done' ? 'Done ✓' : 'Done'}</span></button></Tip>
+					<Tip interactive text={BUTTON_EXPLAIN.snooze}><button class="btn btn-ghost btn-xs !px-1.5 text-muted-foreground" name="state" value="snoozed" data-key="s" aria-label="Snooze “{a.title}”"><AlarmClock class="size-3" /></button></Tip>
 				{/if}
 			</form>
 			<button type="button" class="btn btn-ghost btn-xs hidden !px-1.5 text-muted-foreground sm:inline-flex" aria-expanded={open} aria-controls={id} aria-label={open ? 'Hide what to do' : 'Show what to do'} onclick={() => (open = !open)}><ChevronDown class="size-3.5 transition-transform {open ? 'rotate-180' : ''}" /></button>
