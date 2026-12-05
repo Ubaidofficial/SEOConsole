@@ -22,7 +22,7 @@
 			.map(([k, v]) => [ARG_LABEL[k] ?? k.replace(/_/g, ' '), Array.isArray(v) ? `${v.slice(0, 3).map(String).join(', ')}${v.length > 3 ? ` and ${v.length - 3} more` : ''}` : typeof v === 'object' && v ? JSON.stringify(v) : String(v)] as const);
 </script>
 
-<PageHeader page="/agent" title="Agent" lead="A daily brief for each site, written by a model from your own data. It proposes changes; you approve them.">
+<PageHeader page="/agent" level={1} title="Agent" lead="A daily brief for each site, written by a model from your own data. It proposes changes; you approve them.">
 	<p>Once a day per site it picks the specialists the open findings call for (Technical, Performance, Keyword, Content, AI visibility) and each writes a short brief from your data.</p>
 	<p>It changes nothing itself. A change it wants waits below until someone approves it, then runs as that person, audited like any other change. Low-risk kinds you tick under Run without asking run at once.</p>
 	<p>It uses the Ask chat's provider, so runs are billed there: at most <code>AGENT_RUNS_PER_DAY</code> runs a day and <code>AGENT_MAX_ROUNDS</code> model calls per run.</p>
@@ -38,9 +38,9 @@
 	<span>Runs today: <b>{data.budget.usedToday}</b> of {data.budget.perDay}</span>
 	<span class="text-muted-foreground">Daily runs start at {String(data.budget.hourUtc).padStart(2, '0')}:00 UTC, up to {data.budget.perSite} specialists per site</span>
 	{#if data.sites.length}
-		<form method="POST" action="?/run" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }} class="ml-auto flex flex-wrap items-center gap-2">
-			<select class="input pii !h-8 !py-0 text-sm" name="siteId" aria-label="Site">{#each data.sites as s}<option value={s.id}>{s.name} · today: {s.today.join(', ')}</option>{/each}</select>
-			<select class="input !h-8 !py-0 text-sm" name="specialist" aria-label="Specialist"><option value="auto">Picked from findings</option>{#each data.specialists as sp}<option value={sp.key}>{sp.name}</option>{/each}<option value="all">All-round</option></select>
+		<form method="POST" action="?/run" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }} class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+			<select class="input pii !h-8 min-w-0 max-w-full flex-1 !py-0 text-sm sm:flex-none" name="siteId" aria-label="Site">{#each data.sites as s}<option value={s.id}>{s.name} · today: {s.today.join(', ')}</option>{/each}</select>
+			<select class="input !h-8 min-w-0 max-w-full !py-0 text-sm" name="specialist" aria-label="Specialist"><option value="auto">Picked from findings</option>{#each data.specialists as sp}<option value={sp.key}>{sp.name}</option>{/each}<option value="all">All-round</option></select>
 			<button class="btn btn-sm" disabled={busy || !!data.setupProblem}><Play class="size-3.5" />{busy ? 'Writing…' : 'Run now'}</button>
 		</form>
 	{/if}

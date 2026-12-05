@@ -14,6 +14,7 @@
 		type?: 'text' | 'int' | 'pct' | 'pos' | 'delta' | 'link' | 'dur' | 'money' | 'spark';
 		/** ISO 4217 code for a money column, e.g. USD. */
 		currency?: string | null;
+		/** A link column's address; on any other column, an in-app link the cell opens (same tab). */
 		href?: (row: Row) => string;
 		title?: string;
 		width?: string;
@@ -239,6 +240,8 @@
 								</span>
 							{:else if c.siteId}
 								<span class="flex max-w-[34rem] items-center gap-2"><SiteAvatar name={String(row[c.key] ?? '')} siteId={c.siteId(row) ?? null} class="!size-5 !rounded-md !text-[10px]" /><span class="truncate" title={tip(c, row, String(row[c.key] ?? ''))}>{cell(c, row[c.key])}</span></span>
+							{:else if c.href}
+								<a class="block max-w-[34rem] truncate text-link hover:underline" href={c.href(row)} title={tip(c, row, String(row[c.key] ?? ''))}>{cell(c, row[c.key])}</a>
 							{:else}
 								<span class="block max-w-[34rem] truncate" title={tip(c, row, String(row[c.key] ?? ''))}>{cell(c, row[c.key])}</span>
 							{/if}

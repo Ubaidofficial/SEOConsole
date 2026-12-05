@@ -113,6 +113,7 @@
 								{#if a.short}<span class="mt-1 flex flex-wrap items-center gap-1.5"><span class="pill {pillTone[s.status] ?? 'pill-muted'}">{a.short}</span></span>{/if}
 								<span class="pii mt-1 text-xs text-muted-foreground {a.short ? 'hidden group-open:block' : 'line-clamp-1 group-open:line-clamp-none'}">{a.short ? a.rest : s.detail}</span>
 							{/each}
+							{#if s.link}<a class="mt-1.5 inline-flex text-xs font-medium text-primary underline-offset-2 hover:underline" href="/sites/{data.site.id}{s.link.tab}">{s.link.label} →</a>{/if}
 						</span>
 					</summary>
 				</details>

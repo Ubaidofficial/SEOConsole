@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
@@ -18,8 +19,9 @@
 	};
 	const topDevice = $derived(top(data.devices));
 	const topCountry = $derived(top(data.countries));
-	const mk = (label: string) => [
-		{ key: 'key', label, type: 'text' as const },
+	/** Each row opens the Queries tab filtered to that device or country, for the same period. */
+	const mk = (label: string, param: 'device' | 'country') => [
+		{ key: 'key', label, type: 'text' as const, title: `Open the searches from this ${param}`, href: (r: Record<string, any>) => `/sites/${page.params.id}/queries?${param}=${encodeURIComponent(param === 'country' ? String(r.key).toLowerCase() : String(r.key))}&days=${data.days}` },
 		{ key: 'clicks', label: 'Clicks', type: 'int' as const },
 		{ key: 'clicksDelta', label: 'Δ %', title: 'Change in clicks compared with the previous period of the same length (for example +9.5% = 9.5% more clicks than before). A dash means there were no clicks before, so there is no percentage.', type: 'delta' as const },
 		{ key: 'impressions', label: 'Impressions', type: 'int' as const },
@@ -40,6 +42,6 @@
 		<BarList limit={6} items={data.countries.map((c) => ({ label: String(c.key).toUpperCase(), value: Number(c.clicks) }))} /></section>
 </div>
 <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-	<section><h3 class="mb-2 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Smartphone class="size-3.5" /></span>Devices</h3><DataTable rows={data.devices} cols={mk('Device')} sortKey="clicks" filterable={false} /></section>
-	<section><h3 class="mb-2 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Globe class="size-3.5" /></span>Countries</h3><DataTable rows={data.countries} cols={mk('Country')} sortKey="clicks" pageSize={25} /></section>
+	<section><h3 class="mb-2 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Smartphone class="size-3.5" /></span>Devices</h3><DataTable rows={data.devices} cols={mk('Device', 'device')} sortKey="clicks" filterable={false} /></section>
+	<section><h3 class="mb-2 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Globe class="size-3.5" /></span>Countries</h3><DataTable rows={data.countries} cols={mk('Country', 'country')} sortKey="clicks" pageSize={25} /></section>
 </div>

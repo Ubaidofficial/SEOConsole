@@ -28,6 +28,12 @@ async function linked() {
 }
 
 /** A source whose traffic-source report returns fixed rows: `now` for the window ending today, `prev` for the one before. */
+/** The day the stored windows end on: the newest day of the daily channel data, never after `today`. */
+const endOf = (today: string) => {
+	const l = (db().prepare('SELECT MAX(date) d FROM ga4_daily WHERE site_id = 1').get() as { d: string | null }).d;
+	return l && l < today ? l : today;
+};
+/** A source that answers `now` for the window ending on `end`, `prev` for the one before it. */
 function fixed(real: Ga4Source, today: string, now: object[], prev: object[] | (() => never)): Ga4Source & { calls: number } {
 	const s = {
 		...real,
@@ -71,6 +77,8 @@ describe('traffic sources in sync and report', () => {
 		const referral = n("SELECT SUM(sessions) n FROM ga4_sources WHERE site_id = 1 AND days = 28 AND which = 'now' AND channel = 'Referral'");
 		const daily = n("SELECT SUM(sessions) n FROM ga4_daily WHERE site_id = 1 AND channel = 'Referral' AND date BETWEEN ? AND ?", t.window.start, t.window.end);
 		expect(referral).toBe(daily);
+		// the sources cover exactly the days the channel table does
+		expect(t.window.end).toBe(endOf(pacificToday()));
 		for (const days of PERIODS) expect(n("SELECT COUNT(*) n FROM ga4_source_windows WHERE site_id = 1 AND days = ? AND which = 'now'", days)).toBe(1);
 		// the longest period reaches GA4's retention horizon, so it has no previous window and no change figures
 		const longest = trafficSourcesReport(getSite(1)!, PERIODS[PERIODS.length - 1]);
@@ -83,7 +91,7 @@ describe('traffic sources in sync and report', () => {
 		const link = await linked();
 		const today = pacificToday();
 		db().prepare('UPDATE sites SET ga4_sources_on = NULL').run();
-		const src = fixed(ga4SourceFor(link.account_id!), today, [row('layoffsandhires.com', 'referral', 'Referral', 40), row('brand-new.example', 'referral', 'Referral', 5), row('google', 'organic', 'Organic Search', 100)], [row('layoffsandhires.com', 'referral', 'Referral', 20), row('google', 'organic', 'Organic Search', 100)]);
+		const src = fixed(ga4SourceFor(link.account_id!), endOf(today), [row('layoffsandhires.com', 'referral', 'Referral', 40), row('brand-new.example', 'referral', 'Referral', 5), row('google', 'organic', 'Organic Search', 100)], [row('layoffsandhires.com', 'referral', 'Referral', 20), row('google', 'organic', 'Organic Search', 100)]);
 		expect((await pullGa4Sources(1, link.external_id, src, today)).ok).toBe(true);
 		const t = trafficSourcesReport(getSite(1)!, 28, { search: 'LayoffsAndHires' });
 		if (!t.linked || t.status !== 'ok') throw new Error('expected rows');
@@ -124,13 +132,13 @@ describe('traffic sources in sync and report', () => {
 		expect(ok).toMatchObject({ status: 'ok', staleError: null });
 		// a later failure keeps the rows from the last success and flags them; a failing previous window leaves everything as it was
 		const tomorrow = addDays(today, 1);
-		const half = fixed(real, tomorrow, [row('x.example', 'referral', 'Referral', 1)], () => { throw new Error('prev failed'); });
+		const half = fixed(real, endOf(tomorrow), [row('x.example', 'referral', 'Referral', 1)], () => { throw new Error('prev failed'); });
 		expect((await pullGa4Sources(1, link.external_id, half, tomorrow)).ok).toBe(false);
 		const stale = trafficSourcesReport(getSite(1)!, 28);
 		if (!stale.linked || stale.status !== 'ok') throw new Error('expected the older rows');
 		expect(stale.staleError).toBe('prev failed');
 		expect(stale.rows.some((r) => r.source === 'x.example')).toBe(false);
-		expect(stale.window.end).toBe(today);
+		expect(stale.window.end).toBe(endOf(today));
 	}, 30_000);
 
 	it('MCP get_ga4_summary view=sources answers with sources and filters by search, and the default view is unchanged', async () => {

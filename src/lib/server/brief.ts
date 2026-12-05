@@ -54,6 +54,35 @@ export interface ContentBrief {
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/**
+ * The searches one page is shown for most over the brief's 90-day window, largest first: what a brief opened from a page (with no
+ * search named) offers to write for. Matches the page loosely (trailing slash, case of the host), as the brief does.
+ */
+export function pageTopQueries(site: Pick<SiteRow, 'id' | 'synced_through'>, page: string, limit = 5): { query: string; impressions: number; clicks: number }[] {
+	const end = siteEnd(site);
+	const start = addDays(end, -89);
+	const target = normalizeUrl(page);
+	const out = new Map<string, { query: string; impressions: number; clicks: number }>();
+	for (const r of db().prepare('SELECT page, query, SUM(impressions) impressions, SUM(clicks) clicks FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? AND page LIKE ? GROUP BY page, query').all(site.id, start, end, `%${pathTail(page)}%`) as { page: string; query: string; impressions: number; clicks: number }[]) {
+		if (normalizeUrl(r.page) !== target) continue;
+		const o = out.get(r.query) ?? { query: r.query, impressions: 0, clicks: 0 };
+		o.impressions += r.impressions;
+		o.clicks += r.clicks;
+		out.set(r.query, o);
+	}
+	return [...out.values()].sort((a, b) => b.impressions - a.impressions || b.clicks - a.clicks).slice(0, limit);
+}
+/** The last path segment of a URL (or its host for the home page), to narrow a LIKE scan before the exact URL comparison. */
+const pathTail = (u: string) => {
+	try {
+		const x = new URL(u);
+		const seg = x.pathname.split('/').filter(Boolean).pop();
+		return (seg ?? x.hostname).replace(/[%_]/g, '');
+	} catch {
+		return '';
+	}
+};
+
 export function contentBrief(site: Pick<SiteRow, 'id' | 'synced_through' | 'site_url' | 'brand_terms'>, rawQuery: string, opts: { page?: string } = {}): ContentBrief {
 	const query = rawQuery.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 200);
 	if (!query) throw new Error('Name the search to write a brief for.');
