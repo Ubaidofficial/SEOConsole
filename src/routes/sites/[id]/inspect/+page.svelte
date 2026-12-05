@@ -4,6 +4,7 @@
 	import { ms } from '$lib/motion';
 	import { privacy } from '$lib/privacy.svelte';
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import { LoaderCircle, ScanSearch, ListOrdered, Send, ListPlus, SquareCheck, Square } from '@lucide/svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -15,6 +16,8 @@
 	import Verdict from '$lib/components/Verdict.svelte';
 	import { ago, shortUrl } from '$lib/format';
 	let { data, form } = $props();
+	/** Pages handed over from another tab (?url=…&url=…), filled in ready to inspect. */
+	const prefill = page.url.searchParams.getAll('url').slice(0, 20).join('\n');
 	let busy = $state(false);
 	let picked = $state<string[]>([]);
 	let show = $state<'all' | 'pass' | 'not' | 'error'>('all');
@@ -61,7 +64,7 @@
 <div class="mb-4 grid grid-cols-1 gap-3 {data.results.length ? 'md:grid-cols-2 xl:grid-cols-4' : ''}">
 	<section class="card min-w-0 p-4 {data.results.length ? 'md:col-span-2' : ''}" aria-label="Inspect URLs">
 		<form method="POST" action="?/inspect" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }}>
-			<textarea class="input w-full font-mono text-xs {data.results.length ? 'h-16' : 'h-24'}" name="urls" aria-label="URLs to inspect, one per line" placeholder="One URL per line (max 20 per run)"></textarea>
+			<textarea class="input w-full font-mono text-xs {data.results.length ? 'h-16' : 'h-24'}" name="urls" aria-label="URLs to inspect, one per line" placeholder="One URL per line (max 20 per run)">{prefill}</textarea>
 			<div class="mt-2 flex flex-wrap items-center gap-2">
 				<button class="btn btn-primary btn-sm" disabled={busy}>{#if busy}<LoaderCircle class="size-3.5 animate-spin" />Inspecting…{:else}<ScanSearch class="size-3.5" />Inspect URLs{/if}</button>
 				<button class="btn btn-sm" formaction="?/top" disabled={busy}><ListOrdered class="size-3.5" />Inspect top 10 pages</button>

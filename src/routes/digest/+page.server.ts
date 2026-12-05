@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { getDigest, listDigests, postWebhook, runMonthlyReport, runUrgentAlerts, runWeeklyDigest, webhook } from '$lib/server/digest';
+import { digestEmailTo, getDigest, listDigests, postWebhook, runMonthlyReport, runUrgentAlerts, runWeeklyDigest, webhook } from '$lib/server/digest';
 import { renderMonthly, renderText } from '$lib/digest';
 import { config } from '$lib/server/config';
 
@@ -17,7 +17,8 @@ export const load: PageServerLoad = ({ url }) => {
 		shown,
 		history: weekly.map((d) => ({ id: d.id, createdAt: d.createdAt, weekKey: d.weekKey, delivery: d.delivery })),
 		urgent: listDigests('urgent', 15),
-		webhook: { configured: !!w.url, format: w.format }
+		webhook: { configured: !!w.url, format: w.format },
+		email: digestEmailTo().length
 	};
 };
 

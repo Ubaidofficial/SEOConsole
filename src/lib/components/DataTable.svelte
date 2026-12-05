@@ -43,7 +43,8 @@
 		empty = 'Nothing to show for this period.',
 		filterable = true,
 		tools = true,
-		name = 'table'
+		name = 'table',
+		rowActions
 	}: {
 		rows: Row[];
 		cols: Col[];
@@ -57,6 +58,8 @@
 		tools?: boolean;
 		/** The file name of a download, without .csv. */
 		name?: string;
+		/** Buttons at the end of each row (Done, Snooze, Brief…): an extra column that is never sorted or exported. */
+		rowActions?: import('svelte').Snippet<[Row]>;
 	} = $props();
 
 	/**
@@ -215,6 +218,7 @@
 						</button></Tip>
 					</th>
 				{/each}
+				{#if rowActions}<th class="th relative"><span class="sr-only">Actions</span></th>{/if}
 			</tr>
 		</thead>
 		<tbody>
@@ -240,10 +244,11 @@
 							{/if}
 						</td>
 					{/each}
+					{#if rowActions}<td class="td w-px whitespace-nowrap" onclick={(e) => e.stopPropagation()}>{@render rowActions(row)}</td>{/if}
 				</tr>
 			{:else}
 				<tr>
-					<td class="td py-10 text-center text-muted-foreground" colspan={cols.length}>
+					<td class="td py-10 text-center text-muted-foreground" colspan={cols.length + (rowActions ? 1 : 0)}>
 						<Inbox class="mx-auto mb-2 size-6 opacity-50" />{empty}
 					</td>
 				</tr>

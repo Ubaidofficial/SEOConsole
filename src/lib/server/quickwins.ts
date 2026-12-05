@@ -1,6 +1,6 @@
 import type { SiteRow } from './clients';
 import { brandTerms, fittedCurve, periodFor, queryPageRows, topQueries } from './queries';
-import { computeCtrGaps, computeStriking, isBranded } from '../analytics';
+import { computeCtrGaps, computeStriking, isBranded, normalizeUrl } from '../analytics';
 import { isQuestionQuery } from '../trends';
 import { sitemapCoverage } from './sitemapcov';
 import { requestQueue } from './requestindex';
@@ -12,7 +12,7 @@ import { queueFor } from './actions';
  * work each one is. Estimates are model figures from this site's own click-through curve, not promises, and they are not added up
  * because the groups overlap (one query can be a CTR gap and near page 1).
  */
-export interface QuickWinRow { label: string; detail: string; /** estimated extra clicks per period; null when there is no honest number */ gain: number | null; href?: string }
+export interface QuickWinRow { label: string; detail: string; /** estimated extra clicks per period; null when there is no honest number */ gain: number | null; href?: string; /** the finding's key on the Actions list, for Done and Snooze */ key?: string; /** a search, for a content brief */ query?: string }
 export interface QuickWinGroup {
 	key: 'ctr' | 'page-one' | 'questions' | 'sitemap' | 'onpage' | 'indexing';
 	title: string;
@@ -53,7 +53,7 @@ export function quickWins(site: SiteRow, days = 28): QuickWins {
 			key: 'ctr', title: 'Rewrite the title and description', total: gaps.length, tab: 'opportunities',
 			why: "These pages already rank in the top 10 but get far fewer clicks than your own site normally earns at that position, so the snippet is the weak part, not the ranking.",
 			how: 'Rewrite the title and meta description to match what the searcher typed: lead with the query, say what they get, and add a reason to click. It is a ten-minute edit per page.',
-			rows: gaps.slice(0, TOP).map((g) => ({ label: g.query, detail: `${pathOf(g.page)} · position ${r1(g.position)} · ${(g.ctr * 100).toFixed(1)}% click rate against about ${(g.expectedCtr * 100).toFixed(1)}% expected`, gain: Math.round(g.missedClicks), href: g.page }))
+			rows: gaps.slice(0, TOP).map((g) => ({ key: `ctr:${g.query}|${normalizeUrl(g.page)}`, query: g.query, label: g.query, detail: `${pathOf(g.page)} · position ${r1(g.position)} · ${(g.ctr * 100).toFixed(1)}% click rate against about ${(g.expectedCtr * 100).toFixed(1)}% expected`, gain: Math.round(g.missedClicks), href: g.page }))
 		});
 	}
 
@@ -64,7 +64,7 @@ export function quickWins(site: SiteRow, days = 28): QuickWins {
 			key: 'page-one', title: 'One push from the top of page 1', total: nearTop.length, tab: 'opportunities',
 			why: 'These searches already show you at positions 8 to 15, the edge of page 1. A small improvement moves them to where most clicks are.',
 			how: 'Open the page that ranks, put the query in the title and the first heading, add the sections the top results have that you lack, and link to it from two or three related pages with descriptive anchor text.',
-			rows: nearTop.slice(0, TOP).map((s) => ({ label: s.query, detail: `position ${r1(s.position)} · ${s.impressions.toLocaleString('en-US')} impressions${s.topPage ? ` · ${pathOf(s.topPage)}` : ''}`, gain: Math.round(s.expectedGain), href: s.topPage }))
+			rows: nearTop.slice(0, TOP).map((s) => ({ key: `striking:${s.query}`, query: s.query, label: s.query, detail: `position ${r1(s.position)} · ${s.impressions.toLocaleString('en-US')} impressions${s.topPage ? ` · ${pathOf(s.topPage)}` : ''}`, gain: Math.round(s.expectedGain), href: s.topPage }))
 		});
 	}
 
@@ -74,7 +74,7 @@ export function quickWins(site: SiteRow, days = 28): QuickWins {
 			key: 'questions', title: 'Answer the questions people already find you for', total: asked.length, tab: 'queries',
 			why: 'These are searches phrased as questions, where you already show up on page 1 or 2. A direct answer near the top of the page is the usual way to win them, and they are the kind of query AI assistants also draw on.',
 			how: 'Add the question as a heading with a two or three sentence answer straight under it, then the detail. Add FAQ markup only if the page really has the questions and answers on it.',
-			rows: asked.slice(0, TOP).map((s) => ({ label: s.query, detail: `position ${r1(s.position)} · ${s.impressions.toLocaleString('en-US')} impressions${s.topPage ? ` · ${pathOf(s.topPage)}` : ''}`, gain: Math.round(s.expectedGain), href: s.topPage }))
+			rows: asked.slice(0, TOP).map((s) => ({ query: s.query, label: s.query, detail: `position ${r1(s.position)} · ${s.impressions.toLocaleString('en-US')} impressions${s.topPage ? ` · ${pathOf(s.topPage)}` : ''}`, gain: Math.round(s.expectedGain), href: s.topPage }))
 		});
 	}
 

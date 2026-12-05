@@ -5,6 +5,8 @@
 	import { Tip } from '$lib/components/ui/tooltip';
 	import { AlarmClock, ArrowUpRight, Check, ChevronDown, RotateCcw } from '@lucide/svelte';
 	import { familyOf } from '$lib/actionfamily';
+	import { QUICK_FIX } from '$lib/actionfix';
+	import { Wand } from '@lucide/svelte';
 	import { BLOCKING_EXPLAIN, BUTTON_EXPLAIN, CONFIDENCE_EXPLAIN, EFFORT_EXPLAIN, IMPACT_EXPLAIN, TYPE_EXPLAIN, TYPE_LABEL } from '$lib/explain';
 	import { fmtCompact } from '$lib/format';
 	/**
@@ -31,6 +33,8 @@
 	const fam = $derived(familyOf(a.type));
 	const FamIcon = $derived(fam[1]);
 	const id = $derived(`act-${a.key.replace(/[^a-z0-9]/gi, '').slice(-24)}-${rank}`);
+	const fix = $derived(restore ? null : (QUICK_FIX[a.type] ?? null));
+	let fixing = $state(false);
 </script>
 
 <div class="relative transition-colors duration-200 {leaving ? 'bg-good/10' : a.blocking ? 'bg-bad/[0.04]' : ''}">
@@ -61,6 +65,7 @@
 			</span>
 		</Tip>
 		<div class="flex shrink-0 items-center gap-1">
+			{#if fix}<form method="POST" action="/sites/{a.siteId}/{fix.path}?/{fix.action}" use:enhance={() => { fixing = true; return async ({ update }) => { await update(); fixing = false; }; }}><button class="btn btn-xs !px-2" disabled={fixing} title={fix.title}><Wand class="size-3" /><span class="hidden lg:inline">{fixing ? 'Working…' : fix.label}</span></button></form>{/if}
 			<Tip interactive text={BUTTON_EXPLAIN.open}><a class="btn btn-xs !px-2 {a.blocking ? 'btn-primary' : ''}" href={a.href} aria-label="Open “{a.title}”"><span class="hidden md:inline">Open</span><ArrowUpRight class="size-3" /></a></Tip>
 			<form method="POST" action="/sites/{a.siteId}/actions?/state" use:enhance={markLeaving} class="flex gap-1">
 				<input type="hidden" name="key" value={a.key} />

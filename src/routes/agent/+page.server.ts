@@ -60,6 +60,17 @@ export const actions: Actions = {
 		const r = await decideProposal(locals.user!, intParam((await request.formData()).get('id')), true);
 		return r.ok ? { ok: r.message } : fail(400, { error: r.message });
 	},
+	/** Every proposal waiting that this person may see, one after another, each exactly as its own Approve button would. */
+	approveAll: async ({ locals }) => {
+		const ids = listProposals(locals.user!.siteIds, 'pending').map((p) => p.id);
+		if (!ids.length) return fail(400, { error: 'Nothing is waiting.' });
+		const failed: string[] = [];
+		for (const id of ids) {
+			const r = await decideProposal(locals.user!, id, true);
+			if (!r.ok) failed.push(`#${id}: ${r.message}`);
+		}
+		return failed.length ? fail(400, { error: `${ids.length - failed.length} of ${ids.length} approved. Not run: ${failed.slice(0, 3).join('; ')}${failed.length > 3 ? '…' : ''}` }) : { ok: `Approved and ran all ${ids.length}.` };
+	},
 	decline: async ({ request, locals }) => {
 		const r = await decideProposal(locals.user!, intParam((await request.formData()).get('id')), false);
 		return r.ok ? { ok: r.message } : fail(400, { error: r.message });

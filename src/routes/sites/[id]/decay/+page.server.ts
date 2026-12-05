@@ -4,6 +4,8 @@ import { decayReport } from '$lib/server/decay';
 import { db } from '$lib/server/db';
 import { addDays } from '$lib/server/dates';
 import { periodFor } from '$lib/server/queries';
+import { hiddenStates } from '$lib/server/actions';
+import { normalizeUrl } from '$lib/analytics';
 
 const WEEKS = 16;
 
@@ -31,5 +33,8 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const { days } = await parent();
 	const site = getSite(Number(params.id))!;
 	const report = decayReport(site, days, url.searchParams.get('mode') === 'yoy' ? 'yoy' : 'period');
-	return { ...report, map: decayMap(site.id, periodFor(site, days).end, report.rows.map((r) => r.page)) };
+	const states = hiddenStates(site.id);
+	// Each row carries its Actions key (decay:<page>), so Done and Snooze work right here.
+	const rows = report.rows.map((r) => ({ ...r, key: `decay:${normalizeUrl(r.page)}`, state: states.get(`decay:${normalizeUrl(r.page)}`) ?? null }));
+	return { ...report, rows, map: decayMap(site.id, periodFor(site, days).end, report.rows.map((r) => r.page)) };
 };

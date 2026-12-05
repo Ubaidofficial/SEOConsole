@@ -120,9 +120,9 @@
 					<tr>
 						<td class="td"><div class="flex items-center gap-2"><SiteAvatar name={r.name} siteId={r.id} class="!size-5 !rounded-md !text-[10px]" /><a class="pii hover:underline" href="/sites/{r.id}/sitemaps">{r.name}</a></div></td>
 						{#if r.error}
-							<td class="td text-bad" colspan="5">{r.error}</td>
+							<td class="td text-bad" colspan="5">{r.error} <a class="btn btn-xs ml-2" href="/sites/{r.id}/sitemaps">Open and try again</a></td>
 						{:else}
-							<td class="td">{#if r.sitemaps.length}{r.sitemaps.length}{:else}<StatusPill tone="warn">none submitted</StatusPill>{/if}</td>
+							<td class="td">{#if r.sitemaps.length}{r.sitemaps.length}{:else}<StatusPill tone="warn">none submitted</StatusPill> <a class="ml-1 text-xs underline" href="/sites/{r.id}/sitemaps">Submit one</a>{/if}</td>
 							<td class="td tnum cellbar text-right" style="--w:{urls / max}">{fmtInt(urls)}</td>
 							<td class="td tnum text-right {warn ? 'text-warn' : ''}">{warn}</td>
 							<td class="td tnum text-right {err ? 'text-bad' : ''}">{err}</td>

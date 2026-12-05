@@ -522,6 +522,15 @@ export function actionsFor(site: Site, days = 28): ActionItem[] {
 }
 
 export interface StoredState { state: string; until: number }
+/** Keys currently done or snoozed on a site (not yet expired), for findings pages that show Done and Snooze on their rows. */
+export function hiddenStates(siteId: number): Map<string, 'done' | 'snoozed'> {
+	const out = new Map<string, 'done' | 'snoozed'>();
+	for (const [k, st] of actionStates(siteId)) {
+		const s = statusOf(st);
+		if (s !== 'open') out.set(k, s as 'done' | 'snoozed');
+	}
+	return out;
+}
 export const actionStates = (siteId: number) => new Map((db().prepare('SELECT key, state, until FROM action_state WHERE site_id = ?').all(siteId) as { key: string; state: string; until: number }[]).map((r) => [r.key, { state: r.state, until: r.until }]));
 
 export function setActionState(siteId: number, key: string, state: 'done' | 'snoozed' | 'open') {

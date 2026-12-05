@@ -8,11 +8,18 @@
 	let { data, form } = $props();
 	let busy = $state(false);
 	const TOOL_LABEL: Record<string, string> = { run_onpage_check: 'On-page checks', read_sitemaps: 'Sitemap reads', sync_site: 'Data syncs', watch_urls: 'Watching pages', track_queries: 'Tracking searches', submit_indexnow: 'IndexNow submissions', submit_sitemap: 'Sitemap resubmits' };
-	const args = (a: Record<string, unknown>) =>
+	/** What each proposal would do, in words, instead of the tool's name. */
+	const ACTION_LABEL: Record<string, string> = {
+		mark_action: 'Mark a finding', log_change: 'Log a change', start_seo_test: 'Start an SEO test', track_queries: 'Track searches', close_alert: 'Close an alert', watch_urls: 'Watch pages',
+		run_onpage_check: 'Run the on-page check', read_sitemaps: 'Read the sitemaps', sync_site: 'Sync the site', submit_urls_for_indexing: 'Ask Google to index pages', submit_sitemap: 'Resubmit a sitemap',
+		submit_indexnow: 'Send pages to IndexNow', inspect_and_submit_urls: 'Inspect and submit pages', build_request_indexing_queue: 'Build the Request list', set_automation: 'Change an automation'
+	};
+	/** Argument names as words; lists show their first few items and how many more. */
+	const ARG_LABEL: Record<string, string> = { urls: 'Pages', url: 'Page', add: 'Add', untrack: 'Stop tracking', key: 'Finding', state: 'Set to', title: 'Title', date: 'Date', sitemap: 'Sitemap', id: 'Alert', status: 'Status', switch: 'Switch', on: 'On' };
+	const argRows = (a: Record<string, unknown>) =>
 		Object.entries(a)
 			.filter(([k]) => k !== 'site')
-			.map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
-			.join(' · ');
+			.map(([k, v]) => [ARG_LABEL[k] ?? k.replace(/_/g, ' '), Array.isArray(v) ? `${v.slice(0, 3).map(String).join(', ')}${v.length > 3 ? ` and ${v.length - 3} more` : ''}` : typeof v === 'object' && v ? JSON.stringify(v) : String(v)] as const);
 </script>
 
 <PageHeader page="/agent" title="Agent" lead="A daily brief for each site, written by a model from your own data. It proposes changes; you approve them.">
@@ -50,18 +57,20 @@
 	</form>
 </details>
 
-<h2 class="mb-2 font-medium">Waiting for you ({data.proposals.length})</h2>
+<div class="mb-2 flex items-center gap-2"><h2 class="font-medium">Waiting for you ({data.proposals.length})</h2>
+	{#if data.proposals.length > 1}<form method="POST" action="?/approveAll" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }} class="ml-auto"><button class="btn btn-sm" disabled={busy}><Check class="size-3.5" />{busy ? 'Running…' : `Approve all ${data.proposals.length}`}</button></form>{/if}
+</div>
 {#if data.proposals.length}
 	<div class="mb-6 space-y-2">
 		{#each data.proposals as p (p.id)}
 			<div class="card p-3 text-sm">
-				<div class="flex flex-wrap items-center gap-2"><span class="pii font-medium">{p.site}</span><code class="text-xs">{p.tool}</code><span class="text-xs text-muted-foreground">{ago(p.createdAt)}</span>
+				<div class="flex flex-wrap items-center gap-2"><span class="font-medium">{ACTION_LABEL[p.tool] ?? p.tool}</span><span class="chip pii">{p.site}</span><span class="text-xs text-muted-foreground" title={p.tool}>{ago(p.createdAt)}</span>
 					<span class="ml-auto flex gap-1">
 						<form method="POST" action="?/approve" use:enhance><input type="hidden" name="id" value={p.id} /><button class="btn btn-primary btn-xs"><Check class="size-3.5" />Approve</button></form>
 						<form method="POST" action="?/decline" use:enhance><input type="hidden" name="id" value={p.id} /><button class="btn btn-xs"><X class="size-3.5" />Decline</button></form>
 					</span></div>
 				<p class="pii mt-1">{p.reason}</p>
-				<p class="pii mt-1 text-xs break-all text-muted-foreground">{args(p.args)}</p>
+				{#if argRows(p.args).length}<dl class="pii mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">{#each argRows(p.args) as [k, v]}<dt class="text-muted-foreground">{k}</dt><dd class="break-all">{v}</dd>{/each}</dl>{/if}
 			</div>
 		{/each}
 	</div>
@@ -88,6 +97,6 @@
 {#if data.decided.length}
 	<details class="mt-6">
 		<summary class="cursor-pointer text-sm font-medium">Decided proposals ({data.decided.length})</summary>
-		<ul class="mt-2 space-y-1 text-xs">{#each data.decided as p (p.id)}<li><span class="pii">{p.site}</span> · <code>{p.tool}</code> · <b>{p.status}</b>{p.decidedBy ? ` by ${p.decidedBy}` : ''}{p.result && p.status === 'failed' ? `: ${p.result}` : ''}</li>{/each}</ul>
+		<ul class="mt-2 space-y-1 text-xs">{#each data.decided as p (p.id)}<li><span class="pii">{p.site}</span> · {ACTION_LABEL[p.tool] ?? p.tool} · <b>{p.status}</b>{p.decidedBy ? ` by ${p.decidedBy}` : ''}{p.result && p.status === 'failed' ? `: ${p.result}` : ''}</li>{/each}</ul>
 	</details>
 {/if}

@@ -49,7 +49,8 @@
 
 <PageHeader page="/digest" level={1} title="Weekly digest" lead="What changed this week and what to do first.">
 	<p>What changed this week and what to do first, made automatically once a week (Monday by default; <code>DIGEST_DAY</code>) and sent to your webhook if one is set. Blocking problems are also announced as <b>alerts</b> as soon as they are found, once each.
-	There is no email: set <code>DIGEST_WEBHOOK_URL</code> for Slack or Discord, or use the raw JSON format with a service that forwards to email.</p>
+	</p>
+	<p>{#if data.email}It is also emailed to {data.email} recipient{data.email === 1 ? '' : 's'} (<code>DIGEST_EMAIL_TO</code>, else <code>ALERT_EMAIL_TO</code>).{:else}To get it by email, set <code>SMTP_URL</code>, <code>ALERT_EMAIL_FROM</code> and <code>DIGEST_EMAIL_TO</code>; for Slack or Discord, set <code>DIGEST_WEBHOOK_URL</code>.{/if}</p>
 	{#snippet meta()}<StatusPill tone={data.webhook.configured ? 'good' : 'muted'} title={data.webhook.configured ? `Sent to your webhook (${data.webhook.format} format)` : 'Set DIGEST_WEBHOOK_URL in .env to send digests and alerts to Slack, Discord or any webhook'}>{data.webhook.configured ? 'webhook on' : 'no webhook'}</StatusPill>{/snippet}
 	{#snippet actions()}<form method="POST" action="?/generate" use:enhance><button class="btn btn-primary btn-sm"><Sparkles class="size-3.5" />Generate now</button></form>{/snippet}
 </PageHeader>

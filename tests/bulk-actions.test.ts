@@ -49,3 +49,26 @@ describe('bulk Done / Snooze / Restore', () => {
 		expect(pickId({ siteId: 3, key: 'a:b' })).toBe('3:a:b');
 	});
 });
+
+import { QUICK_FIX } from '../src/lib/actionfix';
+import { FORM_ACTIONS } from '../src/lib/server/roles';
+import { hiddenStates, setActionState } from '../src/lib/server/actions';
+
+describe('one-click fixes and finding buttons', () => {
+	it('every quick fix on an Actions row posts to a form action that exists and an editor may use', () => {
+		for (const [type, f] of Object.entries(QUICK_FIX)) {
+			const route = `/sites/[id]/${f!.path}`;
+			expect(FORM_ACTIONS[route]?.[f!.action], `${type} → ${route}?/${f!.action}`).toBe('editor');
+		}
+	});
+
+	it('a findings page sees which of its rows are done or snoozed', () => {
+		setActionState(1, 'decay:https://x.example/a', 'snoozed');
+		setActionState(1, 'cannibal:shoes', 'done');
+		const h = hiddenStates(1);
+		expect(h.get('decay:https://x.example/a')).toBe('snoozed');
+		expect(h.get('cannibal:shoes')).toBe('done');
+		setActionState(1, 'cannibal:shoes', 'open');
+		expect(hiddenStates(1).has('cannibal:shoes')).toBe(false);
+	});
+});

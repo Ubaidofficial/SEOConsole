@@ -11,6 +11,7 @@
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import PositionLines from '$lib/components/viz/PositionLines.svelte';
 	import { page as pg } from '$app/state';
+	import FindingButtons from '$lib/components/FindingButtons.svelte';
 	/** weekly positions per competing page, fetched the first time a query's history is opened */
 	let hist = $state<Record<string, { weeks: string[]; pages: { page: string; positions: (number | null)[] }[] } | 'loading'>>({});
 	async function loadHist(q: string, pages: string[]) {
@@ -92,6 +93,7 @@
 						<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 							<span class="min-w-0 truncate font-medium" class:pii={g.branded} title={g.query}>{g.query}</span>
 							<StatusPill tone={g.severity === 'high' ? 'bad' : 'warn'}>{g.severity === 'high' ? 'pages close in position' : 'one page dominates'}</StatusPill>
+							<span class="ml-auto"><FindingButtons siteId={Number(pg.params.id)} key={g.key} status={g.state} query={g.query} page={g.pages[0]?.page ?? null} /></span>
 						</div>
 						<div class="mt-1.5 flex items-center gap-2">
 							<span class="tnum text-xs text-muted-foreground">{fmtInt(g.totalClicks)} clicks · {fmtInt(g.totalImpressions)} impr.</span>
