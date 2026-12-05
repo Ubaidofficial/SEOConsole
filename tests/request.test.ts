@@ -598,9 +598,12 @@ describe('the Inspect tab: submit and request straight from the results', () => 
 
 // ───────────────────────────── legal pages and the menu ─────────────────────────────
 describe('privacy policy, terms and the menu', () => {
-	it('Digest is gone from the top menu (the page itself stays reachable) and the footer links the two legal pages', () => {
+	it('Digest is in the Workspace menu, not the top bar, and the footer links the two legal pages', () => {
 		const layout = readFileSync('src/routes/+layout.svelte', 'utf8');
-		expect(layout).not.toMatch(/\['\/digest'/);
+		const top = layout.slice(layout.indexOf('const links = ['), layout.indexOf('] as const', layout.indexOf('const links = [')));
+		const workspace = layout.slice(layout.indexOf('const workspace = ['), layout.indexOf('] as const', layout.indexOf('const workspace = [')));
+		expect(top).not.toMatch(/\['\/digest'/);
+		expect(workspace).toMatch(/\['\/digest'/);
 		expect(layout).toMatch(/href="\/privacy"/);
 		expect(layout).toMatch(/href="\/terms"/);
 		expect(readFileSync('src/routes/actions/+page.svelte', 'utf8')).not.toMatch(/href="\/digest"/);

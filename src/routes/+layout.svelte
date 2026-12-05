@@ -2,7 +2,7 @@
 	import '../app.css';
 	import { page, navigating } from '$app/state';
 	import { Toaster, toast } from 'svelte-sonner';
-	import { Bell, Bot, ChartLine, Compass, ChevronDown, LayoutDashboard, LayoutGrid, Sparkles, Layers, ListChecks, Map as MapIcon, Plug, RefreshCw, UserCog, Users, ClipboardList, Search } from '@lucide/svelte';
+	import { Bell, Bot, ChartLine, Compass, ChevronDown, LayoutDashboard, LayoutGrid, Sparkles, Layers, ListChecks, Map as MapIcon, Plug, RefreshCw, UserCog, Users, ClipboardList, Search, Newspaper } from '@lucide/svelte';
 	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import { lockedText, postAllowed } from '$lib/rolegate';
 	import PrivacyToggle from '$lib/components/privacy-toggle.svelte';
@@ -88,6 +88,7 @@
 		['/portfolio', 'Portfolio', Layers, 'Every site side by side, groups and cross-site findings'],
 		['/sitemaps', 'Sitemaps', MapIcon, 'All sitemaps across your sites, with their health'],
 		['/updates', 'Google updates', ChartLine, 'Ranking updates, marked on every chart'],
+		['/digest', 'Weekly digest', Newspaper, 'What changed this week, and the monthly report'],
 		['/connect', 'Connect', Plug, 'Link GA4, Bing, Tag Manager, Clarity and more'],
 		['/agent', 'Daily agent', Compass, 'A daily brief per site, and changes it proposes for you to approve'],
 		['/agents', 'AI connectors (MCP)', Bot, 'Let Claude, ChatGPT or Cursor read your data'],
