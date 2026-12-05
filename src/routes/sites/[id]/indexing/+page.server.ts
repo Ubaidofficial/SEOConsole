@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { hubStatus } from '$lib/server/indexhub';
 import type { Actions, PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
 import { db } from '$lib/server/db';
@@ -16,6 +17,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const site = getSite(Number(params.id))!;
 	const u = urlClassesReport(site, days);
 	return {
+		hub: hubStatus(site.id),
 		days,
 		monitoring: !!site.index_monitor,
 		checkedOn: site.index_checked_on,

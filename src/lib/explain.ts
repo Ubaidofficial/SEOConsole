@@ -136,6 +136,19 @@ export const SYNC_RUNS_EXPLAIN = 'Every run re-pulls the newest few days, becaus
  * opened from Insights shows in the row while it is open, so you can always see where you are.
  */
 export const SITE_PRIMARY_TABS = ['', '/actions', '/queries', '/pages', '/rank', '/indexing', '/insights', '/alerts'] as const;
+/**
+ * The Indexing hub: six pages that are one job (is Google showing my pages, and how do I get it to), shown as one tab in the row with
+ * its own sub-navigation, each with a short name and what it is for. The first is the hub's front page.
+ */
+export const INDEXING_HUB = [
+	['/indexing', 'Status', 'Whether your biggest pages are indexed, checked daily, and what changed'],
+	['/request', 'Request', 'The short daily list to ask Google about by hand in Search Console'],
+	['/submit', 'Submit', 'Send new or changed pages to the engines that take them'],
+	['/sitemaps', 'Sitemaps', 'Your sitemaps as Google sees them, lastmod dates and robots.txt'],
+	['/indexnow', 'IndexNow', 'Tell Bing and other IndexNow engines the moment a page changes'],
+	['/inspect', 'Inspect', 'Look up specific URLs in Google\'s index']
+] as const;
+
 /** Source tabs in row order, all always shown. */
 export const SITE_SOURCE_TABS = ['/dashboard', '/analytics', '/bing', '/tags', '/clarity', '/ai'] as const;
 /** What makes a source tab "connected" (All sources has no link of its own). AI answers is connected once an AI provider key is set up. */
