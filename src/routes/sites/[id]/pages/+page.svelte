@@ -14,14 +14,23 @@
 	import { POSITION_BUCKETS } from '$lib/plan';
 	import { fmtCompact } from '$lib/format';
 	import { goto } from '$app/navigation';
+	import { fmtInt } from '$lib/format';
 	let { data } = $props();
 	let open = $state<string | null>(null);
 	let history = $state<any[]>([]);
+	/** The open page's searches over the selected period, for its detail panel. */
+	let searches = $state<{ query: string; clicks: number; impressions: number; position: number | null }[] | null>(null);
 	async function toggle(row: { url: string; gClicks: number | null }) {
 		if (row.gClicks == null) return; // the full-history chart is Search Console's
 		if (open === row.url) return (open = null);
 		open = row.url;
-		history = await fetch(`/sites/${page.params.id}/history?kind=page&value=${encodeURIComponent(row.url)}&days=480`).then((r) => r.json());
+		searches = null;
+		const [h, q] = await Promise.all([
+			fetch(`/sites/${page.params.id}/history?kind=page&value=${encodeURIComponent(row.url)}&days=480`).then((r) => r.json()),
+			fetch(`/sites/${page.params.id}/history?kind=queries&value=${encodeURIComponent(row.url)}&period=${data.days}`).then((r) => (r.ok ? r.json() : []))
+		]);
+		history = h;
+		searches = q;
 	}
 	// One header band and tint per source.
 	// Colours follow the dashboard's sources: Google green, GA4 orange, Bing blue.
@@ -193,7 +202,27 @@
 {#key view}<DataTable rows={data.rows} {cols} sortKey={sortFor} onRowClick={toggle} pageSize={20} name="pages" empty="No page data yet." />{/key}
 {#if open}
 	<div class="card mt-3 p-4">
-		<div class="pii mb-2 truncate font-medium">{open}</div>
+		<div class="mb-2 flex flex-wrap items-center gap-2">
+			<div class="pii min-w-0 flex-1 truncate font-medium">{open}</div>
+			<a class="btn btn-xs" href="/sites/{page.params.id}/inspect?url={encodeURIComponent(open)}">Inspect</a>
+			<a class="btn btn-xs" href="/sites/{page.params.id}/brief?page={encodeURIComponent(open)}">Content brief</a>
+			<a class="btn btn-xs" href="/sites/{page.params.id}/onpage?url={encodeURIComponent(open)}">On-page</a>
+		</div>
 		<Chart data={history} defaultMetrics={['clicks', 'position']} height={220} />
+		<h3 class="mt-4 mb-1.5 text-sm font-medium">Searches it is shown for <span class="font-normal text-muted-foreground">· last {data.days} days, top 10</span></h3>
+		{#if searches === null}<p class="text-xs text-muted-foreground">Loading…</p>
+		{:else if !searches.length}<p class="text-xs text-muted-foreground">No search showed this page in the period.</p>
+		{:else}
+			<ul class="divide-y text-sm">
+				{#each searches as s (s.query)}
+					<li class="flex items-center gap-3 py-1.5">
+						<a class="pii min-w-0 flex-1 truncate hover:underline" href="/sites/{page.params.id}/brief?q={encodeURIComponent(s.query)}&page={encodeURIComponent(open)}" title="Content brief for this search and page">{s.query}</a>
+						<span class="tnum w-16 text-right text-xs text-muted-foreground">{fmtInt(s.clicks)} clicks</span>
+						<span class="tnum hidden w-24 text-right text-xs text-muted-foreground sm:inline">{fmtInt(s.impressions)} impr.</span>
+						<span class="tnum w-12 text-right text-xs">{s.position == null ? '–' : s.position.toFixed(1)}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</div>
 {/if}

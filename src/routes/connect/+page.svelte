@@ -157,11 +157,11 @@
 		{#if !data.readOnly}<button type="button" class="btn btn-sm ml-auto {editing ? 'btn-primary' : ''}" aria-pressed={editing} onclick={() => (editing = !editing)}>{#if editing}<Check class="size-3.5" />Done editing{:else}<Pencil class="size-3.5" />Edit links{/if}</button>{/if}</div>
 	<div class="card overflow-x-auto">
 		<table class="w-full">
-			<thead><tr><th class="th">Site</th><th class="th"><img src="/logos/search-console.svg" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />Google</th><th class="th"><img src="/logos/bing.svg" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />Bing</th><th class="th"><img src="/logos/ga4.svg" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />GA4</th><th class="th"><img src="/logos/tag-manager.svg" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />GTM</th><th class="th"><img src="/logos/clarity.png" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />Clarity</th><th class="th">OpenSEO</th></tr></thead>
+			<thead><tr><th class="th sticky left-0 z-10 bg-card">Site</th><th class="th"><img src="/logos/search-console.svg" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />Google</th><th class="th"><img src="/logos/bing.svg" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />Bing</th><th class="th"><img src="/logos/ga4.svg" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />GA4</th><th class="th"><img src="/logos/tag-manager.svg" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />GTM</th><th class="th"><img src="/logos/clarity.png" alt="" width="14" height="14" class="mr-1.5 inline-block size-3.5 align-[-2px] object-contain" />Clarity</th><th class="th">OpenSEO</th></tr></thead>
 			<tbody>
 				{#each data.rows as r (r.id)}
 					<tr>
-						<td class="td whitespace-nowrap"><div class="flex items-start gap-2"><SiteAvatar name={r.name} siteId={r.id} class="mt-0.5 !size-5 !rounded-md !text-[10px]" /><div><a class="pii hover:underline" href="/sites/{r.id}">{r.name}</a><div class="pii text-[11px] text-muted-foreground">{r.account}</div>
+						<td class="td sticky left-0 z-10 bg-card whitespace-nowrap"><div class="flex items-start gap-2"><SiteAvatar name={r.name} siteId={r.id} class="mt-0.5 !size-5 !rounded-md !text-[10px]" /><div><a class="pii hover:underline" href="/sites/{r.id}">{r.name}</a><div class="pii text-[11px] text-muted-foreground">{r.account}</div>
 							{#if r.needsSetup && !data.readOnly}<a class="mt-1 inline-block text-[11px] underline" href="/connect?setup={r.id}#setup">Set up GA4 &amp; Tag Manager</a>{/if}</div></div></td>
 						<td class="td text-xs">{#if r.google === 'synced'}<StatusPill tone="good">synced</StatusPill>{:else if r.google === 'running' || r.google === 'queued'}<StatusPill tone="info" pulse>syncing…</StatusPill>{:else if r.google === 'error'}<StatusPill tone="bad">sync error</StatusPill>{:else}<StatusPill title="Search Console has no data for this property yet. A newly added property usually takes a few days before Google reports any.">no data yet</StatusPill>{/if}</td>
 						{#each ['bing', 'ga4', 'gtm', 'clarity', 'openseo'] as const as k}
@@ -170,7 +170,7 @@
 								{#if l}
 									<div class="flex items-center gap-1">
 										<span class={l.status === 'error' ? 'text-bad' : 'text-good'}>{l.status === 'error' ? '⚠' : '✓'}</span>
-										<span class="pii max-w-[11rem] truncate" title={privacy.on ? undefined : (l.label ?? l.id)}>{l.label ?? l.id}</span>
+										<span class="pii max-w-[11rem] truncate max-sm:hidden" title={privacy.on ? undefined : (l.label ?? l.id)}>{l.label ?? l.id}</span>
 										{#if editing}<form method="POST" action="?/unlink" use:enhance><input type="hidden" name="siteId" value={r.id} /><input type="hidden" name="kind" value={k} /><button class="text-muted-foreground hover:text-[color:var(--bad)]" title="Unlink" aria-label="Unlink {k}">✕</button></form>{/if}
 									</div>
 									<div class="text-[11px] text-muted-foreground">{k === 'openseo' ? 'linked to its project' : l.status === 'running' || l.status === 'queued' ? '⟳ ' + l.status : l.status === 'error' ? l.message : 'synced ' + ago(l.lastSync)}

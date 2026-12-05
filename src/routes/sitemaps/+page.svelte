@@ -110,7 +110,7 @@
 	</div>
 	<div class="card overflow-x-auto">
 		<table class="w-full">
-			<thead><tr><th class="th">Site</th><th class="th">Sitemaps</th><th class="th text-right">URLs submitted</th><th class="th text-right">Warnings</th><th class="th text-right">Errors</th><th class="th">Last read</th></tr></thead>
+			<thead><tr><th class="th">Site</th><th class="th">Sitemaps</th><th class="th text-right">URLs<span class="max-sm:hidden"> submitted</span></th><th class="th text-right max-sm:hidden">Warnings</th><th class="th text-right">Errors</th><th class="th max-sm:hidden">Last read</th></tr></thead>
 			<tbody>
 				{#each rows as r (r.id)}
 					{@const urls = urlsOf(r)}
@@ -124,9 +124,9 @@
 						{:else}
 							<td class="td">{#if r.sitemaps.length}{r.sitemaps.length}{:else}<StatusPill tone="warn">none submitted</StatusPill> <a class="ml-1 text-xs underline" href="/sites/{r.id}/sitemaps">Submit one</a>{/if}</td>
 							<td class="td tnum cellbar text-right" style="--w:{urls / max}">{fmtInt(urls)}</td>
-							<td class="td tnum text-right {warn ? 'text-warn' : ''}">{warn}</td>
+							<td class="td tnum text-right max-sm:hidden {warn ? 'text-warn' : ''}">{warn}</td>
 							<td class="td tnum text-right {err ? 'text-bad' : ''}">{err}</td>
-							<td class="td tnum">{last ? last.slice(0, 10) : '–'}</td>
+							<td class="td tnum max-sm:hidden">{last ? last.slice(0, 10) : '–'}</td>
 						{/if}
 					</tr>
 				{/each}

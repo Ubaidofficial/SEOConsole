@@ -40,5 +40,10 @@ export const GET: RequestHandler = ({ params, url }) => {
 		const from = addDays(end, -(Math.min(480, Number(url.searchParams.get('period')) || 28) - 1));
 		return json(db().prepare('SELECT page, SUM(clicks) clicks, SUM(impressions) impressions, SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0) position FROM sa_rows WHERE site_id = ? AND query = ? AND date BETWEEN ? AND ? GROUP BY page ORDER BY impressions DESC LIMIT 10').all(site.id, value, from, end));
 	}
+	if (kind === 'queries') {
+		// the searches one page is shown for, over the selected period, most impressions first (the Pages tab's row detail)
+		const from = addDays(end, -(Math.min(480, Number(url.searchParams.get('period')) || 28) - 1));
+		return json(db().prepare('SELECT query, SUM(clicks) clicks, SUM(impressions) impressions, SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0) position FROM sa_rows WHERE site_id = ? AND page = ? AND date BETWEEN ? AND ? GROUP BY query ORDER BY impressions DESC LIMIT 10').all(site.id, value, from, end));
+	}
 	return json(fillDays(kind === 'page' ? pageHistory(site.id, value, start, end) : queryHistory(site.id, value, start, end), start, end));
 };

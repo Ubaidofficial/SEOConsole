@@ -8,7 +8,7 @@
 
 	/** One section of the two-week plan: a numbered list of compact rows, each with its first step, its estimate and a Done button. */
 	let { items, start = 1, tone = 'default', max = null }: { items: ActionItem[]; start?: number; tone?: 'default' | 'bad'; /** the largest estimate across the whole plan, so every row's bar shares one scale */ max?: number | null } = $props();
-	const effortWord = { low: 'quick fix', medium: 'a few hours', high: 'a project' } as const;
+	const effortWord = { low: 'a few minutes', medium: 'a few hours', high: 'a project' } as const;
 	/** The number of an earlier row with the very same first step, so it is said once and pointed to after that. */
 	const sameAs = $derived.by(() => {
 		const first = new Map<string, number>();

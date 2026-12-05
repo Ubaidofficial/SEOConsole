@@ -1,9 +1,9 @@
 import { db } from './db';
 import type { SiteRow } from './clients';
-import { breakdown, brandTerms, historyCoversPrevious, topPages, topQueries } from './queries';
+import { brandTerms, historyCoversPrevious, topPages, topQueries } from './queries';
 import { addDays, eachDay, type Period } from './dates';
 import { isBranded } from '../analytics';
-import { groupHistory, groupsReportFor } from './groups';
+import { groupHistories, groupsReportFor } from './groups';
 
 /**
  * The panels under the plan on a site's Overview tab: the biggest searches and pages with their daily line and their change, new and
@@ -13,6 +13,35 @@ import { groupHistory, groupsReportFor } from './groups';
 
 export interface MoverRow { key: string; clicks: number; prev: number | null; change: number | null; impressions: number; position: number; spark: number[] }
 export interface Movers { all: MoverRow[]; rising: MoverRow[]; falling: MoverRow[]; comparable: boolean }
+
+const WPOS = 'SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0)';
+
+export interface QueryTotal { query: string; clicks: number; impressions: number; position: number; first: string; last: string }
+/** Each search's totals over a range, with the first and last day it showed, biggest first: one pass over the stored rows. */
+export function queryTotals(siteId: number, start: string, end: string): QueryTotal[] {
+	return db()
+		.prepare(`SELECT query, SUM(clicks) clicks, SUM(impressions) impressions, ${WPOS} position, MIN(date) first, MAX(date) last FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY query ORDER BY clicks DESC, impressions DESC`)
+		.all(siteId, start, end) as QueryTotal[];
+}
+
+/**
+ * The period's searches and the period before's (null when that period is not stored), read once and shared by every Overview panel
+ * that needs them (the brand split, position buckets, top searches, new and lost), instead of each reading the same rows again.
+ */
+export interface PeriodQueries { now: QueryTotal[]; prev: QueryTotal[] | null }
+export function periodQueries(site: Pick<SiteRow, 'id' | 'backfill_done' | 'backfilled_to'>, p: Period): PeriodQueries {
+	return { now: queryTotals(site.id, p.start, p.end), prev: historyCoversPrevious(site as SiteRow, p.prevStart) ? queryTotals(site.id, p.prevStart, p.prevEnd) : null };
+}
+
+/** Each search's impressions and position per week, for the `weeks` weeks ending on `end` (week 0 is the newest), in one pass. */
+export function weeklyQueryTotals(siteId: number, end: string, weeks: number): Map<number, { query: string; impressions: number; position: number }[]> {
+	const out = new Map<number, { query: string; impressions: number; position: number }[]>();
+	const rows = db()
+		.prepare(`SELECT CAST((julianday(?) - julianday(date)) / 7 AS INTEGER) w, query, SUM(impressions) impressions, ${WPOS} position FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY w, query`)
+		.all(end, siteId, addDays(end, -(7 * weeks - 1)), end) as { w: number; query: string; impressions: number; position: number }[];
+	for (const r of rows) (out.get(r.w) ?? out.set(r.w, []).get(r.w)!).push(r);
+	return out;
+}
 
 /** Daily clicks of a few searches or pages over the period, one array per key, every day present. */
 export function sparks(siteId: number, dim: 'query' | 'page', keys: string[], p: Period): Map<string, number[]> {
@@ -28,9 +57,9 @@ export function sparks(siteId: number, dim: 'query' | 'page', keys: string[], p:
 	return out;
 }
 
-export function movers(site: SiteRow, p: Period, dim: 'query' | 'page', limit = 8): Movers {
+export function movers(site: SiteRow, p: Period, dim: 'query' | 'page', limit = 8, shared?: PeriodQueries): Movers {
 	const comparable = historyCoversPrevious(site, p.prevStart);
-	const read = (start: string, end: string) => (dim === 'query' ? topQueries(site.id, start, end, {}, 20_000).map((r) => ({ key: r.query, ...r })) : topPages(site.id, start, end, {}, 20_000).map((r) => ({ key: r.page, ...r })));
+	const read = (start: string, end: string) => (dim === 'query' && shared ? (start === p.start ? shared.now : (shared.prev ?? [])).map((r) => ({ key: r.query, ...r })) : dim === 'query' ? topQueries(site.id, start, end, {}, 20_000).map((r) => ({ key: r.query, ...r })) : topPages(site.id, start, end, {}, 20_000).map((r) => ({ key: r.page, ...r })));
 	const now = read(p.start, p.end);
 	const before = comparable ? new Map(read(p.prevStart, p.prevEnd).map((r) => [r.key, r.clicks])) : null;
 	const rows = now.map((r) => {
@@ -55,11 +84,11 @@ export function movers(site: SiteRow, p: Period, dim: 'query' | 'page', limit = 
  * Searches that started getting impressions in this period (none in the period before), counted on the day each first appeared,
  * and searches that stopped (impressions before, none now), counted on the day each was last seen. Needs the previous period stored.
  */
-export function newAndLost(site: SiteRow, p: Period, limit = 5) {
+export function newAndLost(site: SiteRow, p: Period, limit = 5, shared?: PeriodQueries) {
 	if (!historyCoversPrevious(site, p.prevStart)) return null;
-	const d = db();
-	const first = d.prepare('SELECT query, MIN(date) first, SUM(impressions) impressions, SUM(clicks) clicks, SUM(position * impressions) / SUM(impressions) position FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY query HAVING SUM(impressions) > 0').all(site.id, p.start, p.end) as { query: string; first: string; impressions: number; clicks: number; position: number }[];
-	const last = d.prepare('SELECT query, MAX(date) last, SUM(impressions) impressions, SUM(clicks) clicks, SUM(position * impressions) / SUM(impressions) position FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY query HAVING SUM(impressions) > 0').all(site.id, p.prevStart, p.prevEnd) as { query: string; last: string; impressions: number; clicks: number; position: number }[];
+	const q = shared?.prev ? shared : periodQueries(site, p);
+	const first = q.now.filter((r) => r.impressions > 0);
+	const last = (q.prev ?? []).filter((r) => r.impressions > 0);
 	const before = new Set(last.map((r) => r.query));
 	const now = new Set(first.map((r) => r.query));
 	const added = first.filter((r) => !before.has(r.query));
@@ -77,11 +106,30 @@ export function newAndLost(site: SiteRow, p: Period, limit = 5) {
 	};
 }
 
+/** Clicks and impressions by country and device over a range, in one pass; devices() and countries() add it up each way. */
+function countryDevice(siteId: number, start: string, end: string) {
+	return db().prepare('SELECT country, device, SUM(clicks) clicks, SUM(impressions) impressions FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY country, device').all(siteId, start, end) as { country: string; device: string; clicks: number; impressions: number }[];
+}
+function sumBy(rows: ReturnType<typeof countryDevice>, dim: 'country' | 'device') {
+	const m = new Map<string, { key: string; clicks: number; impressions: number }>();
+	for (const r of rows) {
+		const k = r[dim];
+		const x = m.get(k) ?? m.set(k, { key: k, clicks: 0, impressions: 0 }).get(k)!;
+		x.clicks += r.clicks;
+		x.impressions += r.impressions;
+	}
+	return [...m.values()].sort((a, b) => b.clicks - a.clicks);
+}
+/** The country-and-device rows for the period and the period before (null when not stored), read once for both panels. */
+export function periodSplit(site: SiteRow, p: Period) {
+	return { now: countryDevice(site.id, p.start, p.end), prev: historyCoversPrevious(site, p.prevStart) ? countryDevice(site.id, p.prevStart, p.prevEnd) : null };
+}
+type Split = ReturnType<typeof periodSplit>;
+
 /** Clicks and impressions by device, now and (when stored) in the period before. */
-export function devices(site: SiteRow, p: Period) {
-	const now = breakdown(site.id, p.start, p.end, 'device');
-	const prev = historyCoversPrevious(site, p.prevStart) ? new Map(breakdown(site.id, p.prevStart, p.prevEnd, 'device').map((r) => [r.key, r.clicks])) : null;
-	return now.map((r) => ({ device: r.key, clicks: r.clicks, impressions: r.impressions, prev: prev ? (prev.get(r.key) ?? 0) : null }));
+export function devices(site: SiteRow, p: Period, split: Split = periodSplit(site, p)) {
+	const prev = split.prev ? new Map(sumBy(split.prev, 'device').map((r) => [r.key, r.clicks])) : null;
+	return sumBy(split.now, 'device').map((r) => ({ device: r.key, clicks: r.clicks, impressions: r.impressions, prev: prev ? (prev.get(r.key) ?? 0) : null }));
 }
 
 /**
@@ -113,21 +161,22 @@ export function bucketPanel(site: SiteRow, p: Period, days: number) {
 	const r = groupsReportFor(site, 'bucket', days);
 	const rows = r.rows.filter((x) => x.id != null).sort((a, b) => b.clicks - a.clicks).slice(0, 8);
 	const daysList = eachDay(p.start, p.end);
+	const all = groupHistories(site, 'bucket', rows.map((x) => x.id!), p.start, p.end);
 	return {
 		comparable: r.comparable,
 		count: r.groups.length,
+		// every bucket's daily line from one pass over the period, not one pass per bucket
 		rows: rows.map((x) => {
-			const h = new Map(groupHistory(site, 'bucket', x.id!, p.start, p.end).map((d) => [d.date, d.clicks]));
+			const h = new Map((all.get(x.id!) ?? []).map((d) => [d.date, d.clicks]));
 			return { id: x.id!, name: x.name, clicks: x.clicks, impressions: x.impressions, deltaPct: x.deltaPct, members: x.members, spark: daysList.map((d) => h.get(d) ?? 0) };
 		})
 	};
 }
 
 /** Clicks by country (Search Console), now and in the period before when stored, for the map. */
-export function countries(site: SiteRow, p: Period) {
-	const now = breakdown(site.id, p.start, p.end, 'country');
-	const prev = historyCoversPrevious(site, p.prevStart) ? new Map(breakdown(site.id, p.prevStart, p.prevEnd, 'country').map((r) => [r.key, r.clicks])) : null;
-	return now.filter((r) => r.key && r.key !== 'zzz').map((r) => ({ country: r.key, clicks: r.clicks, impressions: r.impressions, prev: prev ? (prev.get(r.key) ?? 0) : null }));
+export function countries(site: SiteRow, p: Period, split: Split = periodSplit(site, p)) {
+	const prev = split.prev ? new Map(sumBy(split.prev, 'country').map((r) => [r.key, r.clicks])) : null;
+	return sumBy(split.now, 'country').filter((r) => r.key && r.key !== 'zzz').map((r) => ({ country: r.key, clicks: r.clicks, impressions: r.impressions, prev: prev ? (prev.get(r.key) ?? 0) : null }));
 }
 
 /**

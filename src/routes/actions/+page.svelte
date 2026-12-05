@@ -96,7 +96,7 @@
 			<ScoreRing value={clearSites} max={bySite.length} size={76} color="var(--good)" label="{clearSites}/{bySite.length}" sub="clear" title="{clearSites} of {bySite.length} sites have nothing blocking" />
 			<div class="min-w-0 text-sm">
 				<div class="font-medium"><span class="tnum">{data.items.length}</span> to do</div>
-				<div class="tnum mt-0.5 text-xs text-muted-foreground">{#if blocking}<b class="text-bad">{blocking} blocking</b>{:else}nothing blocking{/if} · {quick} quick wins</div>
+				<div class="tnum mt-0.5 text-xs text-muted-foreground">{#if blocking}<b class="text-bad">{blocking} blocking</b>{:else}nothing blocking{/if} · {quick} low effort</div>
 				{#if best?.impact}<div class="tnum mt-2 text-xs text-muted-foreground">Biggest: <b class="text-foreground">≈ {fmtCompact(Math.round(best.impact))}</b> clicks / 28d</div>{/if}
 			</div>
 		</section>
@@ -140,7 +140,7 @@
 		<input type="checkbox" class="size-4 cursor-pointer" checked={allShownPicked} indeterminate={!allShownPicked && shown.some((a) => picked.has(pickId(a)))} onchange={(e) => shown.forEach((a) => toggle(picked, pickId(a), e.currentTarget.checked))} aria-label="Select all shown" title="Select all shown" />
 		<span class="mr-1 text-sm"><b>{shown.length}</b> of <b>{rows.length}</b>{rows.length === data.items.length ? '' : ` (${data.items.length} in all)`}</span>
 		<button class="chip {only === 'blocking' ? 'chip-on' : ''}" aria-pressed={only === 'blocking'} onclick={() => (only = only === 'blocking' ? 'all' : 'blocking')} disabled={!blocking} title="Things that stop a site earning or stop you measuring it">Blocking ({blocking})</button>
-		<button class="chip {only === 'quick' ? 'chip-on' : ''}" aria-pressed={only === 'quick'} onclick={() => (only = only === 'quick' ? 'all' : 'quick')} disabled={!quick} title="Low-effort items that are not blocking">Quick wins ({quick})</button>
+		<button class="chip {only === 'quick' ? 'chip-on' : ''}" aria-pressed={only === 'quick'} onclick={() => (only = only === 'quick' ? 'all' : 'quick')} disabled={!quick} title="Low-effort items that are not blocking: minutes each">Low effort ({quick})</button>
 		{#if sites.length > 1}
 			<select class="input pii !h-7 max-w-52 !py-0 text-xs" bind:value={site} aria-label="Site">
 				<option value="all">All sites ({data.items.length})</option>

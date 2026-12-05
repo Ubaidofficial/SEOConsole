@@ -94,10 +94,10 @@
 			</div>
 			{#if updatesNow.length}<div class="mt-1 truncate text-[11px] text-muted-foreground" title={updatesNow.join(', ')}>{updatesNow.join(', ')}</div>{/if}
 		</section>
-		<a href="#alerts" class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30">
+		<a href="#urgent" class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30">
 			<span class="ibadge ibadge-lg {data.urgent.length ? 'tone-red' : 'tone-green'} shrink-0" aria-hidden="true">{#if data.urgent.length}<TriangleAlert class="size-5" />{:else}<Bell class="size-5" />{/if}</span>
 			<div class="min-w-0 text-sm">
-				<div class="font-medium">Alerts</div>
+				<div class="font-medium">Urgent announcements</div>
 				<div class="tnum mt-0.5 text-xs text-muted-foreground">{#if data.urgent.length}<b class="text-foreground">{data.urgent.length}</b> recent · last {ago(data.urgent[0].createdAt)}{:else}None so far{/if}</div>
 				<div class="mt-1 text-xs text-muted-foreground">{data.webhook.configured ? `Sent to your webhook (${data.webhook.format})` : 'In the app only: no webhook'}</div>
 			</div>
@@ -189,13 +189,14 @@
 </section>
 
 <div class="min-w-0 space-y-4">
-	<section id="alerts" class="scroll-mt-20">
-		<div class="mb-1 flex items-center gap-2"><h2 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-red" aria-hidden="true"><Bell class="size-3.5" /></span>Alerts</h2><form method="POST" action="?/check" use:enhance class="ml-auto"><button class="btn btn-sm"><RefreshCw class="size-3.5" />Check now</button></form></div>
+	<section id="urgent" class="scroll-mt-20">
+		<div class="mb-1 flex items-center gap-2"><h2 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-red" aria-hidden="true"><Bell class="size-3.5" /></span>Urgent announcements</h2><form method="POST" action="?/check" use:enhance class="ml-auto"><button class="btn btn-sm"><RefreshCw class="size-3.5" />Check now</button></form></div>
+		<p class="mb-2 text-xs text-muted-foreground">Blocking problems, sent the moment they are found. The rules you set (traffic falling, pages leaving the index) are on <a class="underline" href="/alerts">Alerts</a>.</p>
 		<div class="card p-3 text-sm">
 			{#each data.urgent as a (a.id)}
 				<div class="border-b py-2 last:border-b-0" style="border-color:var(--border)"><div class="flex items-center gap-2 text-[11px] text-muted-foreground">{ago(a.createdAt)} {#if a.delivery === 'sent'}<StatusPill tone="good">sent</StatusPill>{:else if a.delivery === 'failed'}<StatusPill tone="bad">sending failed</StatusPill>{:else}<StatusPill>in-app only</StatusPill>{/if}</div>
 					{#each a.urgent?.items ?? [] as i}<div class="mt-0.5"><span class="pii text-xs text-muted-foreground">{i.site}</span> <a class="hover:underline" href={i.href}>{i.title}</a></div>{/each}</div>
-			{:else}<EmptyState compact icon={Bell} tone="green" title="No alerts so far." text="A blocking problem (tracking broken, key pages blocked or de-indexed, a collapse in traffic) is announced here the moment it is found." />{/each}
+			{:else}<EmptyState compact icon={Bell} tone="green" title="No urgent announcements so far." text="A blocking problem (tracking broken, key pages blocked or de-indexed, a collapse in traffic) is announced here the moment it is found." />{/each}
 		</div>
 	</section>
 	<section>

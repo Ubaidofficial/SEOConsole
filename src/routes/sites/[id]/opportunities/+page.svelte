@@ -10,10 +10,13 @@
 	import CtrCurve from '$lib/components/viz/CtrCurve.svelte';
 	import Dumbbell from '$lib/components/viz/Dumbbell.svelte';
 	import { fmtInt, fmtPct } from '$lib/format';
+	import FindingButtons from '$lib/components/FindingButtons.svelte';
+	import { page } from '$app/state';
 	import { HIDDEN_GROUPS, HIDDEN_INTRO, HIDDEN_SOURCE_HINT } from '$lib/explain';
 	let { data, form } = $props();
 	const sCols = $derived([
 		{ key: 'query', label: 'Query', type: 'text' as const },
+		{ key: 'topPage', label: 'Page', type: 'link' as const, display: (r: Record<string, any>) => (r.topPage ? String(r.topPage).replace(/^https?:\/\/[^/]+/, '') || '/' : '–') },
 		{ key: 'expectedGain', label: 'Est. +clicks', type: 'int' as const, bar: true, title: 'Extra clicks per period if this query reached position 3, using your own CTR curve' },
 		{ key: 'impressions', label: 'Impressions', type: 'int' as const },
 		{ key: 'clicks', label: 'Clicks', type: 'int' as const },
@@ -140,7 +143,9 @@
 		<div class="mb-1 flex flex-wrap items-baseline gap-2"><h3 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><Lightbulb class="size-3.5" /></span>{sel.title}</h3><span class="chip">{fmtInt(sel.rows.length)}</span>{#if sel.best != null}<span class="tnum ml-auto text-xs text-muted-foreground">biggest ≈ {fmtInt(Math.round(sel.best))} {sel.unit}</span>{/if}</div>
 		<p class="mb-3 max-w-3xl text-xs text-muted-foreground">{sel.blurb}</p>
 		{#if bell}<div class="mb-4 max-w-3xl">{#key sel.id}<Dumbbell rows={bell.rows} better={bell.better} beforeLabel={bell.before} afterLabel={bell.after} format={bell.format} change={bell.change} unit={bell.unit} />{/key}</div>{/if}
-		{#key sel.id}<DataTable rows={sel.rows} cols={sel.cols} sortKey={sel.sort} pageSize={8} />{/key}
+		{#key sel.id}<DataTable rows={sel.rows} cols={sel.cols} sortKey={sel.sort} pageSize={8}>
+			{#snippet rowActions(r)}{#if r.query || r.page || r.topPage}<FindingButtons siteId={Number(page.params.id)} key={(r.key as string) ?? null} status={(r.state as string) ?? null} query={(r.query as string) ?? null} page={((r.page ?? r.topPage) as string) ?? null} />{/if}{/snippet}
+		</DataTable>{/key}
 	</section>
 {/if}
 {#if data.openseo}

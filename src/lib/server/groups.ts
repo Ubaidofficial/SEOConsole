@@ -125,23 +125,32 @@ export function groupsReportFor(site: SiteRow, kind: GroupKind, days: number): {
 
 /** Daily clicks of one bucket or page group over its whole stored history, for its chart (weekly would hide the update dates). */
 export function groupHistory(site: SiteRow, kind: GroupKind, id: number, start: string, end: string): { date: string; clicks: number; impressions: number; position: number }[] {
-	const test = matcherFor(site.id, kind, id);
-	if (!test) return [];
+	return groupHistories(site, kind, [id], start, end).get(id) ?? [];
+}
+
+/** Daily totals of several groups of one kind over a range, read in one pass over the stored rows (each group's own matcher). */
+export function groupHistories(site: SiteRow, kind: GroupKind, ids: number[], start: string, end: string): Map<number, { date: string; clicks: number; impressions: number; position: number }[]> {
+	const tests = ids.map((id) => [id, matcherFor(site.id, kind, id)] as const).filter((x): x is readonly [number, (k: string) => boolean] => !!x[1]);
+	const out = new Map<number, { date: string; clicks: number; impressions: number; position: number }[]>(ids.map((id) => [id, []]));
+	if (!tests.length) return out;
 	const dim = kind === 'bucket' ? 'query' : 'page';
 	const rows = db().prepare(`SELECT ${dim} k, date, SUM(clicks) c, SUM(impressions) i, SUM(position * impressions) pw FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY ${dim}, date`).iterate(site.id, start, end) as Iterable<{ k: string; date: string; c: number; i: number; pw: number }>;
-	const byDay = new Map<string, Agg>();
-	const memo = new Map<string, boolean>();
+	const byDay = new Map(tests.map(([id]) => [id, new Map<string, Agg>()]));
+	const memo = new Map<string, number[]>();
 	for (const r of rows) {
-		let hit = memo.get(r.k);
-		if (hit === undefined) memo.set(r.k, (hit = test(r.k)));
-		if (!hit) continue;
-		const a = byDay.get(r.date) ?? blank();
-		a.clicks += r.c;
-		a.impressions += r.i;
-		a.posW += r.pw;
-		byDay.set(r.date, a);
+		let hits = memo.get(r.k);
+		if (hits === undefined) memo.set(r.k, (hits = tests.filter(([, t]) => t(r.k)).map(([id]) => id)));
+		for (const id of hits) {
+			const m = byDay.get(id)!;
+			const a = m.get(r.date) ?? blank();
+			a.clicks += r.c;
+			a.impressions += r.i;
+			a.posW += r.pw;
+			m.set(r.date, a);
+		}
 	}
-	return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, a]) => ({ date, clicks: a.clicks, impressions: a.impressions, position: a.impressions ? a.posW / a.impressions : 0 }));
+	for (const [id, m] of byDay) out.set(id, [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, a]) => ({ date, clicks: a.clicks, impressions: a.impressions, position: a.impressions ? a.posW / a.impressions : 0 })));
+	return out;
 }
 
 // ── saved views ──────────────────────────────────────────────────────────────

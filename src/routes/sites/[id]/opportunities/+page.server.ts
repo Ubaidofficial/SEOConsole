@@ -4,7 +4,8 @@ import { config } from '$lib/server/config';
 import { openSeoFor, trackCandidates, trackedCount, trackerUrl, trackPreview, trackSend, volumeOf, volumesFor, TRACK_MAX } from '$lib/server/openseolink';
 import { getSite } from '$lib/server/clients';
 import { brandTerms, fittedCurve, periodFor, queryPageRows, topQueries } from '$lib/server/queries';
-import { computeCtrGaps, computeStriking, isBranded } from '$lib/analytics';
+import { computeCtrGaps, computeStriking, isBranded, normalizeUrl } from '$lib/analytics';
+import { hiddenStates } from '$lib/server/actions';
 import { hiddenReport } from '$lib/server/hidden';
 
 export const load: PageServerLoad = async ({ params, parent }) => {
@@ -20,12 +21,16 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const ctrGaps = computeCtrGaps(qp.filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: Math.max(50, minImpr * 3) });
 	const vol = volumesFor(site.id);
 	const os = openSeoFor(site.id);
+	// Each row carries its Actions key where it has one, so Done and Snooze on the row act on the same finding as the Actions list.
+	const states = hiddenStates(site.id);
+	const keyed = <T extends object>(r: T, key: string) => ({ ...r, key, state: states.get(key) ?? null });
+	const hidden = hiddenReport(site, days);
 	return {
-		hidden: hiddenReport(site, days),
-		striking: striking.map((r) => ({ ...r, volume: volumeOf(vol, r.query)?.volume ?? null, kd: volumeOf(vol, r.query)?.kd ?? null })),
+		hidden: { ...hidden, pageEdge: hidden.pageEdge.map((r) => keyed(r, `hidden:edge:${normalizeUrl(r.page)}`)), gems: hidden.gems.map((r) => keyed(r, `hidden:gem:${normalizeUrl(r.page)}`)) },
+		striking: striking.map((r) => keyed({ ...r, volume: volumeOf(vol, r.query)?.volume ?? null, kd: volumeOf(vol, r.query)?.kd ?? null }, `striking:${r.query}`)),
 		hasVolumes: vol.size > 0,
 		openseo: os ? { tracked: trackedCount(site.id), candidates: trackCandidates(site, 25).length, max: TRACK_MAX, project: os.projectName } : null,
-		ctrGaps,
+		ctrGaps: ctrGaps.map((r) => keyed(r, `ctr:${r.query}|${normalizeUrl(r.page)}`)),
 		curve: { values: curve.curve.slice(1, 11), fitted: curve.fitted.slice(1, 11), source: curve.source }
 	};
 };

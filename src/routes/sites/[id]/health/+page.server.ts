@@ -8,6 +8,7 @@ import { linkHealthFor, verifyLinkTargets, VERIFY_MAX } from '$lib/server/linkhe
 import { STATUS_ADVICE, STATUS_LABEL, FIT_LABEL } from '$lib/nichefit';
 import { VERDICT_LABEL } from '$lib/publishing';
 import { notFoundPages } from '$lib/server/notfound';
+import { presetUrls } from '$lib/server/submission';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const site = getSite(Number(params.id))!;
@@ -17,6 +18,8 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	const links = linkHealthFor(site);
 	return {
 		publishing: publishingFor(site, 90),
+		// sitemap pages with no impression in 90 days, to look at one by one (the same list Submit's "never shown" preset fills in)
+		neverShown: presetUrls(site, 'never_shown', 25),
 		niche: { period: niche.period, queriesUsed: niche.profile.queriesUsed, headline: niche.profile.headline, reachOnlyShare: niche.profile.reachOnlyShare, noClicksShare: niche.profile.noClicksShare, topics: niche.profile.topics.slice(0, 25), candidates: niche.candidates, kw: kw.join('\n') },
 		links: { ...links, unchecked: links.unchecked.slice(0, 20), uncheckedTotal: links.unchecked.length, broken: links.broken.slice(0, 25), redirected: links.redirected.slice(0, 25) },
 		notFound: notFoundPages(site, 28),

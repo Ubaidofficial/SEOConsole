@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { BookOpen } from '@lucide/svelte';
-	import { SITE_TAB_GROUPS } from '$lib/explain';
+	import { INDEXING_HUB, SITE_TAB_GROUPS } from '$lib/explain';
 	import { PAGE_ICON, TAB_ICON, TAB_TONE, type Icon } from '$lib/icons';
 
 	/**
@@ -41,15 +41,17 @@
 	const group = $derived(tab == null ? null : (SITE_TAB_GROUPS.find(([, paths]) => (paths as readonly string[]).includes(tab))?.[0] ?? null));
 	const Glyph = $derived(icon ?? (tab != null ? TAB_ICON[tab] : page != null ? PAGE_ICON[page] : undefined));
 	const hue = $derived(tone ?? (group ? TAB_TONE[group] : 'blue'));
+	// The Indexing pages sit under a row of tabs that already names each one (IndexingNav): the title stays for screen readers only.
+	const inHub = $derived(tab != null && INDEXING_HUB.some(([t]) => t === tab));
 	let open = $state(false);
 </script>
 
 <div class="mb-4">
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-		{#if Glyph}<span class="ibadge tone-{hue}" aria-hidden="true"><Glyph class="size-4" /></span>{/if}
+		{#if Glyph && !inHub}<span class="ibadge tone-{hue}" aria-hidden="true"><Glyph class="size-4" /></span>{/if}
 		<div class="min-w-0 flex-1 basis-64">
 			<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-				<svelte:element this={level === 1 ? 'h1' : 'h2'} class="font-semibold tracking-tight {level === 1 ? 'text-lg' : 'text-base'}">{title}</svelte:element>
+				<svelte:element this={level === 1 ? 'h1' : 'h2'} class="font-semibold tracking-tight {level === 1 ? 'text-lg' : 'text-base'} {inHub ? 'sr-only' : ''}">{title}</svelte:element>
 				{#if meta}{@render meta()}{/if}
 			</div>
 			{#if lead}<p class="text-xs text-muted-foreground">{lead}</p>{/if}

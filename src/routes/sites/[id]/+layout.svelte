@@ -44,6 +44,8 @@
 	const HUB: string[] = INDEXING_HUB.map(([t]) => t);
 	const inHub = $derived(HUB.some((t) => isActive(t)));
 	const tabOn = (t: string) => (t === '/indexing' ? inHub : isActive(t));
+	/** Of the Indexing pages only Indexing itself reads the period; the others show current state, so the picker would change nothing there. */
+	const usesPeriod = $derived(!inHub || isActive('/indexing'));
 	const activeExtra = $derived(SITE_TABS.map(([t]) => t as string).find((t) => t !== '' && isActive(t) && !inRow.includes(t) && !HUB.includes(t)) ?? null);
 	/** A source tab whose source is not connected for this site: a hollow dot, and the tab opens on its Connect prompt. */
 	const unlinked = (t: string) => !!SOURCE_LINK[t] && !data.linked[SOURCE_LINK[t]];
@@ -119,12 +121,12 @@
 		<SiteSwitcher sites={data.switcher} current={data.site.id} name={data.site.label || data.site.name} hrefFor={(id) => `/sites/${id}${tabPath}?days=${data.days}`} />
 		<AuthorityBadges authority={data.site.authority} />
 	</div>
-	<!-- the tabs scroll sideways on a phone; Sources and Settings stay put outside the scrolling part -->
-	<nav class="relative -mb-px flex min-w-0 flex-1 basis-[28rem] items-end" aria-label="Site sections">
-		<div bind:this={strip} onscroll={edges} class="fade-edges flex min-w-0 flex-1 items-end overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style="--fade-l:{fadeL ? 28 : 0}px; --fade-r:{fadeR ? 28 : 0}px">
+	<!-- the tabs scroll sideways on a phone, on a row of their own under Sources and Settings, which stay put outside the scrolling part -->
+	<nav class="relative -mb-px flex min-w-0 flex-1 basis-[28rem] items-end max-sm:flex-wrap" aria-label="Site sections">
+		<div bind:this={strip} onscroll={edges} class="fade-edges flex min-w-0 flex-1 items-end overflow-x-auto max-sm:order-2 max-sm:basis-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style="--fade-l:{fadeL ? 28 : 0}px; --fade-r:{fadeR ? 28 : 0}px">
 			{#each SITE_PRIMARY_TABS as t}{@render tab(t)}{#if t === '/insights' && activeExtra && !sourceTabs.includes(activeExtra) && activeExtra !== '/settings'}<span class="mb-2.5 text-muted-foreground" aria-hidden="true">›</span>{@render tab(activeExtra)}{/if}{/each}
 		</div>
-		<details class="shrink-0" bind:open={srcOpen} bind:this={srcBox}>
+		<details class="shrink-0 max-sm:ml-auto" bind:open={srcOpen} bind:this={srcBox}>
 			<summary class="-mb-px flex cursor-pointer list-none items-center gap-1.5 border-b-2 bg-background px-3 py-2 text-[13px] select-none hover:text-foreground [&::-webkit-details-marker]:hidden {sourceOn ? 'border-[color:var(--link)] font-medium text-foreground' : 'border-transparent text-muted-foreground'}">
 				<span class="flex -space-x-1" aria-hidden="true">{#each ['/analytics', '/bing', '/clarity'] as t}<img src="/logos/{SRC_LOGO[t]}" alt="" width="14" height="14" class="size-3.5 rounded-full bg-card object-contain ring-2 ring-background" />{/each}</span>
 				{sourceOn ? (tabOf(sourceTabs.find((t) => isActive(t))!)[1]) : 'Sources'}<span class="text-[11px] text-muted-foreground tnum">{linkedCount}/{sourceTabs.length - 1}</span><ChevronDown class="size-3.5 transition-transform {srcOpen ? 'rotate-180' : ''}" />
@@ -145,9 +147,9 @@
 
 <!-- The toolbar (as onsite.so's): the period on the left; whether the numbers are current, and the site's own actions, on the right. -->
 <div class="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
-	<span class="inline-flex items-center gap-1"><PeriodPicker days={data.days} latest={data.latest} /><InfoTip label="Data delay" text="Search Console reports whole days and runs about two days behind, so the newest day here is {data.latest ?? 'the newest it has'}. GA4 and Bing can be a day fresher." /></span>
+	{#if usesPeriod}<span class="inline-flex items-center gap-1"><PeriodPicker days={data.days} latest={data.latest} /><InfoTip label="Data delay" text="Search Console reports whole days and runs about two days behind, so the newest day here is {data.latest ?? 'the newest it has'}. GA4 and Bing can be a day fresher." /></span>{/if}
 	<!-- on phones the dates fold away (the period buttons and the delay note stay), so the page's data starts higher -->
-	<span class="tnum text-xs text-muted-foreground"><span class="hidden sm:inline">{data.period.start} → {data.period.end}</span>{#if !data.site.backfillDone && data.site.syncedThrough}<span class="hidden sm:inline"> · </span>backfilling history (back to {data.site.backfilledTo}){/if}</span>
+	<span class="tnum text-xs text-muted-foreground">{#if usesPeriod}<span class="hidden sm:inline">{data.period.start} → {data.period.end}</span>{/if}{#if !data.site.backfillDone && data.site.syncedThrough}{#if usesPeriod}<span class="hidden sm:inline"> · </span>{/if}backfilling history (back to {data.site.backfilledTo}){/if}</span>
 	<span class="pii hidden truncate text-xs text-muted-foreground lg:inline" title="Property and account">{data.site.url} · {data.account.label ?? data.account.email}</span>
 	<div class="ml-auto flex flex-wrap items-center gap-2">
 		<!-- one glance at whether the numbers are current: synced in the last 7 hours, behind, syncing, or failed -->
