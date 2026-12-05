@@ -18,11 +18,13 @@ export function decayReport(site: SiteRow, days: number, mode: DecayMode) {
 	const yEnd = addDays(p.end, -364);
 	const hasYear = !!site.backfilled_to && site.backfilled_to <= yStart;
 	const nowTotal = summary(site.id, p.start, p.end);
+	/** the two windows compared, so a row can list the searches it lost between them */
+	const window = mode === 'yoy' ? { start: p.start, end: p.end, bStart: yStart, bEnd: yEnd } : { start: p.start, end: p.end, bStart: p.prevStart, bEnd: p.prevEnd };
 	if (mode === 'yoy') {
-		if (!hasYear) return { mode, siteDelta: 0, hasYear, rows: [] as ReturnType<typeof computeDecay> };
+		if (!hasYear) return { mode, window, siteDelta: 0, hasYear, rows: [] as ReturnType<typeof computeDecay> };
 		const siteDelta = pctChange(nowTotal.clicks, summary(site.id, yStart, yEnd).clicks) ?? 0;
-		return { mode, siteDelta, hasYear, rows: computeDecay(now, pageTotals(site.id, yStart, yEnd), siteDelta, null, { minPrevClicks }) };
+		return { mode, window, siteDelta, hasYear, rows: computeDecay(now, pageTotals(site.id, yStart, yEnd), siteDelta, null, { minPrevClicks }) };
 	}
 	const siteDelta = pctChange(nowTotal.clicks, summary(site.id, p.prevStart, p.prevEnd).clicks) ?? 0;
-	return { mode, siteDelta, hasYear, rows: computeDecay(now, pageTotals(site.id, p.prevStart, p.prevEnd), siteDelta, hasYear ? pageTotals(site.id, yStart, yEnd) : null, { minPrevClicks }) };
+	return { mode, window, siteDelta, hasYear, rows: computeDecay(now, pageTotals(site.id, p.prevStart, p.prevEnd), siteDelta, hasYear ? pageTotals(site.id, yStart, yEnd) : null, { minPrevClicks }) };
 }

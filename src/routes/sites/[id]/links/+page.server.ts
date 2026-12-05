@@ -4,16 +4,25 @@ import { getSite } from '$lib/server/clients';
 import { config } from '$lib/server/config';
 import { groupByTarget, linkReport, pagesToCrawl, setLinkDone } from '$lib/server/internallinks';
 import { enqueueLinkCrawl } from '$lib/server/jobs';
+import { hiddenStates } from '$lib/server/actions';
+import { normalizeUrl } from '$lib/analytics';
 
 export const load: PageServerLoad = async ({ params, parent }) => {
 	const { days } = await parent();
-	const r = linkReport(getSite(Number(params.id))!, days);
+	const site = getSite(Number(params.id))!;
+	const r = linkReport(site, days);
+	// A page whose Actions item (links:<page>) is marked Done or Snoozed leaves this list too, with a way back.
+	const states = hiddenStates(site.id);
+	const all = groupByTarget(r.suggestions).map((g) => ({ ...g, key: `links:${normalizeUrl(g.target)}` }));
+	const groups = all.filter((g) => !states.has(g.key));
+	const onActions = all.filter((g) => states.has(g.key)).map((g) => ({ target: g.target, key: g.key, state: states.get(g.key)!, count: g.rows.length }));
 	return {
 		days,
 		maxPages: config.linkCrawlPages,
 		crawl: r.crawl,
 		summary: { pagesCrawled: r.pagesCrawled, pagesFailed: r.pagesFailed, linksFound: r.linksFound, targets: r.targets, suggestions: r.suggestions.length, orphans: r.orphans.length },
-		groups: groupByTarget(r.suggestions),
+		groups,
+		onActions,
 		done: r.done,
 		orphans: r.orphans.slice(0, 50)
 	};

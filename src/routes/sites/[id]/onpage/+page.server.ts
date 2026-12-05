@@ -42,8 +42,21 @@ export const actions: Actions = {
 		const s = await syncAudit(Number(params.id));
 		return s?.error ? fail(502, { error: `OpenSEO: ${s.error}` }) : { ok: s?.total ? `Read OpenSEO's latest audit: ${s.total} issues.` : 'OpenSEO has no audit with issues for this project yet.' };
 	},
-	top: async ({ params }) => {
+	/**
+	 * The top 15 pages by clicks; or, from an Actions item (`key` = onpage:<issue>), the checked pages that have that issue (up
+	 * to 25), so Re-check there looks again at the pages it is about.
+	 */
+	top: async ({ params, request }) => {
 		const id = Number(params.id);
+		const key = String((await request.formData().catch(() => null))?.get('key') ?? '');
+		if (key.startsWith('onpage:')) {
+			const issue = key.slice('onpage:'.length);
+			const flagged = storedChecks(id).filter((c) => (c.issues ?? []).some((i) => i.id === issue)).map((c) => c.url).slice(0, 25);
+			if (flagged.length) {
+				const r = await checkUrls(id, flagged);
+				return { ok: `Checked again the ${r.ok} page${r.ok === 1 ? '' : 's'} with this issue${r.failed ? `; ${r.failed} could not be fetched` : ''}.` };
+			}
+		}
 		const urls = pagesToCheck(id, 15);
 		if (!urls.length) return fail(400, { error: 'No page data yet.' });
 		const r = await checkUrls(id, urls);

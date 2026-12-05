@@ -65,7 +65,7 @@
 			</span>
 		</Tip>
 		<div class="flex shrink-0 items-center gap-1">
-			{#if fix}<form method="POST" action="/sites/{a.siteId}/{fix.path}?/{fix.action}" use:enhance={() => { fixing = true; return async ({ update }) => { await update(); fixing = false; }; }}><button class="btn btn-xs !px-2" disabled={fixing} title={fix.title}><Wand class="size-3" /><span class="hidden lg:inline">{fixing ? 'Working…' : fix.label}</span></button></form>{/if}
+			{#if fix}<form method="POST" action="/sites/{a.siteId}/{fix.path}?/{fix.action}" use:enhance={() => { fixing = true; return async ({ update }) => { await update(); fixing = false; }; }}><input type="hidden" name="key" value={a.key} /><button class="btn btn-xs !px-2" disabled={fixing} title={fix.title}><Wand class="size-3" /><span class="hidden lg:inline">{fixing ? 'Working…' : fix.label}</span></button></form>{/if}
 			<Tip interactive text={BUTTON_EXPLAIN.open}><a class="btn btn-xs !px-2 {a.blocking ? 'btn-primary' : ''}" href={a.href} data-key="o" aria-label="Open “{a.title}”"><span class="hidden md:inline">Open</span><ArrowUpRight class="size-3" /></a></Tip>
 			<form method="POST" action="/sites/{a.siteId}/actions?/state" use:enhance={markLeaving} class="flex gap-1">
 				<input type="hidden" name="key" value={a.key} />

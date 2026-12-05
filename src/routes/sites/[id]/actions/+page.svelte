@@ -15,6 +15,7 @@
 	import { FAMILIES, familyOf, type Family } from '$lib/actionfamily';
 	import { fmtCompact } from '$lib/format';
 	import BulkBar from '$lib/components/BulkBar.svelte';
+	import CsvButton from '$lib/components/CsvButton.svelte';
 	import OutcomesTable from '$lib/components/OutcomesTable.svelte';
 	import { pickId } from '$lib/bulk';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -115,7 +116,7 @@
 			</label>
 		{/if}
 		{#if type !== 'all' || only !== 'all' || family !== 'all'}<button class="btn btn-ghost btn-xs" onclick={clear}><FunnelX class="size-3" />Clear</button>{/if}
-		<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Click a row for what to do</span><span class="hidden text-[11px] text-muted-foreground lg:inline" title="Keyboard: j and k move between rows; d marks Done, s snoozes, x selects, o opens, Enter shows what to do"><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> <kbd class="kbd">d</kbd> <kbd class="kbd">s</kbd> <kbd class="kbd">x</kbd></span>
+		<span class="ml-auto"><CsvButton name="actions" header={['Title', 'Kind', 'Clicks at stake', 'Confidence', 'Effort', 'Blocking', 'Why', 'What to do', 'Evidence', 'Link']} rows={() => rows.map((a) => [a.title, TYPE_LABEL[a.type] ?? a.type, a.impact == null ? '' : Math.round(a.impact), a.confidence, a.effort, a.blocking ? 'yes' : 'no', a.why, a.how, a.evidence.join(' | '), new URL(a.href, location.origin).href])} title="Download the findings these filters show as CSV" /></span><span class="hidden text-xs text-muted-foreground sm:inline">Click a row for what to do</span><span class="hidden text-[11px] text-muted-foreground lg:inline" title="Keyboard: j and k move between rows; d marks Done, s snoozes, x selects, o opens, Enter shows what to do"><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> <kbd class="kbd">d</kbd> <kbd class="kbd">s</kbd> <kbd class="kbd">x</kbd></span>
 	</div>
 	{#if rows.length === 0}<EmptyState icon={FunnelX} title="Nothing matches these filters."><button class="btn btn-sm" onclick={clear}><FunnelX class="size-3.5" />Clear them</button></EmptyState>
 	{:else}

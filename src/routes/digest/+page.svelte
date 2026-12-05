@@ -12,10 +12,19 @@
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import { ago, fmtInt, fmtSigned } from '$lib/format';
 	import { NAMES_TARGETS, type ActionType } from '$lib/actions';
 	import { monthSentence } from '$lib/digest';
 	let { data, form } = $props();
+	/** This address with the weekly digest (`id`) or the monthly report (`month`) changed, keeping the other one shown. */
+	const pick = (k: 'id' | 'month', v: number | null) => {
+		const u = new URLSearchParams(page.url.searchParams);
+		if (v == null) u.delete(k);
+		else u.set(k, String(v));
+		const q = u.toString();
+		return q ? `?${q}` : '/digest';
+	};
 	const d = $derived(data.shown?.digest ?? null);
 	type S = NonNullable<typeof d>['sites'][number];
 	/** Each site's state this week, for the split in the summary and the dot on its row. */
@@ -180,7 +189,13 @@
 			{#if m.sites.length}<details class="mt-3 border-t pt-2 text-xs" style="border-color:var(--border)"><summary class="cursor-pointer text-muted-foreground">Site by site ({m.sites.length})</summary><ul class="pii mt-2 space-y-1.5">{#each m.sites as s (s.siteId)}<li>{monthSentence(s, m.month)}</li>{/each}</ul></details>{/if}
 			{#if data.webhook.configured}<form method="POST" action="?/sendMonthly" use:enhance class="mt-3"><input type="hidden" name="id" value={data.monthly.shown.id} /><button class="btn btn-sm"><Send class="size-3.5" />Send this report to the webhook</button></form>{/if}
 		</div>
-		{#if data.monthly.history.length > 1}<p class="mt-2 text-xs text-muted-foreground">Earlier: {#each data.monthly.history.slice(1) as h (h.id)}<a class="mr-3 hover:underline" href="?month={h.id}#monthly">{h.label}</a>{/each}</p>{/if}
+		{#if data.monthly.history.length > 1}
+			{@const latest = data.monthly.history[0]}
+			<p class="mt-2 text-xs text-muted-foreground">
+				{#if data.monthly.shown.id !== latest.id}<a class="mr-3 font-medium text-foreground hover:underline" href="{pick('month', null)}#monthly">← Latest: {latest.label}</a>{/if}
+				Other months: {#each data.monthly.history.filter((h) => h.id !== data.monthly.shown?.id && h.id !== latest.id) as h (h.id)}<a class="mr-3 hover:underline" href="{pick('month', h.id)}#monthly">{h.label}</a>{:else}none{/each}
+			</p>
+		{/if}
 	{:else}
 		<EmptyState icon={Calendar} tone="violet" title="No monthly report yet." text="The first is made on the 4th of next month, or make last month's now.">
 			<form method="POST" action="?/monthly" use:enhance><button class="btn btn-sm"><Sparkles class="size-3.5" />Make last month's report</button></form>
@@ -202,7 +217,7 @@
 	<section>
 		<h2 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><History class="size-3.5" /></span>Earlier digests</h2>
 		<div class="card p-3 text-sm">
-			{#each data.history as h (h.id)}<div class="flex items-center gap-2 py-1"><a class="hover:underline" href="?id={h.id}">{h.weekKey ? 'Week of ' + h.weekKey : 'Made by hand, ' + ago(h.createdAt)}</a><span class="ml-auto">{#if h.delivery === 'sent'}<StatusPill tone="good">sent</StatusPill>{:else if h.delivery === 'failed'}<StatusPill tone="bad">send failed</StatusPill>{/if}</span></div>{:else}<EmptyState compact icon={History} title="None yet." text="Each week's digest is kept here." />{/each}
+			{#each data.history as h (h.id)}<div class="flex items-center gap-2 py-1"><a class="hover:underline" href={pick('id', h.id)}>{h.weekKey ? 'Week of ' + h.weekKey : 'Made by hand, ' + ago(h.createdAt)}</a><span class="ml-auto">{#if h.delivery === 'sent'}<StatusPill tone="good">sent</StatusPill>{:else if h.delivery === 'failed'}<StatusPill tone="bad">send failed</StatusPill>{/if}</span></div>{:else}<EmptyState compact icon={History} title="None yet." text="Each week's digest is kept here." />{/each}
 		</div>
 	</section>
 </div>

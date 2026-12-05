@@ -4,6 +4,7 @@
 	import Verdict from '$lib/components/Verdict.svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { Bell, Eye, EyeOff, ExternalLink, GitCompare, Layers, Pin, RefreshCw, Search, Trash2, Sparkles, TriangleAlert } from '@lucide/svelte';
 	import { ConfirmButton } from '$lib/components/ui/confirm';
@@ -32,6 +33,13 @@
 
 	// empty until the switches read the address (?trend=…&view=…), so a link opens the same filter and layout
 	let trend = $state('');
+	/** This address with one setting changed: the period, layout, direction filter and comparison all stay as they are. */
+	const withParam = (k: string, v: string) => {
+		const u = new URLSearchParams(page.url.searchParams);
+		u.set(k, v);
+		if (!u.has('days') && !u.has('from')) u.set('days', String(data.days));
+		return `?${u}`;
+	};
 	let layout = $state('');
 	const TREND_LABEL = { growing: 'Growing', steady: 'Steady', declining: 'Declining' } as const;
 	/** The cards the search, account and group filters leave, before the Growing / Steady / Declining switch, so its counts stay put. */
@@ -189,7 +197,7 @@
 	<div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4 text-sm shadow-xs" role="status">
 		<EyeOff class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 		<span><b>{data.hiddenSites.length}</b> {data.hiddenSites.length === 1 ? 'site is' : 'sites are'} hidden from the dashboard (<span class="pii">{data.hiddenSites.map((h) => h.name).join(', ')}</span>). Hidden sites stop syncing and leave the totals.</span>
-		<a class="btn ml-auto" href="?days={data.days}&hidden=1">Show hidden sites</a>
+		<a class="btn ml-auto" href={withParam('hidden', '1')}>Show hidden sites</a>
 	</div>
 {/if}
 
@@ -227,8 +235,8 @@
 				{#if data.totals.clicksDelta != null}<Delta value={data.totals.clicksDelta} {why} /><span class="text-xs text-muted-foreground">vs previous {data.days} days</span>{/if}
 			</div>
 			<nav class="seg mb-2" aria-label="Compare with">
-				<a class="seg-item !py-0.5 !text-xs {data.portfolio.mode === 'prev' ? 'seg-on' : ''}" aria-current={data.portfolio.mode === 'prev' ? 'page' : undefined} href="?days={data.days}&cmp=prev" data-sveltekit-noscroll>vs previous period</a>
-				{#if data.portfolio.yearOk}<a class="seg-item !py-0.5 !text-xs {data.portfolio.mode === 'year' ? 'seg-on' : ''}" aria-current={data.portfolio.mode === 'year' ? 'page' : undefined} href="?days={data.days}&cmp=year" data-sveltekit-noscroll>vs last year</a>{:else}<span class="seg-item !py-0.5 !text-xs opacity-50" title="Needs a year of stored history for every site">vs last year</span>{/if}
+				<a class="seg-item !py-0.5 !text-xs {data.portfolio.mode === 'prev' ? 'seg-on' : ''}" aria-current={data.portfolio.mode === 'prev' ? 'page' : undefined} href={withParam('cmp', 'prev')} data-sveltekit-noscroll>vs previous period</a>
+				{#if data.portfolio.yearOk}<a class="seg-item !py-0.5 !text-xs {data.portfolio.mode === 'year' ? 'seg-on' : ''}" aria-current={data.portfolio.mode === 'year' ? 'page' : undefined} href={withParam('cmp', 'year')} data-sveltekit-noscroll>vs last year</a>{:else}<span class="seg-item !py-0.5 !text-xs opacity-50" title="Needs a year of stored history for every site">vs last year</span>{/if}
 			</nav>
 			<Chart data={data.portfolio.now} prev={data.portfolio.prev} updates={data.portfolio.updates} defaultMetrics={['clicks']} height={170} dashed={2} />
 		</section>
@@ -400,7 +408,7 @@
 			{/each}
 			<span class="inline-flex items-center gap-1.5"><span class="w-3.5 border-t-2 border-dashed opacity-60" style="border-color:var(--src-gsc)" aria-hidden="true"></span>previous period</span>
 		</span>
-		<a class="ml-auto underline underline-offset-2" href="?days={data.days}&hidden={data.showHidden ? 0 : 1}">{data.showHidden ? 'Hide' : 'Show'} hidden sites</a>
+		<a class="ml-auto underline underline-offset-2" href={withParam('hidden', data.showHidden ? '0' : '1')}>{data.showHidden ? 'Hide' : 'Show'} hidden sites</a>
 	</div>
 	{#if data.cards.some((c) => c.authority.dr || c.authority.da)}<p class="mt-1 text-xs text-muted-foreground"><AuthorityCredit dr={data.cards.some((c) => c.authority.dr)} da={data.cards.some((c) => c.authority.da)} /> Circles show DR and DA out of 100: {BANDS_TEXT} (this app's own bands, not Ahrefs' or Moz's).</p>{/if}
 {/if}

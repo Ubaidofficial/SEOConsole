@@ -12,6 +12,7 @@
 	import PositionLines from '$lib/components/viz/PositionLines.svelte';
 	import { page as pg } from '$app/state';
 	import FindingButtons from '$lib/components/FindingButtons.svelte';
+	import CsvButton from '$lib/components/CsvButton.svelte';
 	/** weekly positions per competing page, fetched the first time a query's history is opened */
 	let hist = $state<Record<string, { weeks: string[]; pages: { page: string; positions: (number | null)[] }[] } | 'loading'>>({});
 	async function loadHist(q: string, pages: string[]) {
@@ -26,7 +27,9 @@
 	let { data } = $props();
 	let showAll = $state(false);
 	const groups = $derived(showAll ? data.groups : data.groups.filter((g) => g.severity === 'high'));
-	const high = $derived(data.groups.filter((g) => g.severity === 'high').length);
+	const high = $derived(data.groups.filter((g) => g.severity === 'high' && !g.state).length);
+	/** close-position splits already marked Done or Snoozed: left out of the headline */
+	const handled = $derived(data.groups.filter((g) => g.severity === 'high' && g.state).length);
 	const maxStake = $derived(Math.max(1, ...groups.map((g) => g.potentialClicks)));
 	const stakes = $derived(groups.map((g) => ({ label: g.query, value: g.potentialClicks, pii: g.branded})));
 	/** Pages that compete in more than one of the listed searches: one fix (merge, re-point, retitle) can settle several at once. */
@@ -38,7 +41,7 @@
 	/** The leading page's average share of impressions: near 50% is a coin toss, near 100% means Google has mostly decided. */
 	const winShare = $derived(groups.length ? Math.round((groups.reduce((a, g) => a + (g.pages[0]?.share ?? 0), 0) / groups.length) * 100) : 0);
 	/** The close-position split with the most clicks at stake: the one to settle first. */
-	const worst = $derived(data.groups.filter((g) => g.severity === 'high').reduce<(typeof data.groups)[number] | null>((b, g) => (g.potentialClicks > (b?.potentialClicks ?? -1) ? g : b), null));
+	const worst = $derived(data.groups.filter((g) => g.severity === 'high' && !g.state).reduce<(typeof data.groups)[number] | null>((b, g) => (g.potentialClicks > (b?.potentialClicks ?? -1) ? g : b), null));
 	const sum = (k: 'totalClicks' | 'totalImpressions') => groups.reduce((a, g) => a + g[k], 0);
 </script>
 
@@ -50,9 +53,11 @@
 </PageHeader>
 
 {#if worst}
-	<Verdict tone="bad">
+	<Verdict tone="bad" detail={handled ? `${fmtInt(handled)} more already done or snoozed` : ""}>
 		<b class="tnum">{fmtInt(high)}</b> search{high === 1 ? '' : 'es'} split between pages close in position; start with “<span class:pii={worst.branded}>{worst.query}</span>”, up to <span class="tnum">~{fmtInt(worst.potentialClicks)}</span> clicks at stake.
 	</Verdict>
+{:else if handled}
+	<Verdict tone="good" text="Every search split between pages close in position is marked done or snoozed." detail="{fmtInt(handled)} search{handled === 1 ? '' : 'es'}; they come back on the Actions list if still detected later." />
 {:else if data.groups.length}
 	<Verdict tone="good" text="No search is split between pages close in position; in the {fmtInt(data.groups.length)} found, one page already dominates." />
 {/if}
@@ -85,6 +90,7 @@
 {/if}
 
 {#if groups.length}
+	<div class="mb-2 flex items-center gap-2 text-sm"><b class="tnum">{fmtInt(groups.length)}</b> search{groups.length === 1 ? '' : 'es'}, most clicks at stake first<span class="ml-auto"><CsvButton name="cannibalization" header={['Search', 'Severity', 'Page', 'Share of impressions', 'Position', 'Clicks', 'Impressions', 'Clicks at stake', 'Done or snoozed']} rows={() => groups.flatMap((g) => g.pages.map((x) => [g.query, g.severity === 'high' ? 'pages close in position' : 'one page dominates', x.page, x.share.toFixed(3), x.position.toFixed(1), x.clicks, x.impressions, Math.round(g.potentialClicks), g.state ?? '']))} title="Download the searches listed here, one row per competing page, as CSV" /></span></div>
 	<ShowMore items={groups} limit={6} step={2} noun="searches">
 		{#snippet children(shown)}
 			<div class="stagger grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
@@ -93,7 +99,7 @@
 						<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 							<span class="min-w-0 truncate font-medium" class:pii={g.branded} title={g.query}>{g.query}</span>
 							<StatusPill tone={g.severity === 'high' ? 'bad' : 'warn'}>{g.severity === 'high' ? 'pages close in position' : 'one page dominates'}</StatusPill>
-							<span class="ml-auto"><FindingButtons siteId={Number(pg.params.id)} key={g.key} status={g.state} query={g.query} page={g.pages[0]?.page ?? null} /></span>
+							<span class="ml-auto"><FindingButtons siteId={Number(pg.params.id)} key={g.key} status={g.state} query={g.query} page={g.pages[0]?.page ?? null} title="{g.pages.length} pages compete for “{g.query}”" /></span>
 						</div>
 						<div class="mt-1.5 flex items-center gap-2">
 							<span class="tnum text-xs text-muted-foreground">{fmtInt(g.totalClicks)} clicks · {fmtInt(g.totalImpressions)} impr.</span>

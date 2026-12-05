@@ -36,6 +36,6 @@ describe('hidden sites are named on the dashboard', () => {
 	it('the dashboard shows the notice with a link to bring them back', () => {
 		const page = readFileSync('src/routes/+page.svelte', 'utf8');
 		expect(page).toMatch(/\{#if data\.hiddenSites\.length && !data\.showHidden\}/);
-		expect(page).toMatch(/href="\?days=\{data\.days\}&hidden=1">Show hidden sites</);
+		expect(page).toMatch(/href=\{withParam\('hidden', '1'\)\}>Show hidden sites</);
 	});
 });

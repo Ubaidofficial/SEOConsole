@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CsvButton from '$lib/components/CsvButton.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
@@ -122,7 +123,7 @@
 			{:else}<p class="text-sm text-muted-foreground">No stored searches for these pages yet.</p>{/if}
 		</section>
 	</div>
-	<div class="mb-2 flex items-center gap-2 text-sm"><b>{sorted.length}</b> {band === 'all' ? 'pages, lowest score first' : `of ${data.rows.length} pages`}{#if band !== 'all'}<button class="btn btn-ghost btn-xs" onclick={() => (band = 'all')}>Show all</button>{/if}<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Click a page for its title, description, H1 and searches</span></div>
+	<div class="mb-2 flex items-center gap-2 text-sm"><b>{sorted.length}</b> {band === 'all' ? 'pages, lowest score first' : `of ${data.rows.length} pages`}{#if band !== 'all'}<button class="btn btn-ghost btn-xs" onclick={() => (band = 'all')}>Show all</button>{/if}<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Click a page for its title, description, H1 and searches</span><CsvButton name="on-page-check" header={['Page', 'Score', 'Issues', 'Title', 'Description', 'H1', 'Checked', 'Error']} rows={() => sorted.map((r) => [r.url, r.score ?? '', (r.issues ?? []).map((i) => i.message).join(' | '), r.parsed?.title ?? '', r.parsed?.description ?? '', r.parsed?.h1.join(' | ') ?? '', new Date(r.checkedAt).toISOString().slice(0, 10), r.error ?? ''])} title="Download the pages listed as CSV" /></div>
 {/if}
 
 <div class="card divide-y overflow-hidden {data.rows.length ? '' : 'hidden'}">
@@ -143,6 +144,10 @@
 			{/if}
 			<span class="hidden w-16 shrink-0 text-right text-[11px] text-muted-foreground sm:block">{ago(r.checkedAt)}</span>
 		</summary>
+		<div class="flex items-center gap-2 border-t px-3 py-1.5 text-xs sm:px-4" style="border-color:var(--border)">
+			<span class="text-muted-foreground">Checked {ago(r.checkedAt)}</span>
+			<form method="POST" action="?/urls" use:enhance={submit(`row:${r.url}`)} class="ml-auto"><input type="hidden" name="urls" value={r.url} /><button class="btn btn-xs" disabled={busy !== null} aria-label="Re-check {u.path}">{#if busy === `row:${r.url}`}<LoaderCircle class="size-3 animate-spin" />Checking…{:else}<RefreshCw class="size-3" />Re-check this page{/if}</button></form>
+		</div>
 		{#if r.parsed}
 			<div class="border-t bg-muted/20 p-3 text-sm sm:px-4" style="border-color:var(--border)">
 				<dl class="mb-3 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 text-xs">

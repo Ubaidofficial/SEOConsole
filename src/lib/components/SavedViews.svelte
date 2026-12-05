@@ -5,11 +5,17 @@
 	/** The tab's saved views as chips, and a form to save the current filters. Views are shared with the whole team; the period is not saved. */
 	let { views, canSave }: { views: { id: number; name: string; params: string; createdBy: string | null }[]; canSave: boolean } = $props();
 	let naming = $state(false);
-	const days = $derived(page.url.searchParams.get('days'));
-	const hrefOf = (params: string) => `?${days ? `days=${days}&` : ''}${params}`;
+	/** the period on the page now (`days`, or `from` for a start date), kept when a view is opened and never saved with one */
+	const period = $derived.by(() => {
+		const u = new URLSearchParams();
+		for (const k of ['days', 'from']) { const v = page.url.searchParams.get(k); if (v) u.set(k, v); }
+		return u.toString();
+	});
+	const hrefOf = (params: string) => `?${[period, params].filter(Boolean).join('&')}`;
 	const current = $derived.by(() => {
 		const u = new URLSearchParams(page.url.search);
 		u.delete('days');
+		u.delete('from');
 		return u.toString();
 	});
 </script>

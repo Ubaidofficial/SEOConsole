@@ -5,6 +5,8 @@
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
+	import FindingButtons from '$lib/components/FindingButtons.svelte';
+	import CsvButton from '$lib/components/CsvButton.svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
 	import { enhance } from '$app/forms';
@@ -98,7 +100,7 @@
 {/if}
 
 {#if data.groups.length}
-	<div class="mb-2 flex items-center gap-2 text-sm"><b>{fmtInt(data.groups.length)}</b> pages to link to, best suggestion first<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Copy the anchor, add the link, press Done</span></div>
+	<div class="mb-2 flex items-center gap-2 text-sm"><b>{fmtInt(data.groups.length)}</b> pages to link to, best suggestion first<span class="ml-auto hidden text-xs text-muted-foreground sm:inline">Copy the anchor, add the link, press Done</span><CsvButton name="internal-links" header={['Link to', 'Link from', 'Anchor text', 'Search', 'Target position', 'Clicks at stake', 'Sentence']} rows={() => data.groups.flatMap((g) => g.rows.map((s) => [s.target, s.source, s.anchor, s.query, s.position.toFixed(1), Math.round(s.prize), s.snippet]))} title="Download every suggestion as CSV" /></div>
 	<ShowMore items={data.groups} limit={4} step={1} noun="pages to link to">
 	{#snippet children(groups)}
 	<div class="stagger grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
@@ -142,6 +144,18 @@
 	<EmptyState icon={Network} tone="amber" title="Nothing crawled yet." text="Press “Crawl now” to read up to {data.maxPages} of your pages.">
 		<form method="POST" action="?/crawl" use:enhance><button class="btn btn-primary btn-sm"><Network class="size-3.5" />Crawl now</button></form>
 	</EmptyState>
+{/if}
+
+{#if data.onActions.length}
+	<details class="card mt-4 p-4 text-sm">
+		<summary class="cursor-pointer select-none font-medium">Done or snoozed on the Actions list ({data.onActions.length})</summary>
+		<p class="mt-1 text-xs text-muted-foreground">Pages whose link suggestions were marked done or snoozed as one finding. Undo puts them back here and on Actions.</p>
+		<ul class="mt-2 space-y-1">
+			{#each data.onActions as g (g.key)}
+				<li class="flex flex-wrap items-center gap-2 text-xs"><span class="pii min-w-0 flex-1 truncate">{path(g.target)} <span class="text-muted-foreground">· {g.count} to link from</span></span><FindingButtons siteId={Number(pg.params.id)} key={g.key} status={g.state} title="Link to {path(g.target)}" /></li>
+			{/each}
+		</ul>
+	</details>
 {/if}
 
 {#if data.done.length}

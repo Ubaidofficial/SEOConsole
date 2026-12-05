@@ -231,9 +231,11 @@
 			replaceState('/chat', {});
 			ask(q);
 		} else {
-			if (data.draft && !data.thread) {
-				draft = data.draft;
-				replaceState('/chat', {});
+			// a question asked before chat is switched on stays in the box (and in the address as it came, so a reload keeps it), to send once a key is added
+			const start = data.ready ? data.draft : data.q || data.draft;
+			if (start && !data.thread) {
+				draft = start;
+				if (data.ready) replaceState('/chat', {});
 			}
 			input?.focus();
 			if (input && draft) input.setSelectionRange(draft.length, draft.length);
@@ -287,6 +289,7 @@
 				<div class="mx-auto mb-6 w-full max-w-xl rounded-xl border border-dashed bg-card p-5 text-sm">
 					<p class="flex items-center gap-2 font-medium"><KeyRound class="size-4" />One step to switch it on</p>
 					<p class="mt-1.5 text-muted-foreground">{data.setupProblem}</p>
+					{#if draft.trim()}<p class="mt-1.5 text-xs text-muted-foreground">Your question is kept in the box below: send it once chat is on.</p>{/if}
 					{#if data.keyForm?.provider}<ChatKeyForm provider={data.keyForm.provider} />{/if}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrollable block must be reachable by keyboard to scroll it) -->
 					<pre tabindex="0" class="mt-3 overflow-x-auto rounded-lg bg-muted px-3 py-2 text-xs">ANTHROPIC_API_KEY=sk-ant-…</pre>

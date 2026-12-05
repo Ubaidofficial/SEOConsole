@@ -44,8 +44,13 @@
 	const HUB: string[] = INDEXING_HUB.map(([t]) => t);
 	const inHub = $derived(HUB.some((t) => isActive(t)));
 	const tabOn = (t: string) => (t === '/indexing' ? inHub : isActive(t));
+	/**
+	 * Tabs that show current state or their own fixed windows: the period picker would change nothing there, so it is hidden.
+	 * (Links on them still carry the period to the tabs that read it.)
+	 */
+	const NO_PERIOD = ['/actions', '/ai', '/alerts', '/brief', '/clarity', '/health', '/insights', '/onpage', '/research', '/settings', '/vitals'];
 	/** Of the Indexing pages only Indexing itself reads the period; the others show current state, so the picker would change nothing there. */
-	const usesPeriod = $derived(!inHub || isActive('/indexing'));
+	const usesPeriod = $derived((!inHub || isActive('/indexing')) && !NO_PERIOD.some((t) => isActive(t)));
 	const activeExtra = $derived(SITE_TABS.map(([t]) => t as string).find((t) => t !== '' && isActive(t) && !inRow.includes(t) && !HUB.includes(t)) ?? null);
 	/** A source tab whose source is not connected for this site: a hollow dot, and the tab opens on its Connect prompt. */
 	const unlinked = (t: string) => !!SOURCE_LINK[t] && !data.linked[SOURCE_LINK[t]];

@@ -87,7 +87,7 @@ describe("a page's searches for the Pages row detail", () => {
 describe('page layout and names', () => {
 	const src = (p: string) => readFileSync(p, 'utf8');
 	it('shows the period only where the page reads it, and names each Indexing page once', () => {
-		expect(src('src/routes/sites/[id]/+layout.svelte')).toMatch(/usesPeriod = \$derived\(!inHub \|\| isActive\('\/indexing'\)\)/);
+		expect(src('src/routes/sites/[id]/+layout.svelte')).toMatch(/usesPeriod = \$derived\(\(!inHub \|\| isActive\('\/indexing'\)\) && !NO_PERIOD/);
 		expect(src('src/lib/components/PageHeader.svelte')).toMatch(/inHub \? 'sr-only'/);
 		expect(src('src/routes/sites/[id]/submit/+page.svelte')).not.toMatch(/<Explainer/);
 	});
