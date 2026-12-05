@@ -1,5 +1,5 @@
 import { db } from './db';
-import { addDays, eachDay, pacificToday } from './dates';
+import { addDays, eachDay, pacificToday, retentionHorizon } from './dates';
 import type { LinkRow } from './links';
 
 /**
@@ -42,7 +42,12 @@ function load(sql: string, siteId: number, cap?: string) {
 	return { rows, first: rows[0].date, end: rows.at(-1)!.date };
 }
 
-function totals(src: NonNullable<ReturnType<typeof load>>, days: number, externalId: string): SourceTotals {
+/**
+ * `coveredFrom`: the first day the source was asked for, when the sync asks for a fixed range. A day inside that range
+ * with no stored row had no traffic, so a property that only started getting visits last week still has a previous
+ * window (of zeros) instead of blocking every comparison. Without it, the first stored row is the start.
+ */
+function totals(src: NonNullable<ReturnType<typeof load>>, days: number, externalId: string, coveredFrom?: string): SourceTotals {
 	const start = addDays(src.end, -(days - 1));
 	const prevStart = addDays(start, -days);
 	const prevEnd = addDays(start, -1);
@@ -52,7 +57,8 @@ function totals(src: NonNullable<ReturnType<typeof load>>, days: number, externa
 		if (r.date >= start && r.date <= src.end) value += r.v;
 		else if (r.date >= prevStart && r.date <= prevEnd) prev += r.v;
 	}
-	return { value, prev, comparable: src.first <= prevStart, window: { start, end: src.end }, externalId };
+	const from = coveredFrom && coveredFrom < src.first ? coveredFrom : src.first;
+	return { value, prev, comparable: from <= prevStart, window: { start, end: src.end }, externalId };
 }
 
 /** One value per calendar day: null before the source's first stored day and after its newest, 0 for a quiet day inside. */
@@ -79,7 +85,9 @@ export function cardTraffic(
 	const dates = eachDay(addDays(end, -(days - 1)), end);
 	const gscBy = new Map(gsc.daily.map((r) => [r.date, r.clicks]));
 	return {
-		ga4: ga4 && links.ga4 ? totals(ga4, days, links.ga4.external_id) : null,
+		// GA4's first sync asks for every day back to the retention horizon (syncGa4), so a missing day there is a day with
+		// no sessions. Bing's call takes no dates and returns only what Bing keeps, so its first stored day is the start.
+		ga4: ga4 && links.ga4 ? totals(ga4, days, links.ga4.external_id, retentionHorizon(today)) : null,
 		bing: bing && links.bing ? totals(bing, days, links.bing.external_id) : null,
 		chart: {
 			dates,
@@ -91,16 +99,23 @@ export function cardTraffic(
 	};
 }
 
-/** Portfolio totals for one source: each linked property counted once; a change only when every counted property has its previous window. */
+/**
+ * Portfolio totals for one source, each linked property counted once. `value` is every property; the change compares
+ * only the properties whose history reaches the previous window (`cmpValue` against `prev`), so one newly linked property
+ * does not hold back the comparison for all the others. `excluded` says how many were left out of it.
+ */
 export function sumSource(items: (SourceTotals | null)[]) {
 	const seen = new Map<string, SourceTotals>();
 	for (const t of items) if (t && !seen.has(t.externalId)) seen.set(t.externalId, t);
 	const list = [...seen.values()];
 	if (!list.length) return null;
+	const cmp = list.filter((t) => t.comparable);
 	return {
 		value: list.reduce((a, t) => a + t.value, 0),
-		prev: list.reduce((a, t) => a + t.prev, 0),
-		comparable: list.every((t) => t.comparable),
+		cmpValue: cmp.reduce((a, t) => a + t.value, 0),
+		prev: cmp.reduce((a, t) => a + t.prev, 0),
+		comparable: cmp.length > 0,
+		excluded: list.length - cmp.length,
 		properties: list.length
 	};
 }

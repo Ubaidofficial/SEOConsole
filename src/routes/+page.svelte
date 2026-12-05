@@ -66,15 +66,15 @@
 		const impressions = xs.reduce((a, c) => a + c.impressions, 0);
 		return { sites: xs.length, clicks, impressions, look: xs.filter((c) => c.attention === 'look').length };
 	});
-	type Kpi = { label: string; v: string; /** the number behind v, how to print it while it counts, and where to count from */ n?: number | null; f?: (n: number) => string; from?: number; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; title?: string; pending?: boolean; /** the period day by day, all sites added up, drawn small under the number */ spark?: number[] };
+	type Kpi = { label: string; v: string; /** the number behind v, how to print it while it counts, and where to count from */ n?: number | null; f?: (n: number) => string; from?: number; exact?: string; d: number | null; inv: boolean; pos?: boolean; color?: string; title?: string; pending?: boolean; /** properties left out of the change (history too short), named under it */ excluded?: number; /** the period day by day, all sites added up, drawn small under the number */ spark?: number[] };
 	const pf = $derived(data.portfolio && data.portfolio.now.length > 1 ? data.portfolio.now : null);
 	const kpis = $derived<Kpi[]>([
 		{ label: data.totals.ga4 || data.totals.bing ? 'Google clicks' : 'Clicks', v: fmtStat(data.totals.clicks), n: data.totals.clicks, f: fmtStat, exact: fmtInt(data.totals.clicks), d: data.totals.clicksDelta, inv: false, color: 'var(--src-gsc)', title: 'Clicks from Google Search, from Search Console', spark: pf?.map((r) => r.clicks) },
 		...(data.totals.ga4
-			? [{ label: 'Sessions · GA4', v: fmtStat(data.totals.ga4.sessions), n: data.totals.ga4.sessions, f: fmtStat, exact: fmtInt(data.totals.ga4.sessions), d: data.totals.ga4.delta, inv: false, color: 'var(--src-ga4)', pending: !data.totals.ga4.comparable, title: `Every GA4 session, from every channel (search, direct, social, referral, AI assistants…), over ${data.totals.ga4.properties} GA4 propert${data.totals.ga4.properties === 1 ? 'y' : 'ies'}. Organic Search sessions already include most Google clicks, so do not add the two together.` }]
+			? [{ label: 'Sessions · GA4', v: fmtStat(data.totals.ga4.sessions), n: data.totals.ga4.sessions, f: fmtStat, exact: fmtInt(data.totals.ga4.sessions), d: data.totals.ga4.delta, inv: false, color: 'var(--src-ga4)', pending: !data.totals.ga4.comparable, excluded: data.totals.ga4.excluded, title: `Every GA4 session, from every channel (search, direct, social, referral, AI assistants…), over ${data.totals.ga4.properties} GA4 propert${data.totals.ga4.properties === 1 ? 'y' : 'ies'}. Organic Search sessions already include most Google clicks, so do not add the two together.` }]
 			: []),
 		...(data.totals.bing
-			? [{ label: 'Bing clicks', v: fmtStat(data.totals.bing.clicks), n: data.totals.bing.clicks, f: fmtStat, exact: fmtInt(data.totals.bing.clicks), d: data.totals.bing.delta, inv: false, color: 'var(--src-bing)', pending: !data.totals.bing.comparable, title: `Clicks from Bing (and the engines that use its results), from Bing Webmaster Tools, over ${data.totals.bing.properties} site${data.totals.bing.properties === 1 ? '' : 's'}` }]
+			? [{ label: 'Bing clicks', v: fmtStat(data.totals.bing.clicks), n: data.totals.bing.clicks, f: fmtStat, exact: fmtInt(data.totals.bing.clicks), d: data.totals.bing.delta, inv: false, color: 'var(--src-bing)', pending: !data.totals.bing.comparable, excluded: data.totals.bing.excluded, title: `Clicks from Bing (and the engines that use its results), from Bing Webmaster Tools, over ${data.totals.bing.properties} site${data.totals.bing.properties === 1 ? '' : 's'}` }]
 			: []),
 		{ label: 'Impressions', v: fmtStat(data.totals.impressions), n: data.totals.impressions, f: fmtStat, exact: fmtInt(data.totals.impressions), d: data.totals.impressionsDelta, inv: false, color: 'var(--c-impr)', spark: pf?.map((r) => r.impressions) },
 		{ label: 'CTR', v: fmtPct(data.totals.ctr), n: data.totals.ctr, f: fmtPct, from: data.totals.ctr ?? 0, d: data.totals.ctrDelta, inv: false, color: 'var(--c-pos)', spark: pf?.map((r) => (r.impressions ? r.clicks / r.impressions : NaN)) },
@@ -208,9 +208,9 @@
 				<div class="tnum mt-1 text-2xl font-semibold tracking-tight" title={k.exact}>{#if k.n != null && k.f}<CountUp value={k.n} format={k.f} from={k.from ?? 0} />{:else}{k.v}{/if}</div>
 				<div class="mt-1 min-h-4 leading-tight">
 					{#if k.d == null}
-						<span class="text-xs text-muted-foreground" title={k.pending ? 'Stored history does not reach the previous period yet for every linked property' : why}>{k.pending ?? !data.totals.comparable ? 'comparison pending' : 'no reliable comparison'}</span>
+						<span class="text-xs text-muted-foreground" title={k.pending ? 'No linked property has stored history reaching back over the previous period yet' : k.pending === false ? 'Too little traffic in the previous period for a reliable percentage' : why}>{k.pending ?? !data.totals.comparable ? 'comparison pending' : 'no reliable comparison'}</span>
 					{:else}
-						<Delta value={k.d} invert={k.inv} mode={k.pos ? 'pos' : 'pct'} {why} /> <span class="text-xs text-muted-foreground">{k.pos ? 'places ' : ''}vs previous {data.days}d</span>
+						<Delta value={k.d} invert={k.inv} mode={k.pos ? 'pos' : 'pct'} {why} /> <span class="text-xs text-muted-foreground" title={k.excluded ? `${k.excluded} newly linked propert${k.excluded === 1 ? 'y is' : 'ies are'} counted in the total but left out of the change until ${k.excluded === 1 ? 'its' : 'their'} history reaches the previous ${data.days} days` : undefined}>{k.pos ? 'places ' : ''}vs previous {data.days}d{k.excluded ? ` · ${k.excluded} new excl.` : ''}</span>
 					{/if}
 				</div>
 				{#if k.spark}<div class="mt-2 -mx-1"><KpiSpark values={k.spark} color={k.color} invert={k.pos} label="{k.label}, day by day{k.pos ? ' (up is better)' : ''}" /></div>{/if}
