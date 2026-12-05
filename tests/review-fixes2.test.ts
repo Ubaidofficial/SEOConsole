@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, openDb } from '../src/lib/server/db';
+import { addDays } from '../src/lib/server/dates';
 import { ensureDemoAccounts, upsertGoogleAccount } from '../src/lib/server/accounts';
 import { getSite } from '../src/lib/server/clients';
 import { inProperty } from '../src/lib/property';
@@ -110,7 +111,14 @@ describe('digest and alerts: nothing silently lost', () => {
 		const site = { siteId: 1, name: 'a', week: { start: 'a', end: 'b' }, comparable: true, clicks: { now: 1, prev: 1, change: 0, significant: false }, impressions: { now: 1, prev: 1, change: 0 }, position: { now: 1, prev: 1 }, queryWinners: [], queryLosers: [], pageWinners: [], pageLosers: [], events: Array.from({ length: 10 }, () => ({ kind: 'deindexed', url: 'u', detail: null })), droppedPages: 23, updates: [], decidedTests: [], openActions: 0, blockingActions: 0, topActions: [] };
 		expect(headlineOf([site], []).join(' ')).toMatch(/23 pages were dropped/);
 	});
+	/** A week of search data for site 1: a digest for sites that have never synced is not sent at all. */
+	const seedWeek = () => {
+		db().prepare("UPDATE sites SET synced_through = '2026-11-01' WHERE id = 1").run();
+		const ins = db().prepare('INSERT OR REPLACE INTO site_daily (site_id, date, clicks, impressions, position) VALUES (1,?,?,?,?)');
+		for (let i = 0; i < 7; i++) ins.run(addDays('2026-11-01', -i), 10, 200, 5);
+	};
 	it('a weekly digest whose webhook was down is sent again later, once, and not duplicated', async () => {
+		seedWeek();
 		process.env.DIGEST_WEBHOOK_URL = 'https://hooks.example/abc';
 		let posts = 0;
 		const down = (async () => (posts++, new Response('x', { status: 500 }))) as never;
@@ -128,6 +136,7 @@ describe('digest and alerts: nothing silently lost', () => {
 		delete process.env.DIGEST_WEBHOOK_URL;
 	});
 	it('a retry is not made more than once an hour while the webhook stays down', async () => {
+		seedWeek();
 		process.env.DIGEST_WEBHOOK_URL = 'https://hooks.example/abc';
 		let posts = 0;
 		const down = (async () => (posts++, new Response('x', { status: 500 }))) as never;

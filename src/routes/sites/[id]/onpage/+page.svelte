@@ -5,6 +5,7 @@
 	import Verdict from '$lib/components/Verdict.svelte';
 	import { ScanSearch, ListOrdered, LoaderCircle, Check, CircleX, TriangleAlert, Info, ClipboardCheck, RefreshCw, ExternalLink } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import { ms } from '$lib/motion';
@@ -14,6 +15,15 @@
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
 	let { data, form } = $props();
+	/** A page handed over from another tab (?url=…): opened and scrolled to when it was checked, otherwise filled in ready to check. */
+	const wanted = $derived(page.url.searchParams.get('url')?.trim() || null);
+	const norm = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '').toLowerCase();
+	const wantedRow = $derived(wanted ? (data.rows.find((r) => norm(r.url) === norm(wanted)) ?? null) : null);
+	$effect(() => {
+		if (!wantedRow) return;
+		band = 'all';
+		queueMicrotask(() => document.getElementById(`op-${encodeURIComponent(wantedRow.url)}`)?.scrollIntoView({ block: 'center' }));
+	});
 	/** A short name per check, for the "most common" chart (the full message stays on each page's row). */
 	const ISSUE_LABEL: Record<string, string> = {
 		'no-title': 'No title', 'long-title': 'Title may be cut off', 'short-title': 'Very short title', 'no-description': 'No meta description', 'long-description': 'Description may be cut off',
@@ -76,7 +86,7 @@
 
 <section class="card mb-4 p-4">
 	<div class="flex flex-wrap items-start gap-3">
-		<form method="POST" action="?/urls" use:enhance={submit('urls')} class="flex min-w-64 flex-1 gap-2"><textarea class="input h-9 min-w-0 flex-1 !py-1.5" name="urls" aria-label="Page URLs to check" placeholder="Paste full URLs to check, one per line (up to 25)"></textarea><button class="btn" disabled={busy !== null}>{#if busy === 'urls'}<LoaderCircle class="size-3.5 animate-spin" />Checking…{:else}<ScanSearch class="size-3.5" />Check{/if}</button></form>
+		<form method="POST" action="?/urls" use:enhance={submit('urls')} class="flex min-w-64 flex-1 gap-2"><textarea class="input h-9 min-w-0 flex-1 !py-1.5" name="urls" value={wanted && !wantedRow ? wanted : ''} aria-label="Page URLs to check" placeholder="Paste full URLs to check, one per line (up to 25)"></textarea><button class="btn" disabled={busy !== null}>{#if busy === 'urls'}<LoaderCircle class="size-3.5 animate-spin" />Checking…{:else}<ScanSearch class="size-3.5" />Check{/if}</button></form>
 	</div>
 	{#if form?.ok}<p class="mt-2 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mt-2 text-sm text-bad">{form.error}</p>{/if}
 </section>
@@ -118,7 +128,7 @@
 <div class="card divide-y overflow-hidden {data.rows.length ? '' : 'hidden'}">
 {#each sorted as r (r.url)}
 	{@const u = split(r.url)}
-	<details class="group" animate:flip={{ duration: ms(240) }} in:fade={{ duration: ms(160) }}>
+	<details class="group" id="op-{encodeURIComponent(r.url)}" open={wantedRow?.url === r.url} animate:flip={{ duration: ms(240) }} in:fade={{ duration: ms(160) }}>
 		<summary class="flex cursor-pointer list-none items-center gap-3 px-3 py-2 hover:bg-accent/40 sm:px-4 [&::-webkit-details-marker]:hidden">
 			<ScoreRing value={r.score ?? null} size={36} stroke={5} title="Score {r.score ?? 'unknown'}" />
 			<span class="min-w-0 flex-1" title={r.url}><span class="pii block truncate text-sm font-medium">{u.path}</span><span class="pii block truncate text-[11px] text-muted-foreground">{u.host}{r.parsed?.title ? ` · ${r.parsed.title}` : ''}</span></span>

@@ -147,6 +147,9 @@ async function emailDigest(subject: string, text: string): Promise<string | null
 	return r.message;
 }
 
+/** Whether any site in a digest has a single impression in its week: false before the first sync has run. */
+export const hasWeekData = (d: Pick<Digest, 'sites'>) => d.sites.some((s) => s.impressions.now > 0 || s.clicks.now > 0);
+
 export async function runWeeklyDigest(o: { force?: boolean; fetchImpl?: typeof fetch; today?: string } = {}): Promise<{ id: number | null; created: boolean; delivery: string; message: string | null }> {
 	const weekKey = dueWeekKey(o.today ?? pacificToday(), digestDay());
 	const existing = o.force ? undefined : (db().prepare("SELECT id, payload, delivery FROM digests WHERE kind = 'weekly' AND week_key = ?").get(weekKey) as { id: number; payload: string; delivery: string } | undefined);
@@ -160,8 +163,17 @@ export async function runWeeklyDigest(o: { force?: boolean; fetchImpl?: typeof f
 		db().prepare('UPDATE digests SET delivery = ?, delivered_at = ?, delivery_message = ? WHERE id = ?').run(r.ok ? 'sent' : 'failed', r.ok ? Date.now() : null, r.message, existing.id);
 		return { id: existing.id, created: false, delivery: r.ok ? 'sent' : 'failed', message: r.message };
 	}
+	// After a week found empty, building it again (every site's queue) waits an hour.
+	const emptyAt = Number((db().prepare("SELECT value FROM kv WHERE key = 'digest_empty_at'").get() as { value: string } | undefined)?.value ?? 0);
+	if (!o.force && Date.now() - emptyAt < 3600_000) return { id: null, created: false, delivery: 'none', message: 'No site had search data for this week an hour ago; trying again later.' };
 	const digest = buildDigest();
 	if (!digest.sites.length) return { id: null, created: false, delivery: 'none', message: 'There are no sites to report on yet.' };
+	// Before the first sync has brought in the week (a new install, or every account just reconnected) the digest would say
+	// "0 clicks, nothing to do". It is not stored or sent then; the scheduler asks again on its next round, until the data is there.
+	if (!o.force && !hasWeekData(digest)) {
+		db().prepare("INSERT OR REPLACE INTO kv (key, value) VALUES ('digest_empty_at', ?)").run(String(Date.now()));
+		return { id: null, created: false, delivery: 'none', message: 'No site has search data for this week yet; the digest waits for the first sync.' };
+	}
 	const w = webhook();
 	let d = { delivery: 'none', at: null as number | null, message: null as string | null };
 	if (w.url) {

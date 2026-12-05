@@ -217,19 +217,23 @@ export async function pullGa4Sources(siteId: number, property: string, src: Ga4S
 		type Pages = { rows: ga4.Ga4LandingChannel[]; truncated: boolean } | null;
 		const pulled: { days: number; which: 'now' | 'prev'; start: string; end: string; rows: ga4.Ga4SourceRow[]; pages: Pages }[] = [];
 		const pages = (s: string, e: string): Promise<Pages> => (src.landingAll ? src.landingAll(property, s, e) : Promise.resolve(null));
+		// The windows end on the newest day of the daily channel data, so the sources and landing pages cover exactly the days the
+		// channel table beside them does (otherwise "Organic Search −2%" sits next to "google / organic −6%" for different days).
+		const latest = (d.prepare('SELECT MAX(date) d FROM ga4_daily WHERE site_id = ?').get(siteId) as { d: string | null }).d;
+		const end = latest && latest < today ? latest : today;
 		for (const days of PERIODS) {
-			let start = addDays(today, -(days - 1));
+			let start = addDays(end, -(days - 1));
 			if (start < horizon) start = horizon;
-			const prevStart = addDays(today, -(2 * days - 1));
-			const wantPrev = start === addDays(today, -(days - 1)) && prevStart >= horizon;
+			const prevStart = addDays(end, -(2 * days - 1));
+			const wantPrev = start === addDays(end, -(days - 1)) && prevStart >= horizon;
 			const prevEnd = addDays(start, -1);
 			const [now, prev, nowPages, prevPages] = await Promise.all([
-				src.sources(property, start, today),
+				src.sources(property, start, end),
 				wantPrev ? src.sources(property, prevStart, prevEnd) : Promise.resolve(null),
-				pages(start, today),
+				pages(start, end),
 				wantPrev ? pages(prevStart, prevEnd) : Promise.resolve(null)
 			]);
-			pulled.push({ days, which: 'now', start, end: today, rows: now, pages: nowPages });
+			pulled.push({ days, which: 'now', start, end, rows: now, pages: nowPages });
 			if (prev) pulled.push({ days, which: 'prev', start: prevStart, end: prevEnd, rows: prev, pages: prevPages });
 		}
 		const ins = d.prepare('INSERT OR REPLACE INTO ga4_sources VALUES (?,?,?,?,?,?,?,?,?)');

@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { cachedBlocking } from '$lib/server/actions';
 import type { Actions, PageServerLoad } from './$types';
 import { daysParam, intParam } from '$lib/server/params';
 import { allSites, newestDataDay, portfolioTotals, siteCards } from '$lib/server/queries';
@@ -31,6 +32,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 	const days = daysParam(url, latest);
 	const authBySite = authorityMap();
 	const cards = siteCards(days, { includeHidden: showHidden }).filter((c) => scope === null || scope.includes(c.site.id));
+	const blockingBySite = cachedBlocking();
 	const alertsBySite = new Map((db().prepare("SELECT site_id, COUNT(*) n FROM alert_events WHERE status = 'open' AND positive = 0 GROUP BY site_id").all() as { site_id: number; n: number }[]).map((r) => [r.site_id, r.n]));
 	// The newest open problem alert of each site, for the "Needs attention" strip.
 	const topAlert = new Map<number, string>();
@@ -97,6 +99,9 @@ export const load: PageServerLoad = ({ url, locals }) => {
 			tags: c.site.tags ? c.site.tags.split(',').filter(Boolean) : [],
 			pinned: !!c.site.pinned,
 			alerts: alertsBySite.get(c.site.id) ?? 0,
+			/** open blocking findings (from the stored action list), and the first one's title */
+			blocking: blockingBySite.get(c.site.id)?.n ?? 0,
+			topBlocking: blockingBySite.get(c.site.id)?.top ?? null,
 			topAlert: topAlert.get(c.site.id) ?? null,
 			trend: trendOf(c),
 			// the previous period on the card chart's calendar: day i of this period beside day i of the one before

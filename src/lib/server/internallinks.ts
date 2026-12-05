@@ -189,5 +189,5 @@ export function linkReport(site: SiteRow, days = 28): LinkReport {
 export function groupByTarget(s: Suggestion[]): { target: string; prize: number; rows: Suggestion[] }[] {
 	const m = new Map<string, Suggestion[]>();
 	for (const x of s) m.set(x.target, [...(m.get(x.target) ?? []), x]);
-	return [...m.entries()].map(([target, rows]) => ({ target, prize: Math.max(...rows.map((r) => r.prize)), rows }));
+	return [...m.entries()].map(([target, rows]) => ({ target, prize: Math.max(...rows.map((r) => r.prize)), rows })).sort((a, b) => b.prize - a.prize);
 }

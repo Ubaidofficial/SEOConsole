@@ -13,7 +13,14 @@
 	let { data, form } = $props();
 	let urls = $state('');
 	let busy = $state(false);
-	let channels = $state<Record<string, boolean>>({ indexnow: true, bing: true, google_indexing_api: true });
+	// Only the channels that can take URLs start ticked; the others are greyed out with a link to set them up.
+	const readiness = () => ({
+		indexnow: !!(data.channels.indexnow.hasKey && data.channels.indexnow.verifiedHosts),
+		bing: !!data.channels.bing.linked,
+		google_indexing_api: !!data.channels.googleIndexing.enabled
+	});
+	const canSend = $derived(readiness());
+	let channels = $state<Record<string, boolean>>(readiness());
 	// A preset only fills the box: nothing is sent until the owner presses Submit.
 	$effect(() => {
 		if (form?.prefill) urls = form.prefill;
@@ -37,7 +44,7 @@
 	const q = $derived(data.quota);
 	const stillNot = $derived(data.submissions.filter((x) => x.verdict === 'still_not_indexed').length);
 	const stateText = { indexed: 'indexed', not_indexed: 'not indexed', unknown: 'unknown' } as const;
-	const anyChannel = $derived(Object.values(channels).some(Boolean));
+	const anyChannel = $derived(Object.entries(channels).some(([k, v]) => v && canSend[k as keyof typeof canSend]));
 	/** Where each submitted URL stands with Google, for the summary bar. */
 	const states = $derived.by(() => {
 		const c = { indexed: 0, waiting: 0, notIndexed: 0, still: 0, none: 0 };
@@ -125,16 +132,17 @@
 	<div class={stepState(count > 0 && anyChannel, count > 0)}>
 		<span class="step-n" aria-hidden="true">{#if count > 0 && anyChannel}<Check class="size-3.5" />{:else}2{/if}</span>
 		<h3 class="mb-2 font-medium">Where to send them</h3>
+		{#if !Object.values(canSend).some(Boolean)}<p class="mb-2 text-xs text-warn">No channel can take URLs yet: set one up with the links below, then come back.</p>{/if}
 		<div class="space-y-2 text-sm">
-			<label class="flex items-start gap-2"><input type="checkbox" name="channel" value="indexnow" bind:checked={channels.indexnow} class="mt-1" />
+			<label class="flex items-start gap-2"><input type="checkbox" name="channel" value="indexnow" bind:checked={channels.indexnow} disabled={!canSend.indexnow} class="mt-1" />
 				<span><b>IndexNow</b> <span class="text-xs text-muted-foreground">Bing, Yandex, Naver, Seznam, Yep. Not Google.</span>
 					{#if !data.channels.indexnow.hasKey}<span class="ml-1 text-xs text-warn">no key yet: <a class="underline" href="indexnow">set it up</a></span>
 					{:else if !data.channels.indexnow.verifiedHosts}<span class="ml-1 text-xs text-warn">key file not verified yet: <a class="underline" href="indexnow">verify</a></span>
 					{:else}<span class="ml-1"><StatusPill tone="good">ready · {data.channels.indexnow.verifiedHosts} verified host{data.channels.indexnow.verifiedHosts === 1 ? '' : 's'}</StatusPill></span>{/if}</span></label>
-			<label class="flex items-start gap-2"><input type="checkbox" name="channel" value="bing" bind:checked={channels.bing} class="mt-1" />
+			<label class="flex items-start gap-2"><input type="checkbox" name="channel" value="bing" bind:checked={channels.bing} disabled={!canSend.bing} class="mt-1" />
 				<span><b>Bing URL submission</b> <span class="text-xs text-muted-foreground">Bing's own API, up to 500 URLs a call within its daily allowance.</span>
 					{#if data.channels.bing.linked}<span class="ml-1"><StatusPill tone="good">Bing linked</StatusPill></span>{:else}<span class="ml-1 text-xs text-warn">Bing not linked: <a class="underline" href="/connect">connect it</a></span>{/if}</span></label>
-			<label class="flex items-start gap-2"><input type="checkbox" name="channel" value="google_indexing_api" bind:checked={channels.google_indexing_api} class="mt-1" />
+			<label class="flex items-start gap-2"><input type="checkbox" name="channel" value="google_indexing_api" bind:checked={channels.google_indexing_api} disabled={!canSend.google_indexing_api} class="mt-1" />
 				<span><b>Google Indexing API</b> <span class="text-xs text-muted-foreground">JobPosting or livestream pages only.</span>
 					{#if data.channels.googleIndexing.enabled}<span class="ml-1 text-xs text-good">on ({data.channels.googleIndexing.cap - data.channels.googleIndexing.used} of {data.channels.googleIndexing.cap} left today)</span>
 					{:else}<span class="ml-1 text-xs text-muted-foreground">off on this server</span>{/if}

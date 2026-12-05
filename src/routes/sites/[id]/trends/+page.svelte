@@ -16,7 +16,15 @@
 	import LineChart from '$lib/components/LineChart.svelte';
 	import { fmtInt, fmtSigned } from '$lib/format';
 	import { isBranded } from '$lib/analytics';
+	import { trendOf } from '$lib/alerts';
+	import { page } from '$app/state';
 	let { data } = $props();
+	/**
+	 * The site as a whole, judged as Overview and the dashboard judge it: pages losing clicks on a site that is steady or growing are
+	 * worth a look (amber), not an emergency (red); red is kept for a site whose clicks really fell.
+	 */
+	const siteTrend = $derived(trendOf({ comparable: !!data.kpis?.comparable, now: { clicks: data.kpis?.clicks ?? 0 }, prev: { clicks: data.kpis?.prev?.clicks ?? 0 } }));
+	const siteLine = $derived(siteTrend === 'declining' ? 'Site-wide clicks fell' : siteTrend === 'growing' ? 'Site-wide clicks grew' : siteTrend === 'steady' ? 'Site-wide clicks are steady' : '');
 	const views = [['movers', 'Winners & losers'], ['new', 'New & lost queries'], ['bands', 'Position bands'], ['questions', 'Questions'], ['trajectories', 'Trajectories'], ['forecast', 'Projection']] as const;
 	const href = (v: string) => `?days=${data.days}&view=${v}`;
 	const brand = (q: string) => isBranded(q, data.brandTerms ?? []);
@@ -102,9 +110,9 @@
 	<EmptyState icon={ChartLine} tone="amber" title="No comparison yet" text={data.reason ?? ''} />
 {:else if data.view === 'movers' && data.movers}
 	{#if pageLoss && pageLoss.n && pageLoss.worst}
-		<Verdict tone="bad">{pageLoss.n} page{pageLoss.n === 1 ? '' : 's'} lost {fmtInt(pageLoss.lost)} clicks; start with <span class="pii">{pathOf(pageLoss.worst.key)}</span>.</Verdict>
+		<Verdict tone={siteTrend === 'declining' ? 'bad' : 'warn'} detail={siteLine}>{pageLoss.n} page{pageLoss.n === 1 ? '' : 's'} lost {fmtInt(pageLoss.lost)} clicks; start with <a class="pii underline" href="/sites/{page.params.id}/decay?days={data.days}">{pathOf(pageLoss.worst.key)}</a>.</Verdict>
 	{:else if queryLoss && queryLoss.n && queryLoss.worst}
-		<Verdict tone="warn">{queryLoss.n} quer{queryLoss.n === 1 ? 'y' : 'ies'} lost {fmtInt(queryLoss.lost)} clicks, the most on “<span class={brand(queryLoss.worst.key) ? 'pii' : ''}>{queryLoss.worst.key}</span>”; no page lost beyond noise.</Verdict>
+		<Verdict tone="warn" detail={siteLine}>{queryLoss.n} quer{queryLoss.n === 1 ? 'y' : 'ies'} lost {fmtInt(queryLoss.lost)} clicks, the most on “<span class={brand(queryLoss.worst.key) ? 'pii' : ''}>{queryLoss.worst.key}</span>”; no page lost beyond noise.</Verdict>
 	{:else if winners}
 		<Verdict tone="good" text="Nothing lost clicks beyond noise; {winners} quer{winners === 1 ? 'y or page' : 'ies and pages'} gained." />
 	{:else}

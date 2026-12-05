@@ -239,7 +239,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 		const c = checks.get(r.page);
 		const cov = c?.queries?.find((q) => q.query === r.query);
 		const note = cov && cov.title === 'none' ? ' The page title does not contain the query.' : cov && cov.title === 'some-words' ? ' The page title only partly matches the query.' : '';
-		add({ key: `ctr:${r.query}|${normalizeUrl(r.page)}`, type: 'ctr-gap', title: `“${r.query}” ranks ${r.position.toFixed(1)} but gets half the clicks it should`, why: `${(r.ctr * 100).toFixed(1)}% CTR against about ${(r.expectedCtr * 100).toFixed(1)}% that this position normally earns on your site; about ${n0(r.missedClicks)} clicks missed.${note}`, how: 'Rewrite the title and meta description to match what the searcher wants, lead with the query, and look at the live result for what competitors show (rich results, dates, prices).', impact: r.missedClicks, confidence: 'medium', effort: 'low', blocking: false, href: `${base}/onpage`, evidence: [pathOf(r.page)] });
+		add({ key: `ctr:${r.query}|${normalizeUrl(r.page)}`, type: 'ctr-gap', title: `“${r.query}” ranks ${r.position.toFixed(1)} but gets half the clicks it should`, why: `${(r.ctr * 100).toFixed(1)}% CTR against about ${(r.expectedCtr * 100).toFixed(1)}% that this position normally earns on your site; about ${n0(r.missedClicks)} clicks missed.${note}`, how: 'Rewrite the title and meta description to match what the searcher wants, lead with the query, and look at the live result for what competitors show (rich results, dates, prices).', impact: r.missedClicks, confidence: 'medium', effort: 'low', blocking: false, href: `${base}/onpage?url=${encodeURIComponent(r.page)}`, evidence: [pathOf(r.page)] });
 	}
 	for (const r of computeStriking(topQueries(id, p.start, p.end, {}, 50_000).filter((x) => !isBranded(x.query, terms)), curve, { minImpressions: Math.max(10, r0(scale * 30)), limit: 5 })) {
 		add({ key: `striking:${r.query}`, type: 'striking', title: `“${r.query}” is at position ${r.position.toFixed(1)}: within reach of the top 3`, why: `${n0(r.impressions)} impressions at position ${r.position.toFixed(1)}. On your own CTR curve, reaching position 3 would be worth about ${n0(r.expectedGain)} more clicks. That is an estimate of the prize, not a forecast of getting it.`, how: 'Strengthen the page that ranks: put the query in the title and H1, add the depth the top results have, link to it from related pages with descriptive anchors, and refresh it.', impact: r.expectedGain, confidence: r.position <= 8 ? 'medium' : 'low', effort: 'medium', blocking: false, href: `${base}/opportunities`, evidence: [] });
@@ -528,6 +528,25 @@ export function hiddenStates(siteId: number): Map<string, 'done' | 'snoozed'> {
 	for (const [k, st] of actionStates(siteId)) {
 		const s = statusOf(st);
 		if (s !== 'open') out.set(k, s as 'done' | 'snoozed');
+	}
+	return out;
+}
+/**
+ * Blocking findings still open per site, read from the stored action lists only (never recomputed, so the dashboard stays fast): a
+ * site whose list was not computed yet counts as none until someone opens its Actions or the agent runs.
+ */
+export function cachedBlocking(days = 28): Map<number, { n: number; top: string | null }> {
+	const out = new Map<number, { n: number; top: string | null }>();
+	for (const r of db().prepare('SELECT site_id, payload FROM action_cache WHERE days = ?').all(days) as { site_id: number; payload: string }[]) {
+		let items: ActionItem[];
+		try {
+			items = JSON.parse(r.payload) as ActionItem[];
+		} catch {
+			continue;
+		}
+		const states = actionStates(r.site_id);
+		const open = items.filter((a) => a.blocking && statusOf(states.get(a.key)) === 'open');
+		if (open.length) out.set(r.site_id, { n: open.length, top: open[0].title });
 	}
 	return out;
 }

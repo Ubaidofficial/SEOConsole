@@ -17,12 +17,14 @@
 	const COLOR: Record<string, string> = { ctr: 'var(--chart-1)', 'page-one': 'var(--chart-2)', questions: 'var(--chart-3)', sitemap: 'var(--violet)', onpage: 'var(--warn)', indexing: 'var(--ord-2)' };
 	/** Short names for the summary cards (each group's card keeps its full title). */
 	const SHORT: Record<string, string> = { ctr: 'Rewrite snippets', 'page-one': 'Push onto page 1', questions: 'Answer questions', sitemap: 'Fix sitemaps', onpage: 'On-page fixes', indexing: 'Get indexed' };
-	const best = (g: (typeof data.groups)[number]) => Math.max(0, ...g.rows.map((r) => r.gain ?? 0));
+	/** Rows not yet marked Done or Snoozed: the only ones counted, ranked or named in the summary. */
+	const open = (g: (typeof data.groups)[number]) => g.rows.filter((r) => !r.state);
+	const best = (g: (typeof data.groups)[number]) => Math.max(0, ...open(g).map((r) => r.gain ?? 0));
 	/** One scale for every row's bar: the biggest single estimate on the page. */
 	const maxGain = $derived(Math.max(1, ...data.groups.map(best)));
 	const found = $derived(data.groups.reduce((a, g) => a + g.total, 0));
 	const gains = $derived(data.groups.filter((g) => best(g) > 0).map((g) => ({ label: SHORT[g.key] ?? g.title, value: best(g), href: `#qw-${g.key}`, note: `${fmtInt(g.total)} found` })));
-	const top = $derived(data.groups.flatMap((g) => g.rows.map((r) => ({ ...r, group: g }))).reduce<{ label: string; gain: number | null; group: (typeof data.groups)[number] } | null>((b, r) => ((r.gain ?? 0) > (b?.gain ?? 0) ? r : b), null));
+	const top = $derived(data.groups.flatMap((g) => open(g).map((r) => ({ ...r, group: g }))).reduce<{ label: string; gain: number | null; group: (typeof data.groups)[number] } | null>((b, r) => ((r.gain ?? 0) > (b?.gain ?? 0) ? r : b), null));
 	/** An instruction split into its sentences: the ones that tell you what to do, and the ones that only describe ("It is a ten-minute edit"). */
 	function howParts(how: string) {
 		const parts = how.split(/(?<=[.!?])\s+(?=[A-Z])/);
@@ -83,12 +85,12 @@
 					<details class="min-w-0 flex-1 text-xs text-muted-foreground"><summary class="cursor-pointer select-none">Why this works</summary><p class="mt-1 leading-relaxed">{g.why}</p></details>
 					<a class="btn btn-xs ml-auto self-start" href="{base}/{g.tab}?days={data.days}">All of them in {tabLabel[g.tab] ?? g.tab}<ArrowRight class="size-3" /></a>
 				</div>
-				<div class="mt-2 flex items-baseline border-b pb-1 text-[11px] text-muted-foreground" style="border-color:var(--border)"><span>What</span><span class="ml-auto">≈ extra clicks</span></div>
+				<div class="mt-2 flex items-baseline border-b pb-1 text-[11px] text-muted-foreground" style="border-color:var(--border)"><span>What{#if g.hidden}<span class="ml-1">· {g.hidden} done or snoozed, listed last</span>{/if}</span><span class="ml-auto">≈ extra clicks</span></div>
 				<ShowMore items={g.rows} limit={3} step={1} noun="items">
 					{#snippet children(rows)}
 						<ul class="divide-y">
 							{#each rows as r, i (r.label + i)}
-								<li class="flex items-center gap-3 py-1.5">
+								<li class="flex items-center gap-3 py-1.5" class:opacity-60={r.state}>
 									<div class="min-w-0 flex-1">
 										<div class="pii truncate text-sm" title={r.label}>{r.label}</div>
 										<div class="pii truncate text-[11px] text-muted-foreground" title={r.detail}>{r.detail}</div>

@@ -296,6 +296,8 @@
 						<div class="text-xs text-muted-foreground tnum">{fmtInt(a.value)} clicks vs ~{fmtInt(a.expected)} expected</div>
 					</div>
 					<span class="ml-auto text-sm font-semibold tnum {a.direction === 'drop' ? 'text-bad' : 'text-good'}">{fmtSigned(a.deltaPct, 0)}</span>
+					{#if a.direction === 'drop'}<a class="btn btn-ghost btn-xs shrink-0" href="/sites/{page.params.id}/diagnose?days={data.days}" title="Walk through the likely causes of the fall">Diagnose</a>
+					{:else}<a class="btn btn-ghost btn-xs shrink-0" href="/chat?draft={encodeURIComponent(`Why did clicks jump on ${a.date} on ${data.site.name}? Which searches and pages brought the extra clicks?`)}" title="Ask which searches and pages brought the extra clicks">Ask why</a>{/if}
 				</div>
 			{:else}
 				<div class="px-4 py-6 text-center text-sm text-muted-foreground">No unusual days. Traffic is within its normal weekly pattern.</div>

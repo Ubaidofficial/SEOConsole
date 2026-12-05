@@ -27,7 +27,8 @@
 	let sort = $state<'clicks' | 'impressions' | 'clicksDelta' | 'attention' | 'name'>('clicks');
 	let group = $state('');
 	const ATT = { look: 2, watch: 1 } as const;
-	const attentionRank = (c: (typeof data.cards)[number]) => (c.attention ? ATT[c.attention] : 0) * 1000 + Math.min(999, c.alerts);
+	/** Blocking findings first (nothing else works until they are fixed), then a real fall in clicks, then open alerts. */
+	const attentionRank = (c: (typeof data.cards)[number]) => (c.blocking ? 3000 : 0) + (c.attention ? ATT[c.attention] : 0) * 1000 + Math.min(999, c.alerts + c.blocking);
 
 	// empty until the switches read the address (?trend=…&view=…), so a link opens the same filter and layout
 	let trend = $state('');
@@ -40,7 +41,7 @@
 		...(['growing', 'steady', 'declining'] as const).map((t) => ({ id: t, label: TREND_LABEL[t], count: pool.filter((c) => c.trend === t).length }))
 	]);
 	/** Sites with a real fall in clicks or an open problem alert, worst first, for the strip above the cards. */
-	const attention = $derived(data.cards.filter((c) => !c.hidden && !c.removed && (c.attention === 'look' || c.alerts > 0)).sort((a, b) => attentionRank(b) - attentionRank(a)));
+	const attention = $derived(data.cards.filter((c) => !c.hidden && !c.removed && (c.attention === 'look' || c.alerts > 0 || c.blocking > 0)).sort((a, b) => attentionRank(b) - attentionRank(a)));
 	/**
 	 * The opening sentence, from the same flags the cards show: the "Needs attention" strip (a real fall in clicks, attentionOf, or
 	 * an open alert) and the Growing / Steady / Declining label of each site on the dashboard.
@@ -170,9 +171,9 @@
 
 {#if shownSites.length}
 	{#if attention.length}
-		<Verdict tone={attention.some((c) => c.attention === 'look') ? 'bad' : 'warn'} detail={dirLine}>{attention.length} of {shownSites.length} site{shownSites.length === 1 ? '' : 's'} need{attention.length === 1 ? 's' : ''} a look; start with <span class="pii">{title(attention[0])}</span>{#if attention[0].alerts}{' '}({attention[0].alerts} open alert{attention[0].alerts === 1 ? '' : 's'}){/if}.</Verdict>
+		<Verdict tone={attention.some((c) => c.attention === 'look' || c.blocking) ? 'bad' : 'warn'} detail={dirLine}>{attention.length} of {shownSites.length} site{shownSites.length === 1 ? '' : 's'} need{attention.length === 1 ? 's' : ''} a look; start with <span class="pii">{title(attention[0])}</span>{#if attention[0].blocking}{' '}({attention[0].blocking} blocking issue{attention[0].blocking === 1 ? '' : 's'}){:else if attention[0].alerts}{' '}({attention[0].alerts} open alert{attention[0].alerts === 1 ? '' : 's'}){/if}.</Verdict>
 	{:else if shownSites.some((c) => c.trend)}
-		<Verdict tone="good" text="No site has a real fall in clicks or an open alert: nothing to chase." detail={dirLine} />
+		<Verdict tone="good" text="No site has a blocking issue, a real fall in clicks or an open alert: nothing to chase." detail={dirLine} />
 	{/if}
 {/if}
 <form method="GET" action="/chat" class="group mb-4 flex items-center gap-2 rounded-2xl border bg-card py-1.5 pr-1.5 pl-4 shadow-xs transition-shadow focus-within:shadow-sm focus-within:ring-2 focus-within:ring-ring/30">
@@ -238,10 +239,10 @@
 			<div class="mb-2 flex items-baseline gap-2"><h2 id="att-h" class="text-base font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-red mr-1.5 align-[-6px]" aria-hidden="true"><TriangleAlert class="size-3.5" /></span>Needs attention</h2><span class="text-xs text-muted-foreground">{attention.length} site{attention.length === 1 ? '' : 's'} with a real fall in clicks or an open alert</span><a class="ml-auto text-xs underline underline-offset-2" href="/alerts">All alerts</a></div>
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 				{#each attention.slice(0, 4) as c (c.id)}
-					<a href={c.alerts ? `/sites/${c.id}/alerts` : `/sites/${c.id}?days=${data.days}`} class="group flex flex-col rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-foreground/30">
-						<span class="flex items-center gap-2"><SiteAvatar name={title(c)} siteId={c.id} class="pii !size-6 !rounded-md !text-[11px]" /><span class="pii min-w-0 flex-1 truncate text-sm font-medium">{title(c)}</span><span class="chip shrink-0 !px-1.5 !py-0 text-[10px] {c.attention === 'look' || c.alerts ? 'text-bad' : 'text-warn'}">{c.attention === 'look' ? 'Needs a look' : c.attention === 'watch' ? 'Watch' : 'Alert'}</span></span>
-						<span class="pii mt-2 text-sm font-semibold leading-snug">{c.topAlert ?? (c.clicksDelta != null ? `Clicks fell ${Math.round(Math.abs(c.clicksDelta) * 100)}%` : 'Clicks are falling')}</span>
-						<span class="mt-0.5 text-xs text-muted-foreground">{c.alerts ? `${c.alerts} open alert${c.alerts === 1 ? '' : 's'}` : `vs previous ${data.days} days`}</span>
+					<a href={c.blocking ? `/sites/${c.id}/actions` : c.alerts ? `/sites/${c.id}/alerts` : `/sites/${c.id}?days=${data.days}`} class="group flex flex-col rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-foreground/30">
+						<span class="flex items-center gap-2"><SiteAvatar name={title(c)} siteId={c.id} class="pii !size-6 !rounded-md !text-[11px]" /><span class="pii min-w-0 flex-1 truncate text-sm font-medium">{title(c)}</span><span class="chip shrink-0 !px-1.5 !py-0 text-[10px] {c.blocking || c.attention === 'look' || c.alerts ? 'text-bad' : 'text-warn'}">{c.blocking ? 'Blocking' : c.attention === 'look' ? 'Needs a look' : c.attention === 'watch' ? 'Watch' : 'Alert'}</span></span>
+						<span class="pii mt-2 line-clamp-2 text-sm font-semibold leading-snug">{(c.blocking ? c.topBlocking : null) ?? c.topAlert ?? (c.clicksDelta != null ? `Clicks fell ${Math.round(Math.abs(c.clicksDelta) * 100)}%` : 'Clicks are falling')}</span>
+						<span class="mt-0.5 text-xs text-muted-foreground">{[c.blocking ? `${c.blocking} blocking issue${c.blocking === 1 ? '' : 's'}` : '', c.alerts ? `${c.alerts} open alert${c.alerts === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `vs previous ${data.days} days`}</span>
 						<span class="mt-2 text-xs font-medium text-foreground/80 group-hover:underline">Open →</span>
 					</a>
 				{/each}
@@ -309,6 +310,7 @@
 							{#if isPrefix(c)}<span class="chip shrink-0 !px-1.5 !py-0 text-[10px]">URL prefix</span>{/if}
 							{#if c.trend && !c.attention}<span class="chip shrink-0 !px-1.5 !py-0 text-[10px] {TREND_TONE[c.trend]}" title="Clicks against the previous {data.days} days: a real change of 5% or more either way, beyond day-to-day noise">{TREND_LABEL[c.trend]}</span>{/if}
 							{#if c.attention}<span class="chip shrink-0 !px-1.5 !py-0 text-[10px] {c.attention === 'look' ? 'text-bad' : 'text-warn'}" title="Clicks fell {c.attention === 'look' ? '20%' : '10%'} or more against the previous period, beyond day-to-day noise">{c.attention === 'look' ? 'Needs a look' : 'Watch'}</span>{/if}
+							{#if c.blocking}<a href="/sites/{c.id}/actions" class="chip relative z-10 inline-flex shrink-0 items-center gap-0.5 !px-1.5 !py-0 text-[10px] text-bad" title="{c.blocking} blocking issue{c.blocking === 1 ? '' : 's'}: open its Actions">{c.blocking} blocking</a>{/if}
 							{#if c.alerts}<a href="/sites/{c.id}/alerts" class="chip relative z-10 inline-flex shrink-0 items-center gap-0.5 !px-1.5 !py-0 text-[10px] text-bad" title="{c.alerts} open alert{c.alerts === 1 ? '' : 's'}"><Bell class="size-2.5" />{c.alerts}</a>{/if}
 						</div>
 						{#if c.coveredBy}<div class="pii truncate text-xs text-warn" title={privacy.on ? undefined : `This property's data is already included in ${c.coveredBy}`}>↳ included in {c.coveredBy.replace('sc-domain:', '')}</div>{/if}

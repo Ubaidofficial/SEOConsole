@@ -55,7 +55,8 @@ export const CONCENTRATED = 0.7;
 export interface CauseSummary { cause: Cause; rows: number; clicks: number; examples: { key: string; clicks: number; impressions: number; position: { now: number; prev: number } }[] }
 
 export type StepStatus = 'ok' | 'check' | 'wait' | 'info';
-export interface Step { n: number; question: string; status: StepStatus; detail: string }
+/** `link` points at the site tab that answers or fixes the step (a path under /sites/{id}). */
+export interface Step { n: number; question: string; status: StepStatus; detail: string; link?: { tab: string; label: string } }
 
 export interface DiagnoseInput {
 	totals: { now: Metrics; prev: Metrics };
@@ -192,9 +193,9 @@ export function diagnose(i: DiagnoseInput): Diagnosis {
 	}
 	steps.push(
 		i.deindexed == null
-			? { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'info', detail: 'The indexing monitor is not switched on for this site, so this cannot be checked. Turn it on (Indexing tab).' }
+			? { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'info', detail: 'The indexing monitor is not switched on for this site, so this cannot be checked. Turn it on (Indexing tab).', link: { tab: '/indexing', label: 'Turn on the monitor' } }
 			: i.deindexed > 0
-				? { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'check', detail: `Yes: ${i.deindexed} pages were seen dropping out of the index. Fix that first (Indexing tab); ranking work is pointless on pages that are not indexed.` }
+				? { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'check', detail: `Yes: ${i.deindexed} pages were seen dropping out of the index. Fix that first (Indexing tab); ranking work is pointless on pages that are not indexed.`, link: { tab: '/indexing', label: 'See the pages' } }
 				: { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'ok', detail: 'No page was seen dropping out of the index in the later period.' }
 	);
 	if (updates.length) {

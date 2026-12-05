@@ -8,12 +8,18 @@
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
 	import { Tag, CircleX, TriangleAlert, Info, ShieldCheck, Target, Plug } from '@lucide/svelte';
+	import { page } from '$app/state';
 	let { data, form } = $props();
 	const tone = { critical: 'text-bad', warning: 'text-warn', info: 'text-muted-foreground' } as const;
 	const icon = { critical: CircleX, warning: TriangleAlert, info: Info } as const;
 	/** Problems first; info notes are shown smaller underneath. */
 	const problems = $derived(data.findings.filter((f) => f.severity !== 'info'));
 	const notes = $derived(data.findings.filter((f) => f.severity === 'info'));
+	/** Where each fixable finding is fixed, so it ends in a button instead of an instruction to go and look. */
+	const fixOf = (id: string): [string, string] | null =>
+		id === 'clarity-not-connected' ? ['/connect', 'Connect Clarity']
+		: id.startsWith('clarity-') && id !== 'clarity-check-failed' ? [`/sites/${page.params.id}/clarity`, 'Open Clarity setup']
+		: null;
 	const critical = $derived(problems.filter((p) => p.severity === 'critical').length);
 	const active = $derived(data.snapshot ? data.snapshot.tags.filter((t) => !t.paused).length : 0);
 	// The one-click fixes sit inside the finding they fix. A finished fix stays visible even once its finding has gone.
@@ -74,6 +80,7 @@
 						<details class="text-xs text-muted-foreground"><summary class="cursor-pointer select-none hover:text-foreground">Why it matters and what to do</summary><p class="mt-1">{p.detail}</p></details>
 						{#if p.id === 'gtm-duplicate-google-tag'}<DuplicateTagFix dup={data.duplicate} {form} inline />{/if}
 						{#if p.id === 'gtm-tag-id-malformed'}<TagIdRepair repair={data.repair} {form} inline />{/if}
+						{#if fixOf(p.id)}{@const [href, label] = fixOf(p.id)!}<a class="btn btn-xs mt-1.5" href={href}>{label}</a>{/if}
 					</div>
 				</li>
 			{/each}
@@ -86,7 +93,7 @@
 	{#if !hasFinding('gtm-tag-id-malformed') && f && 'result' in f}<TagIdRepair repair={data.repair} {form} inline />{/if}
 	{#if notes.length}
 		<ul class="mt-3 space-y-1 border-t pt-3 text-xs text-muted-foreground" style="border-color:var(--border)">
-			{#each notes as n (n.id)}<li class="flex gap-2"><Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span><span class="text-foreground">{n.title}.</span> {n.detail}</span></li>{/each}
+			{#each notes as n (n.id)}<li class="flex gap-2"><Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span><span class="text-foreground">{n.title}.</span> {n.detail}{#if fixOf(n.id)}{@const [href, label] = fixOf(n.id)!}{' '}<a class="underline" href={href}>{label}</a>{/if}</span></li>{/each}
 		</ul>
 	{/if}
 </section>

@@ -22,8 +22,15 @@
 
 <form method="GET" class="mb-4 flex flex-wrap gap-2">
 	<input class="input pii min-w-0 flex-1" name="q" value={data.q} placeholder="A search, e.g. remote jobs over 100k" aria-label="Search to brief" required />
+	{#if data.page}<input type="hidden" name="page" value={data.page} />{/if}
 	<button class="btn btn-primary">Make the brief</button>
 </form>
+{#if data.page}
+	<div class="mb-4 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+		<span>For <span class="pii font-medium text-foreground">{data.page.replace(/^https?:\/\/[^/]+/, '') || '/'}</span>{#if data.forPage.length}{data.picked ? ', from its top search. Its others:' : '. Its top searches:'}{:else}: no search shows this page in the last 90 days, so name one.{/if}</span>
+		{#each data.forPage as f (f.query)}<a class="chip pii {f.query === data.q ? 'bg-accent' : ''}" href="?q={encodeURIComponent(f.query)}&page={encodeURIComponent(data.page)}" aria-current={f.query === data.q ? 'true' : undefined}>{f.query} <span class="tnum text-muted-foreground">{fmtInt(f.impressions)}</span></a>{/each}
+	</div>
+{/if}
 
 {#if !b}
 	<EmptyState icon={FileText} tone="blue" title="Name a search." text="Or open one on the Queries tab and press Content brief." />
