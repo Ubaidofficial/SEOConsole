@@ -78,11 +78,13 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	return {
 		hourly: hourlyReport(site.id),
 		changelogAuto: !!site.changelog_auto,
-		plan: planFrom(queueFor(site, days)),
+		// The same 28-day queue as the Actions tab and its badge, whatever the period: a plan item is always a row there.
+		plan: planFrom(queueFor(site)),
 		health: healthScore(queueFor(site).open),
 		brand: brandSplit(site, pq),
 		// where the site's searches rank now, and in the period before (only when that period is really stored)
 		positions: {
+			minImp,
 			now: positionBuckets(pq.now, minImp),
 			prev: pq.prev ? positionBuckets(pq.prev, minImp) : null,
 			// the same buckets week by week for the last 12 weeks, oldest first; weeks before the stored history starts are left out

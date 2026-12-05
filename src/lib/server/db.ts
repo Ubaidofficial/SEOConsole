@@ -978,8 +978,9 @@ CREATE TABLE IF NOT EXISTS action_outcomes (          -- a finding marked done, 
 	expected REAL,                      -- what the scope would have had moving like the rest of the site
 	lift REAL,
 	verdict TEXT,                       -- improved | worse | no-clear-change | too-little-data; NULL while pending
-	still_detected INTEGER,
+	still_detected INTEGER,             -- NULL when the finding was not on the queue to begin with (in_queue = 0)
 	evaluated_at INTEGER,
+	in_queue INTEGER NOT NULL DEFAULT 1,
 	UNIQUE (site_id, key, day0)
 );
 CREATE INDEX IF NOT EXISTS action_outcomes_pending ON action_outcomes(site_id, verdict);
@@ -1127,6 +1128,8 @@ function migrate(db: Database.Database) {
 	db.exec('CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)');
 	// When Search Console's sitemap report was last read for the site (ms), for the "Sitemap errors" alert rule.
 	if (!cols('sites').includes('gsc_sitemaps_at')) db.exec('ALTER TABLE sites ADD COLUMN gsc_sitemaps_at INTEGER');
+	// Whether a done finding was on the 28-day Actions queue when it was marked: only then can "no longer detected" be judged.
+	if (!cols('action_outcomes').includes('in_queue')) db.exec('ALTER TABLE action_outcomes ADD COLUMN in_queue INTEGER NOT NULL DEFAULT 1');
 	// v1: earlier versions could mark a property "fully backfilled" after one empty stretch, or never start walking
 	// back at all. Re-open every backfill; it resumes from the stored cursor, so nothing already stored is re-downloaded.
 	const version = db.pragma('user_version', { simple: true }) as number;

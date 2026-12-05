@@ -16,12 +16,15 @@ const MAX_ROWS = 5000;
 export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const { days } = await parent();
 	const site = getSite(Number(params.id))!;
-	const { p, all, f, b, qf, bucketId, inBucket, pos, inc, exc, terms, vol, comparable } = filteredQueries(site, url, days);
+	const { p, all, gone, f, b, qf, bucketId, inBucket, pos, minImp, inc, exc, terms, vol, comparable } = filteredQueries(site, url, days);
 	const rows = all.slice(0, MAX_ROWS);
 	// a daily line for the biggest searches shown (one query for all of them); the rest show a dash
 	const daily = sparks(site.id, 'query', rows.slice(0, 200).map((r) => r.query), p);
 	return {
 		rows: rows.map((r) => ({ ...r, trend: daily.get(r.query) ?? null })),
+		// searches with clicks before and none now (not rows of this period): the biggest first
+		gone: gone.slice(0, 20),
+		goneCount: gone.length,
 		/** how many searches matched before the list was cut to MAX_ROWS */
 		matched: all.length,
 		anonShare: anonymisedShare(site.id, p.start, p.end),
@@ -36,6 +39,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		views: listViews(site.id, '/queries'),
 		tracked: listTracked(site.id).map((t) => t.query),
 		pos: pos?.key ?? '',
+		minImp,
 		re: url.searchParams.get('re') ?? '',
 		nre: url.searchParams.get('nre') ?? '',
 		regexError: inc.error ?? exc.error,

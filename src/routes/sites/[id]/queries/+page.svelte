@@ -42,7 +42,7 @@
 		loading = false;
 	}
 	/** Filters besides the query type, so the Filters button can say how many are on. */
-	const activeFilters = $derived([data.pos, data.filters.country, data.filters.device, data.re, data.nre].filter(Boolean).length);
+	const activeFilters = $derived([data.pos, data.minImp, data.filters.country, data.filters.device, data.re, data.nre].filter(Boolean).length);
 	const canEdit = $derived(page.data.user?.role !== 'viewer');
 	let op = $state<TextOp>('contains');
 	let text = $state('');
@@ -61,6 +61,7 @@
 		if (data.b !== 'all') out.push({ key: 'b', field: 'Query', value: data.b === 'brand' ? 'is branded' : 'is not branded' });
 		if (data.qf) out.push({ key: 'qf', field: 'Quick filter', value: data.quickFilters.find((f) => f.key === data.qf)?.label ?? data.qf });
 		if (data.pos) out.push({ key: 'pos', field: 'Position', value: POSITION_BUCKETS.find((b) => b.key === data.pos)?.label ?? data.pos });
+		if (data.minImp) out.push({ key: 'minimp', field: 'Impressions', value: `at least ${data.minImp}` });
 		if (data.filters.country) out.push({ key: 'country', field: 'Country', value: `is ${data.filters.country.toUpperCase()}` });
 		if (data.filters.device) out.push({ key: 'device', field: 'Device', value: `is ${data.filters.device}` });
 		if (data.re) out.push({ key: 're', field: 'Query', value: describePattern(data.re, false) });
@@ -82,7 +83,7 @@
 	const moves = $derived([
 		{ label: 'Rising', value: data.rows.filter((r) => r.clicksDelta != null && r.clicksDelta > 0).length, color: 'var(--good)' },
 		{ label: 'Flat', value: data.rows.filter((r) => r.clicksDelta === 0).length, color: 'var(--muted-foreground)' },
-		{ label: 'Falling', value: data.rows.filter((r) => r.clicksDelta != null && r.clicksDelta < 0).length, color: 'var(--bad)' },
+		{ label: 'Falling', value: data.rows.filter((r) => r.clicksDelta != null && r.clicksDelta < 0).length + data.goneCount, color: 'var(--bad)' },
 		// fewer than 5 clicks before: too small a base to call rising or falling
 		{ label: 'Too few clicks before', value: data.rows.filter((r) => r.clicksDelta == null && (r.prevClicks ?? 0) > 0).length, color: 'color-mix(in oklab, var(--muted-foreground) 60%, transparent)' },
 		{ label: 'New clicks', value: data.rows.filter((r) => r.prevClicks === 0 && r.clicks > 0).length, color: 'var(--link)' },
@@ -94,11 +95,13 @@
 	const worst = $derived.by(() => {
 		let best: { query: string; branded: boolean; lost: number; delta: number } | null = null;
 		for (const r of data.rows) {
-			// a fall to zero (−100%) has no stored "before" figure here, so it cannot be sized
-			if (r.clicksDelta == null || r.clicksDelta >= 0 || r.clicksDelta <= -1) continue;
-			const lost = r.clicks / (1 + r.clicksDelta) - r.clicks;
+			if (r.clicksDelta == null || r.clicksDelta >= 0 || r.prevClicks == null) continue;
+			const lost = r.prevClicks - r.clicks;
 			if (!best || lost > best.lost) best = { query: r.query, branded: r.branded, lost, delta: r.clicksDelta };
 		}
+		// a search with no impressions at all this period fell to zero: it is not a row, but it can be the biggest loss
+		const g = data.gone[0];
+		if (g && (!best || g.prevClicks > best.lost)) best = { query: g.query, branded: g.branded, lost: g.prevClicks, delta: -1 };
 		return best;
 	});
 	const cols = $derived([
@@ -121,6 +124,7 @@
 		<Verdict tone="info" text="The 10 biggest searches bring {top10Share}% of the clicks. {data.prevWhy}, so no change is shown." />
 	{:else if rising + falling}
 		<Verdict tone={falling > rising ? 'warn' : 'info'}>{rising} search{rising === 1 ? '' : 'es'} gained clicks and {falling} lost some{#if worst}; the biggest loss is “<span class={worst.branded ? 'pii' : ''}>{worst.query}</span>” <Delta value={worst.delta} />{/if}.</Verdict>
+		{#if data.goneCount}<p class="-mt-2 mb-3 text-xs text-muted-foreground">{data.goneCount} of them had at least 5 clicks before and no impressions at all now, so they are not in the table: {#each data.gone.slice(0, 5) as g, i}{i ? ', ' : ''}“<span class={g.branded ? 'pii' : ''}>{g.query}</span>” ({g.prevClicks}){/each}{data.goneCount > 5 ? '…' : ''}.</p>{/if}
 	{:else if moves[1].value}
 		<Verdict tone="good" text="No search gained or lost clicks against the period before." />
 	{:else}
@@ -170,7 +174,7 @@
 				<button type="button" class="tap grid h-full place-items-center border-l px-1.5 py-1 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Remove filter: {c.field} {c.value}" onclick={() => drop(c.key === 'qf' ? ['qf', 'q'] : [c.key])}><X class="size-3" /></button>
 			</span>
 		{/each}
-		{#if chips.length > 1}<button type="button" class="btn btn-ghost btn-xs" onclick={() => drop(['b', 'qf', 'q', 'pos', 'country', 'device', 're', 'nre', 'bucket'])}><Trash2 class="size-3" />Clear all</button>{/if}
+		{#if chips.length > 1}<button type="button" class="btn btn-ghost btn-xs" onclick={() => drop(['b', 'qf', 'q', 'pos', 'minimp', 'country', 'device', 're', 'nre', 'bucket'])}><Trash2 class="size-3" />Clear all</button>{/if}
 	</div>
 {/if}
 <nav class="mb-2 flex flex-wrap items-center gap-1.5" aria-label="Quick filters">

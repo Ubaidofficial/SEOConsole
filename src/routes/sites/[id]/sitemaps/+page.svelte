@@ -11,6 +11,7 @@
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
+	import { mayOverlap, pagesListed } from '$lib/sitemapcount';
 	let { data, form } = $props();
 	let busy = $state(false);
 	const r = $derived(data.lastmod.report);
@@ -19,7 +20,8 @@
 	const noteIcon = (level: string) => (level === 'bad' ? CircleX : level === 'warn' ? TriangleAlert : level === 'good' ? CircleCheck : Info);
 	const noteTone = (level: string) => (level === 'bad' ? 'text-bad' : level === 'warn' ? 'text-warn' : level === 'good' ? 'text-good' : 'text-muted-foreground');
 	type Sm = (typeof data.sitemaps)[number];
-	const urlsOf = (s: Sm) => (s.contents ?? []).reduce((a, c) => a + Number(c.submitted ?? 0), 0);
+	const urlsOf = (s: Sm) => pagesListed(s);
+	const overlap = $derived(mayOverlap(data.sitemaps));
 	const smUrls = $derived(data.sitemaps.reduce((a, s) => a + urlsOf(s), 0));
 	const maxUrls = $derived(Math.max(1, ...data.sitemaps.map(urlsOf)));
 	const smWarnings = $derived(data.sitemaps.reduce((a, s) => a + Number(s.warnings ?? 0), 0));
@@ -68,7 +70,7 @@
 	<a href="#list" class="card relative flex flex-col p-4 transition-colors hover:bg-accent/30">
 		<span class="flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><MapIcon class="size-3.5" /></span>In Search Console{#if smErrors}<span class="ml-auto"><StatusPill tone="bad">{fmtInt(smErrors)} errors</StatusPill></span>{:else if smWarnings}<span class="ml-auto"><StatusPill tone="warn">{fmtInt(smWarnings)} warnings</StatusPill></span>{:else if data.sitemaps.length}<span class="ml-auto"><StatusPill tone="good">no errors</StatusPill></span>{/if}</span>
 		<div class="mt-3 grid grid-cols-3 gap-2">
-			<div><div class="tnum text-2xl font-semibold tracking-tight"><CountUp value={smUrls} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">URLs</div></div>
+			<div><div class="tnum text-2xl font-semibold tracking-tight"><CountUp value={smUrls} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground" title={overlap ? 'A sitemap index is listed next to other sitemaps: if those are its own files, their pages are counted twice here.' : 'Pages listed, as Google last counted them (images and videos are not included).'}>{overlap ? 'URLs, may overlap' : 'URLs'}</div></div>
 			<div><div class="tnum text-2xl font-semibold tracking-tight {smWarnings ? 'text-warn' : ''}"><CountUp value={smWarnings} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">warnings</div></div>
 			<div><div class="tnum text-2xl font-semibold tracking-tight {smErrors ? 'text-bad' : ''}"><CountUp value={smErrors} format={fmtInt} /></div><div class="text-[11px] text-muted-foreground">errors</div></div>
 		</div>
@@ -135,7 +137,7 @@
 	{@const c = form.check}
 	<section class="card mt-4 p-4 text-sm">
 		<h3 class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-green" aria-hidden="true"><FileSearch class="size-3.5" /></span><span>Check: <span class="pii break-all font-normal">{c.url}</span></span></h3>
-		<p class="mb-2 text-xs text-muted-foreground">{c.reachable ? `Fetched: HTTP ${c.status}, ${c.contentType || 'no content type'}, ${(c.bytes / 1024).toFixed(0)} KB` : 'Could not be fetched'} · {c.kind === 'urlset' ? 'URL sitemap' : c.kind === 'index' ? 'sitemap index' : c.kind}{c.reachable ? ` · ${c.urls.toLocaleString('en-US')} URLs${c.withLastmod ? `, ${c.withLastmod.toLocaleString('en-US')} with a date` : ''}` : ''}{c.googleCounted != null ? ` · Google last counted ${c.googleCounted.toLocaleString('en-US')}` : ''}{c.googleRead ? `, read ${c.googleRead.slice(0, 10)}` : ''}</p>
+		<p class="mb-2 text-xs text-muted-foreground">{c.reachable ? `Fetched: HTTP ${c.status}, ${c.contentType || 'no content type'}, ${(c.bytes / 1024).toFixed(0)} KB` : 'Could not be fetched'} · {c.kind === 'urlset' ? 'URL sitemap' : c.kind === 'index' ? 'sitemap index' : c.kind}{c.reachable ? ` · ${c.urls.toLocaleString('en-US')} ${c.kind === 'index' ? 'sitemap files' : 'URLs'}${c.withLastmod ? `, ${c.withLastmod.toLocaleString('en-US')} with a date` : ''}` : ''}{c.googleCounted != null ? ` · Google last counted ${c.googleCounted.toLocaleString('en-US')}` : ''}{c.googleRead ? `, read ${c.googleRead.slice(0, 10)}` : ''}</p>
 		<ul class="space-y-1.5">{#each c.notes as n}{@const I = noteIcon(n.level)}<li class="flex gap-2 text-xs"><I class="mt-px size-3.5 shrink-0 {noteTone(n.level)}" aria-label={n.level} /><span>{n.text}</span></li>{/each}</ul>
 	</section>
 {/if}

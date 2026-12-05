@@ -137,9 +137,9 @@
 	const worst = $derived.by(() => {
 		let best: { path: string; lost: number; delta: number } | null = null;
 		for (const r of gRows) {
-			// a fall to zero (−100%) has no stored "before" figure here, so it cannot be sized
-			if (r.gClicksD == null || r.gClicksD >= 0 || r.gClicksD <= -1 || r.gClicks == null) continue;
-			const lost = r.gClicks / (1 + r.gClicksD) - r.gClicks;
+			// sized from the stored clicks before, so a page that fell to zero is the biggest loss when it lost the most
+			if (r.gClicksD == null || r.gClicksD >= 0 || r.gClicks == null || r.gPrevClicks == null) continue;
+			const lost = r.gPrevClicks - r.gClicks;
 			if (!best || lost > best.lost) best = { path: r.path, lost, delta: r.gClicksD };
 		}
 		return best;

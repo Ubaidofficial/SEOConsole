@@ -59,7 +59,7 @@ export function groupPages(now: PRow[], prev: PRow[], depth = 1): Group[] {
 		.map(([key, g]) => {
 			const n = sumMetrics(g.now);
 			const p = sumMetrics(g.prev);
-			return { key, pages: g.now.length, ...n, prevClicks: p.clicks, prevImpressions: p.impressions, deltaPct: p.clicks ? (n.clicks - p.clicks) / p.clicks : null };
+			return { key, pages: g.now.length, ...n, prevClicks: p.clicks, prevImpressions: p.impressions, deltaPct: p.clicks >= 10 ? (n.clicks - p.clicks) / p.clicks : null };
 		})
 		.sort((a, b) => b.clicks - a.clicks);
 }

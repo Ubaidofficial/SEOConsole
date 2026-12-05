@@ -32,6 +32,9 @@ export function sumMetrics(items: Metrics[]): Metrics {
 	};
 }
 
+/** Clicks a search or page needs in the period before for its change to count as rising or falling. */
+export const MIN_PREV_CLICKS = 5;
+
 export function pctChange(now: number, prev: number): number | null {
 	return prev ? (now - prev) / prev : null;
 }
@@ -264,10 +267,20 @@ export function computeDecay(
 	o: { minPrevClicks?: number; minDrop?: number; minLoss?: number; zThreshold?: number; limit?: number } = {}
 ): DecayRow[] {
 	const { minPrevClicks = 20, minDrop = 0.25, minLoss = 10, zThreshold = 2, limit = 200 } = o;
-	const nowMap = new Map(now.map((r) => [normalizeUrl(r.page), r]));
-	const yearMap = yearAgo ? new Map(yearAgo.map((r) => [normalizeUrl(r.page), r])) : null;
+	// One address can come in as several URLs (?srsltid=…, a trailing slash, www): add them up on every side, or the
+	// smallest variant is compared with the whole page before and reads as a loss. The busiest variant names the row.
+	const merge = (rows: PRow[]) => {
+		const by = new Map<string, PRow[]>();
+		for (const r of rows) {
+			const k = normalizeUrl(r.page);
+			by.set(k, [...(by.get(k) ?? []), r]);
+		}
+		return new Map([...by].map(([k, rs]) => [k, { page: rs.reduce((a, b) => (b.clicks > a.clicks ? b : a)).page, ...sumMetrics(rs) }]));
+	};
+	const nowMap = merge(now);
+	const yearMap = yearAgo ? merge(yearAgo) : null;
 	const out: DecayRow[] = [];
-	for (const p of prev) {
+	for (const p of merge(prev).values()) {
 		if (p.clicks < minPrevClicks) continue;
 		const n = nowMap.get(normalizeUrl(p.page));
 		const clicks = n?.clicks ?? 0;

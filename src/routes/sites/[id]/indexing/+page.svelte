@@ -55,7 +55,7 @@
 		<form method="POST" action="?/toggle" use:enhance><input type="hidden" name="on" value={data.monitoring ? '0' : '1'} /><button class="btn btn-sm {data.monitoring ? '' : 'btn-primary'}"><CalendarClock class="size-3.5" />{data.monitoring ? 'Switch off' : 'Monitor daily'}</button></form>
 	{/snippet}
 	<p>Re-inspects this site's biggest pages (plus pages that lost their visibility) with Google's URL Inspection and records what changed: de-indexed, newly indexed, canonical swapped, blocked by robots.txt, page fetch errors.
-		Each run checks up to {data.perRun} URLs, the least recently checked first, so coverage rotates through the site. URL Inspection has a daily quota (set <code>INDEX_MONITOR_URLS</code> to change the number; I am not certain of Google's current limit), which is why daily monitoring is opt-in per site.</p>
+		Each run checks up to {data.perRun} URLs, the least recently checked first, so coverage rotates through the site. URL Inspection allows 2,000 checks a day per property, by Google's documentation (set <code>INDEX_MONITOR_URLS</code> to change the number per run), which is why daily monitoring is opt-in per site.</p>
 	<p>Order of checking: your watch list, then pages that appeared for the first time this period (indexing still open), then pages that lost visibility, then the biggest pages. The inspected set is a rotating sample, not the whole site.</p>
 </PageHeader>
 {#if verdict}<Verdict tone={verdict.tone} text={verdict.text} detail={verdict.detail} />{/if}

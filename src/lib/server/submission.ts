@@ -14,6 +14,7 @@ import { hostAllowed } from './onpage';
 import { inProperty } from '../property';
 import { indexState } from '../indexing';
 import { pacificToday } from './dates';
+import { inspectionKey } from './google';
 
 /**
  * "Submit for indexing": one place that pushes URLs to every channel that genuinely accepts them, and says honestly what each did.
@@ -198,7 +199,7 @@ async function runGoogleIndexing(site: SiteRow, urls: string[], o: SubmitOptions
 	const refused = urls.length - eligible.length;
 	if (refused) r.skipped.push({ reason: 'not a job-posting or livestream page (Google documents the Indexing API for those only)', count: refused });
 	const left = Math.max(0, indexingApiDailyCap() - indexingApiUsed(site.id, now));
-	r.notes.push(`${left} of ${indexingApiDailyCap()} Indexing API notifications left today for this site.`);
+	r.notes.push(`${left} of ${indexingApiDailyCap()} Indexing API notifications left today, shared by every site (Google counts them per Cloud project; it resets at midnight Pacific time).`);
 	r.attempted = eligible.length;
 	if (o.dryRun || !eligible.length) return { r, per };
 	const acct = db().prepare('SELECT is_demo FROM accounts WHERE id = ?').get(site.account_id) as { is_demo: number } | undefined;
@@ -669,13 +670,13 @@ export function quotaOverview(site: SiteRow, now = Date.now()): QuotaOverview {
 	const st = indexNowStatus(site, now);
 	const bq = db().prepare('SELECT value FROM kv WHERE key = ?').get(bingQuotaKey(site.id)) as { value: string } | undefined;
 	const q = bq ? (JSON.parse(bq.value) as { daily: number | null; monthly: number | null; at: number }) : null;
-	const dayStart = new Date(now).setUTCHours(0, 0, 0, 0);
 	return {
 		indexnow: { ready: st.hasKey && st.hosts.some((h) => h.ok), used24h: st.usedToday, cap: st.dailyCap, pausedUntil: backoffUntil(site.id) > now ? backoffUntil(site.id) : null },
 		bing: { linked: !!linksFor(site.id).bing, daily: q?.daily ?? null, monthly: q?.monthly ?? null, checkedAt: q?.at ?? null },
 		googleIndexingApi: { enabled: indexingApiEnabled(), usedToday: indexingApiUsed(site.id, now), cap: indexingApiDailyCap() },
-		// Each live inspection stores a row, so rows stored today are this app's use of the quota. Google's limit is about 2,000 a day per property (as the app assumes elsewhere; verify).
-		urlInspection: { storedToday: (db().prepare('SELECT COUNT(*) n FROM url_inspections WHERE site_id = ? AND fetched_at >= ?').get(site.id, dayStart) as { n: number }).n, approxDailyLimit: 2000, monitorPerRun: config.indexMonitorUrls, rechecksPerRun: recheckPerRun() },
+		// Every URL Inspection call this app made today for the property (repeats and failures count with Google too). Google's
+		// documented limit is 2,000 a day and 600 a minute per property, reset on the Pacific day.
+		urlInspection: { storedToday: Number((db().prepare('SELECT value FROM kv WHERE key = ?').get(inspectionKey(site.site_url, pacificToday(new Date(now)))) as { value: string } | undefined)?.value ?? 0), approxDailyLimit: 2000, monitorPerRun: config.indexMonitorUrls, rechecksPerRun: recheckPerRun() },
 		queue: queueStatus(site.id, now)
 	};
 }

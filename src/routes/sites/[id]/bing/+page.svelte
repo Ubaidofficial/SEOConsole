@@ -46,6 +46,7 @@
 		<p>Daily totals come from Bing's traffic endpoint (updated daily; includes web, chat, news, images, videos from 24 Mar 2023). Query and page tables use Bing's detail endpoints, which Microsoft documents as <b>updated weekly</b>, so they lag the totals and are aggregated from weekly rows.</p>
 		{#snippet meta()}{#if data.status.state === 'error'}<StatusPill tone="bad" title={data.status.message ?? undefined}>sync failed</StatusPill>{/if}{/snippet}
 	</PageHeader>
+	<p class="mb-2 text-xs text-muted-foreground">{data.window.start} → {data.window.end}, Bing's newest days{data.kpi.comparable ? ', against the same number of days before' : ''}. Bing reports on its own schedule, so these dates can differ from Google's.</p>
 	<div class="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
 		<div class="card px-3 py-2"><div class="text-xs text-muted-foreground">Bing clicks</div><div class="tnum text-xl font-semibold">{fmtInt(data.kpi.clicks)}</div><Delta value={data.kpi.clicksDelta} /></div>
 		<div class="card px-3 py-2"><div class="text-xs text-muted-foreground">Bing impressions</div><div class="tnum text-xl font-semibold">{fmtInt(data.kpi.impressions)}</div><Delta value={data.kpi.impressionsDelta} /></div>

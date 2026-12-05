@@ -12,9 +12,15 @@ function metrics(r: { clicks: unknown; impressions: unknown; position: unknown }
 	return { clicks: num(r?.clicks), impressions: num(r?.impressions), position: num(r?.position) };
 }
 
-/** The "end" of every period for a site: the newest day we hold (never a day we have not synced). */
+/**
+ * The "end" of every period for a site: the newest day we hold (never a day we have not synced), and never today. Search Console
+ * hands over today's first hours as "fresh data", so a period ending today would set a few hours against full days and every
+ * comparison would lean negative. Yesterday is still revised for a day or two; the charts draw it dashed.
+ */
 export function siteEnd(site: Pick<SiteRow, 'id' | 'synced_through'>): string {
-	return site.synced_through ?? addDays(pacificToday(), -2);
+	const yesterday = addDays(pacificToday(), -1);
+	if (!site.synced_through) return addDays(pacificToday(), -2);
+	return site.synced_through > yesterday ? yesterday : site.synced_through;
 }
 
 /** The newest day of data among the sites a page shows: what "since a date" runs to on the dashboard and the portfolio (each site's own window still ends at its own newest day). */
@@ -141,6 +147,22 @@ function where(f: Filters): { sql: string; args: string[] } {
 	if (f.page) (parts.push('page = ?'), args.push(f.page));
 	if (f.search) (parts.push("(query LIKE ? ESCAPE '\\' OR page LIKE ? ESCAPE '\\')"), args.push(likeOf(f.search), likeOf(f.search)));
 	return { sql: parts.length ? ' AND ' + parts.join(' AND ') : '', args };
+}
+
+/**
+ * One row per search for striking-distance lists: the page Google shows most for it (its position and impressions), with the
+ * search's clicks across all your pages. Summing impressions over pages counts one results page once per page of yours on it,
+ * and averaging positions over pages puts a search you rank #2 and #18 for at "position 10". `topPage` names the page that ranks.
+ */
+export function strikingQueries(siteId: number, start: string, end: string, f: Filters = {}): (QRow & { topPage: string })[] {
+	const w = where(f);
+	return db()
+		.prepare(
+			`WITH qp AS (SELECT query, page, SUM(clicks) c, SUM(impressions) i, ${WPOS} pos FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ?${w.sql} GROUP BY query, page),
+			 ranked AS (SELECT query, page, i, pos, SUM(c) OVER (PARTITION BY query) clicks, ROW_NUMBER() OVER (PARTITION BY query ORDER BY i DESC, pos ASC) n FROM qp)
+			 SELECT query, clicks, i impressions, pos position, page topPage FROM ranked WHERE n = 1 ORDER BY clicks DESC, impressions DESC`
+		)
+		.all(siteId, start, end, ...w.args) as (QRow & { topPage: string })[];
 }
 
 export function topQueries(siteId: number, start: string, end: string, f: Filters = {}, limit = 500): QRow[] {
@@ -281,7 +303,12 @@ export function portfolioTotals(cards: SiteCard[]) {
 		now: sumMetrics(counted.map((c) => c.now)),
 		prev: sumMetrics(counted.map((c) => c.prev)),
 		sites: cards.length,
-		duplicates: cards.length - counted.length,
+		/** properties covered by a Domain property (the same traffic again) */
+		duplicates: cards.filter((c) => c.coveredBy !== null).length,
+		/** properties Google has not verified yet: shown, with no numbers to add */
+		unverified: cards.filter((c) => c.coveredBy === null && c.site.permission === 'siteUnverifiedUser').length,
+		/** the sites the totals add up */
+		counted: counted.length,
 		/** false while any counted site is still downloading the history the comparison needs */
 		comparable: counted.every((c) => c.comparable),
 		loading: counted.filter((c) => !c.comparable).length

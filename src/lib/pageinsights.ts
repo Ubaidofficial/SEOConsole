@@ -5,7 +5,7 @@
  * sources differ in host (www or not) and scheme. Several URLs with the same path (http / https / www variants) are rolled up
  * into one row so no source counts a page twice.
  */
-import { pctChange } from './analytics';
+import { MIN_PREV_CLICKS, pctChange } from './analytics';
 
 export interface Vol { url: string; clicks: number; impressions: number; position: number }
 export interface Ga4Page { page: string; sessions: number; engagedSessions: number; keyEvents: number }
@@ -76,6 +76,8 @@ export interface InsightRow {
 	/** a full address to link to */
 	url: string;
 	gClicks: number | null; gClicksD: number | null; gImpr: number | null; gImprD: number | null; gPos: number | null;
+	/** Google clicks the period before, when that period is stored (0 for a page new to Google) */
+	gPrevClicks: number | null;
 	bClicks: number | null; bClicksD: number | null; bImpr: number | null; bImprD: number | null; bPos: number | null;
 	aSessions: number | null; aSessionsD: number | null; aEngaged: number | null; aKeyEvents: number | null; aKeyEventsD: number | null;
 	/** GA4 sessions that arrived from AI assistants, across all of them; aiBy is the split, busiest first */
@@ -162,13 +164,16 @@ export function mergePages(s: PageSources, originFor: (path: string) => string):
 	const viewsPrev = foldViews(s.viewsPrev);
 	const titles = new Map<string, string>();
 	for (const [p, t] of s.titles ?? []) if (!titles.has(pathKey(p))) titles.set(pathKey(p), t);
-	const paths = new Set<string>([...g.keys(), ...(b?.keys() ?? []), ...ga.keys(), ...ai.keys(), ...cl.keys(), ...all.keys(), ...(views?.keys() ?? [])]);
+	// A page that had real Google clicks before and none now (gone from search) is a row too, as a fall to zero, not left out.
+	const gone = gp ? [...gp].filter(([k, v]) => !g.has(k) && v.clicks >= MIN_PREV_CLICKS).map(([k]) => k) : [];
+	const paths = new Set<string>([...g.keys(), ...gone, ...(b?.keys() ?? []), ...ga.keys(), ...ai.keys(), ...cl.keys(), ...all.keys(), ...(views?.keys() ?? [])]);
 	const out: InsightRow[] = [];
 	for (const path of paths) {
 		const T = all.get(path), TP = allp?.get(path);
 		const G = g.get(path), GP = gp?.get(path), B = b?.get(path), BP = bp?.get(path), A = ga.get(path), AP = gap.get(path), AI = ai.get(path), AIP = aip?.get(path), C = cl.get(path);
 		// A change needs a real previous period on that source; "not stored" is different from "zero".
-		const dG = (now: number, key: 'clicks' | 'impressions') => (G && gp ? pctChange(now, GP?.[key] ?? 0) : null);
+		// Clicks need a few before to call a change (the same floor as the Queries tab), so 2 becoming 1 is not "−50%".
+		const dG = (now: number, key: 'clicks' | 'impressions') => (gp && (G || GP) && (key === 'impressions' || (GP?.clicks ?? 0) >= MIN_PREV_CLICKS) ? pctChange(now, GP?.[key] ?? 0) : null);
 		const dB = (now: number, key: 'clicks' | 'impressions') => (B && bp ? pctChange(now, BP?.[key] ?? 0) : null);
 		const dA = (now: number, prev: number | undefined) => (A && s.ga4Prev ? pctChange(now, prev ?? 0) : null);
 		const dAi = (now: number, prev: number | undefined) => (AI && aip ? pctChange(now, prev ?? 0) : null);
@@ -176,7 +181,8 @@ export function mergePages(s: PageSources, originFor: (path: string) => string):
 		out.push({
 			path,
 			url: G?.url ?? B?.url ?? originFor(path),
-			gClicks: G?.clicks ?? null, gClicksD: G ? dG(G.clicks, 'clicks') : null, gImpr: G?.impressions ?? null, gImprD: G ? dG(G.impressions, 'impressions') : null, gPos: G?.position || null,
+			gClicks: G?.clicks ?? (GP && gp ? 0 : null), gClicksD: G || GP ? dG(G?.clicks ?? 0, 'clicks') : null, gImpr: G?.impressions ?? (GP && gp ? 0 : null), gImprD: G ? dG(G.impressions, 'impressions') : null, gPos: G?.position || null,
+			gPrevClicks: gp ? (GP?.clicks ?? 0) : null,
 			bClicks: B?.clicks ?? null, bClicksD: B ? dB(B.clicks, 'clicks') : null, bImpr: B?.impressions ?? null, bImprD: B ? dB(B.impressions, 'impressions') : null, bPos: B?.position || null,
 			aSessions: A?.sessions ?? null, aSessionsD: A ? dA(A.sessions, AP?.sessions) : null, aEngaged: A && A.sessions ? A.engagedSessions / A.sessions : null,
 			aKeyEvents: A ? r1(A.keyEvents) : null, aKeyEventsD: A ? dA(A.keyEvents, AP?.keyEvents) : null,

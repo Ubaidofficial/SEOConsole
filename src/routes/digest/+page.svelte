@@ -83,6 +83,7 @@
 		<section class="card p-4" aria-labelledby="wk-h">
 			<div class="flex items-baseline gap-2"><h2 id="wk-h" class="text-sm font-medium">Clicks this week</h2><span class="text-xs text-muted-foreground">{sites.length} site{sites.length === 1 ? '' : 's'}</span></div>
 			<div class="mt-1 flex items-baseline gap-2"><span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={clicksNow} format={fmtInt} /></span>{#if clicksChange != null}<Delta value={clicksChange} pill />{/if}</div>
+			{#if clicksChange != null && cmp.length < sites.length}<p class="mt-0.5 text-[11px] text-muted-foreground">The change is over the {cmp.length} site{cmp.length === 1 ? '' : 's'} with a week before stored.</p>{/if}
 			<div class="mt-2"><SegBar tall={false} title="Sites by change in clicks" format={(v) => `${v} site${v === 1 ? '' : 's'}`} parts={TRENDS.map((t) => ({ label: t.label, value: sites.filter((s) => trendOf(s) === t.key).length, color: t.color })).filter((p) => p.value)} /></div>
 		</section>
 		<a href={d.top.length ? '#top' : '#sites'} class="card flex items-center gap-4 p-4 transition-colors hover:bg-accent/30" aria-label="{openTotal} open actions, {blockingTotal} blocking">

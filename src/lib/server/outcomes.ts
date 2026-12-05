@@ -65,20 +65,31 @@ export function judge(before: number, after: number, siteBefore: number, siteAft
 	return { expected, lift, verdict };
 }
 
+/**
+ * The finding type a key belongs to, for a finding marked done from a page that the 28-day queue does not hold. The key's first
+ * part is not always the type's name (ctr: is "ctr-gap", cannibal: is "cannibalization"), and outcomes are learned per type.
+ */
+const KEY_TYPES: Record<string, string> = { ctr: 'ctr-gap', cannibal: 'cannibalization', links: 'internal-link', brokenlinks: 'broken-links', 'robots-changed': 'robots', 'robots-error': 'robots' };
+export function typeOfKey(key: string): string {
+	const [head, sub] = key.split(':');
+	if (head === 'hidden') return sub === 'edge' ? 'page-edge' : sub === 'gem' ? 'gem' : 'hidden';
+	return KEY_TYPES[head] ?? head;
+}
+
 /** Called when a finding is marked done: store its baseline. Marking it done again the same data day changes nothing. */
-export function recordDone(site: Pick<SiteRow, 'id' | 'synced_through'>, key: string, item: (Pick<ActionItem, 'type' | 'title' | 'impact'> & { confidence: ActionItem['confidence'] | null }) | undefined, now = Date.now()) {
+export function recordDone(site: Pick<SiteRow, 'id' | 'synced_through'>, key: string, item: (Pick<ActionItem, 'type' | 'title' | 'impact'> & { confidence: ActionItem['confidence'] | null }) | undefined, now = Date.now(), inQueue = true) {
 	const day0 = siteEnd(site);
 	const scope = scopeOfKey(key);
 	const start = addDays(day0, -(OUTCOME_DAYS - 1));
 	const s = scopeClicks(site.id, scope, start, day0);
 	const all = scopeClicks(site.id, { kind: 'site', value: null }, start, day0);
-	const type = item?.type ?? key.split(':')[0];
+	const type = item?.type ?? typeOfKey(key);
 	db()
 		.prepare(
-			`INSERT OR IGNORE INTO action_outcomes (site_id, key, type, title, impact, confidence, scope_kind, scope_value, done_at, day0, before_clicks, site_before)
-			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+			`INSERT OR IGNORE INTO action_outcomes (site_id, key, type, title, impact, confidence, scope_kind, scope_value, done_at, day0, before_clicks, site_before, in_queue)
+			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
 		)
-		.run(site.id, key, type, (item?.title ?? key).slice(0, 300), item?.impact ?? null, item?.confidence ?? null, scope.kind, scope.value, now, day0, s.clicks, all.clicks);
+		.run(site.id, key, type, (item?.title ?? key).slice(0, 300), item?.impact ?? null, item?.confidence ?? null, scope.kind, scope.value, now, day0, s.clicks, all.clicks, inQueue ? 1 : 0);
 }
 
 /** Back in the queue before it was measured: forget the pending measurement. */
@@ -88,8 +99,8 @@ export const forgetPending = (siteId: number, key: string) => void db().prepare(
 export function evaluateOutcomes(site: Pick<SiteRow, 'id' | 'synced_through'>, detected: Set<string>, now = Date.now()): number {
 	const d = db();
 	const end = siteEnd(site);
-	const pending = d.prepare('SELECT id, key, scope_kind, scope_value, day0, before_clicks, site_before FROM action_outcomes WHERE site_id = ? AND verdict IS NULL').all(site.id) as {
-		id: number; key: string; scope_kind: ScopeKind; scope_value: string | null; day0: string; before_clicks: number; site_before: number;
+	const pending = d.prepare('SELECT id, key, scope_kind, scope_value, day0, before_clicks, site_before, in_queue FROM action_outcomes WHERE site_id = ? AND verdict IS NULL').all(site.id) as {
+		id: number; key: string; scope_kind: ScopeKind; scope_value: string | null; day0: string; before_clicks: number; site_before: number; in_queue: number;
 	}[];
 	const upd = d.prepare('UPDATE action_outcomes SET after_clicks = ?, site_after = ?, expected = ?, lift = ?, verdict = ?, still_detected = ?, evaluated_at = ? WHERE id = ?');
 	let n = 0;
@@ -100,7 +111,8 @@ export function evaluateOutcomes(site: Pick<SiteRow, 'id' | 'synced_through'>, d
 		const a = scopeClicks(site.id, scope, addDays(p.day0, 1), afterEnd);
 		const all = scopeClicks(site.id, { kind: 'site', value: null }, addDays(p.day0, 1), afterEnd);
 		const j = judge(p.before_clicks, a.clicks, p.site_before, all.clicks, p.scope_kind);
-		upd.run(a.clicks, all.clicks, j.expected, j.lift, j.verdict, detected.has(p.key) ? 1 : 0, now, p.id);
+		// a finding that was never on the queue (marked on a findings page) cannot be "no longer detected" by the queue
+		upd.run(a.clicks, all.clicks, j.expected, j.lift, j.verdict, p.in_queue ? (detected.has(p.key) ? 1 : 0) : null, now, p.id);
 		n++;
 	}
 	return n;

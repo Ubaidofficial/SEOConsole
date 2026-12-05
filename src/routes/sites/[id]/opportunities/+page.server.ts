@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { config } from '$lib/server/config';
 import { openSeoFor, trackCandidates, trackedCount, trackerUrl, trackPreview, trackSend, volumeOf, volumesFor, TRACK_MAX } from '$lib/server/openseolink';
 import { getSite } from '$lib/server/clients';
-import { brandTerms, fittedCurve, periodFor, queryPageRows, topQueries } from '$lib/server/queries';
+import { brandTerms, fittedCurve, periodFor, queryPageRows, strikingQueries } from '$lib/server/queries';
 import { computeCtrGaps, computeStriking, isBranded, normalizeUrl } from '$lib/analytics';
 import { hiddenStates } from '$lib/server/actions';
 import { hiddenReport } from '$lib/server/hidden';
@@ -17,7 +17,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const curve = fittedCurve(qp, terms);
 	// Scale thresholds with the window so a 7-day view is not starved of rows.
 	const minImpr = Math.max(10, Math.round((days / 28) * 30));
-	const striking = computeStriking(topQueries(site.id, p.start, p.end, {}, 50_000).filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: minImpr });
+	const striking = computeStriking(strikingQueries(site.id, p.start, p.end).filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: minImpr });
 	const ctrGaps = computeCtrGaps(qp.filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: Math.max(50, minImpr * 3) });
 	const vol = volumesFor(site.id);
 	const os = openSeoFor(site.id);

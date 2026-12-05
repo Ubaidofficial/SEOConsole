@@ -15,7 +15,7 @@ import { getIntegration, integrationMeta, integrationSecret, linksFor } from './
 import { mcpSession, OpenSeoError } from './openseo';
 import { openSeoCredential } from './openseoauth';
 import { hostKey } from './hosts';
-import { brandTerms, fittedCurve, periodFor, queryPageRows, topQueries } from './queries';
+import { brandTerms, fittedCurve, periodFor, queryPageRows, topQueries, strikingQueries } from './queries';
 import { computeStriking, isBranded, normalizeUrl } from '../analytics';
 import { demoOpenSeoApi } from './demo-channels';
 
@@ -109,7 +109,7 @@ export function trackCandidates(site: SiteRow, n = 25): { query: string; positio
 	const terms = brandTerms(site);
 	const curve = fittedCurve(queryPageRows(site.id, p.start, p.end), terms);
 	const sent = new Set((db().prepare('SELECT keyword FROM oseo_tracked WHERE site_id = ?').all(site.id) as { keyword: string }[]).map((r) => r.keyword));
-	return computeStriking(topQueries(site.id, p.start, p.end, {}, 50_000).filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: 30 })
+	return computeStriking(strikingQueries(site.id, p.start, p.end).filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: 30 })
 		.filter((r) => r.query.length <= MAX_TRACKED_CHARS && !sent.has(r.query.toLowerCase()))
 		.slice(0, Math.min(TRACK_MAX, n))
 		.map((r) => ({ query: r.query, position: r.position, impressions: r.impressions, expectedGain: r.expectedGain }));

@@ -1,7 +1,7 @@
 import type { SiteRow } from './clients';
 import { volumeOf, volumesFor } from './openseolink';
 import { brandTerms, historyCoversPrevious, periodFor, topQueries } from './queries';
-import { ctrOf, isBranded, pctChange } from '../analytics';
+import { MIN_PREV_CLICKS, ctrOf, isBranded, pctChange } from '../analytics';
 import { POSITION_BUCKETS } from '../plan';
 import { quickFilter } from '../rules';
 import { matcherFor } from './groups';
@@ -21,8 +21,7 @@ export function regexOf(src: string | null): { re: RegExp | null; error: string 
 	}
 }
 
-/** Clicks a search needs in the period before for its change to count as rising or falling. */
-export const MIN_PREV_CLICKS = 5;
+export { MIN_PREV_CLICKS };
 
 /**
  * Every search of the period with the Queries tab's filters applied (country, device, brand, quick filter, keyword bucket, position
@@ -38,6 +37,9 @@ export function filteredQueries(site: SiteRow, url: URL, days: number) {
 	const bucketId = Number(url.searchParams.get('bucket')) || null;
 	const inBucket = bucketId ? matcherFor(site.id, 'bucket', bucketId) : null;
 	const pos = POSITION_BUCKETS.find((x) => x.key === url.searchParams.get('pos')) ?? null;
+	// A floor on impressions: the Overview's "where they rank" counts only searches with enough impressions to have a stable
+	// position, and its links carry that floor so the list holds the same searches as the count.
+	const minImp = Math.max(0, Math.min(1_000_000, Math.floor(Number(url.searchParams.get('minimp')) || 0)));
 	const posMin = pos ? (POSITION_BUCKETS[POSITION_BUCKETS.indexOf(pos) - 1]?.max ?? 0) : 0;
 	const inc = regexOf(url.searchParams.get('re'));
 	const exc = regexOf(url.searchParams.get('nre'));
@@ -70,6 +72,20 @@ export function filteredQueries(site: SiteRow, url: URL, days: number) {
 		.filter((r) => (!qf ? true : qf.test ? qf.test(r.query) : !!prev && !prev.has(r.query)))
 		.filter((r) => (bucketId ? !!inBucket && inBucket(r.query) : true))
 		.filter((r) => (pos ? r.position > posMin && r.position <= pos.max : true))
+		.filter((r) => r.impressions >= minImp)
 		.filter((r) => (inc.re ? inc.re.test(r.query) : true) && (exc.re ? !exc.re.test(r.query) : true));
-	return { p, all, f, b, qf, bucketId, inBucket, pos, inc, exc, terms, vol, comparable };
+	// Searches that had real clicks before and no impressions now are not rows of this period at all: listed apart, with the
+	// same brand, bucket and pattern filters, so "falling" and "the biggest loss" include a search that fell to zero.
+	const now = new Set(all.map((r) => r.query));
+	const gone =
+		prev && !qf && !pos && !minImp
+			? [...prev.values()]
+					.filter((r) => r.clicks >= MIN_PREV_CLICKS && !now.has(r.query))
+					.map((r) => ({ query: r.query, prevClicks: r.clicks, branded: isBranded(r.query, terms) }))
+					.filter((r) => (b === 'brand' ? r.branded : b === 'nonbrand' ? !r.branded : true))
+					.filter((r) => (bucketId ? !!inBucket && inBucket(r.query) : true))
+					.filter((r) => (inc.re ? inc.re.test(r.query) : true) && (exc.re ? !exc.re.test(r.query) : true))
+					.sort((x, y) => y.prevClicks - x.prevClicks)
+			: [];
+	return { p, all, gone, f, b, qf, bucketId, inBucket, pos, minImp, inc, exc, terms, vol, comparable };
 }

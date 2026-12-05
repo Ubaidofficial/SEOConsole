@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { db } from './db';
 import { config } from './config';
 import { decrypt, encrypt } from './crypto';
+import { pacificToday } from './dates';
 
 export interface SearchRow {
 	keys: string[];
@@ -254,6 +255,15 @@ export async function googleJson<T>(
 const WM = 'https://www.googleapis.com/webmasters/v3';
 const enc = encodeURIComponent;
 
+/**
+ * URL Inspection's quota is 2,000 calls a day per Search Console property (Google's documented limit). Every call counts,
+ * a repeat of the same URL and one that fails included, so each is counted here, on the Pacific day, by property.
+ */
+export const inspectionKey = (siteUrl: string, day: string) => `urlinspect:${siteUrl}:${day}`;
+function countInspection(siteUrl: string) {
+	db().prepare('INSERT INTO kv (key, value) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1').run(inspectionKey(siteUrl, pacificToday()));
+}
+
 export class RealClient implements GscClient {
 	constructor(
 		private accountId: number,
@@ -290,6 +300,7 @@ export class RealClient implements GscClient {
 		await this.call(`${WM}/sites/${enc(siteUrl)}/sitemaps/${enc(feedpath)}`, { method: 'DELETE' });
 	}
 	async inspectUrl(siteUrl: string, url: string) {
+		countInspection(siteUrl);
 		const r = await this.call<{ inspectionResult: InspectionResult }>(
 			'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',
 			{ method: 'POST', body: JSON.stringify({ inspectionUrl: url, siteUrl, languageCode: 'en-US' }) }

@@ -1,8 +1,8 @@
 import { db } from './db';
 import type { SiteRow } from './clients';
 import { addDays } from './dates';
-import { brandTerms, dailySeries, fittedCurve, historyCoversPrevious, previousGapWhy, pageTotals, periodFor, queryHistory, queryPageRows, summary, topPages, topQueries } from './queries';
-import { ctrOf, isBranded, pctChange } from '../analytics';
+import { brandTerms, dailySeries, fittedCurve, historyCoversPrevious, previousGapWhy, pageTotals, periodFor, queryHistory, siteEnd, queryPageRows, summary, topPages, topQueries } from './queries';
+import { MIN_PREV_CLICKS, ctrOf, isBranded, pctChange, pctChangeMin } from '../analytics';
 import { buildHeatmap, completeMonths, countryCannibalization, groupPages, localeReport, spansHosts, topicClusters, urlSection } from '../groups';
 import { classifyUrl, indexState, type UrlClass } from '../indexing';
 import { classifyIntent, computeMovers, INTENTS, isQuestionQuery, newAndLost, positionBands, projectClicks, trajectoryOf, weeklyTotals, type Intent, type Keyed } from '../trends';
@@ -55,7 +55,7 @@ export function trendsReport(site: Site, days: number, limit = 25) {
 			count: questions.length,
 			clickShare: qClicks ? questions.reduce((a, r) => a + r.clicks, 0) / qClicks : 0,
 			impressionShare: qImpr ? questions.reduce((a, r) => a + r.impressions, 0) / qImpr : 0,
-			rows: questions.slice(0, limit).map((r) => ({ query: r.query, clicks: r.clicks, impressions: r.impressions, ctr: ctrOf(r), position: r.position, clicksDelta: pctChange(r.clicks, prevByQuery.get(r.query)?.clicks ?? 0) }))
+			rows: questions.slice(0, limit).map((r) => ({ query: r.query, clicks: r.clicks, impressions: r.impressions, ctr: ctrOf(r), position: r.position, clicksDelta: pctChangeMin(r.clicks, prevByQuery.get(r.query)?.clicks ?? 0, MIN_PREV_CLICKS) }))
 		}
 	};
 }
@@ -65,7 +65,7 @@ const firstStored = (siteId: number) => (db().prepare('SELECT MIN(date) d FROM s
 
 /** Weekly site clicks for the last `WEEKS_HISTORY` complete weeks, a projection, and the same weeks a year earlier if stored. */
 export function forecastReport(site: Site, horizon = 8) {
-	const end = site.synced_through ?? addDays(new Date().toISOString().slice(0, 10), -2);
+	const end = siteEnd(site);
 	const start = addDays(end, -(7 * WEEKS_HISTORY) - 365);
 	const days = dailySeries(site.id, start, end, false);
 	const weekly = weeklyTotals(days, end, WEEKS_HISTORY, firstStored(site.id));
@@ -91,7 +91,7 @@ export function forecastReport(site: Site, horizon = 8) {
 
 /** Direction of the weekly clicks of the site's biggest queries over the last 12 weeks. */
 export function trajectories(site: Site, n = 15) {
-	const end = site.synced_through ?? addDays(new Date().toISOString().slice(0, 10), -2);
+	const end = siteEnd(site);
 	const p = periodFor(site, 84);
 	const first = firstStored(site.id);
 	return topQueries(site.id, p.start, end, {}, n).map((q) => {
@@ -109,7 +109,7 @@ const lastDayOf = (month: string) => { const [y, m] = month.split('-').map(Numbe
  * (and queries) that grew and fell most that month, beyond noise (the same test as the movers view).
  */
 export function monthlyReport(site: Site, months = 6, perMonth = 5) {
-	const end = site.synced_through;
+	const end = site.synced_through ? siteEnd(site) : null;
 	const first = firstStored(site.id);
 	if (!end || !first) return { months: [] as ReturnType<typeof monthRow>[], note: 'No stored history yet.' };
 	const all = completeMonths(first, end);
@@ -139,7 +139,7 @@ export function monthlyReport(site: Site, months = 6, perMonth = 5) {
  * new, still low rankings; a shrinking one is lost reach.
  */
 export function queryCountReport(site: Site, weeks = 12) {
-	const end = site.synced_through;
+	const end = site.synced_through ? siteEnd(site) : null;
 	if (!end) return { weeks: [] as { weekEnding: string; queries: number; withClicks: number; top10: number; complete: boolean }[] };
 	const n = Math.min(Math.max(weeks, 2), 52);
 	const start = addDays(end, -(7 * n) + 1);
@@ -189,7 +189,7 @@ export function groupsReport(site: Site, days: number, depth = 1) {
 }
 
 export function heatmapReport(site: Site, by: 'group' | 'page' = 'group', depth = 1) {
-	const end = site.synced_through;
+	const end = site.synced_through ? siteEnd(site) : null;
 	const first = (db().prepare('SELECT MIN(date) d FROM site_daily WHERE site_id = ?').get(site.id) as { d: string | null }).d;
 	if (!end || !first) return { months: [] as string[], rows: [] };
 	const months = completeMonths(first, end);

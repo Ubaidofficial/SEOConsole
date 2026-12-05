@@ -20,7 +20,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		days,
 		maxPages: config.linkCrawlPages,
 		crawl: r.crawl,
-		summary: { pagesCrawled: r.pagesCrawled, pagesFailed: r.pagesFailed, linksFound: r.linksFound, targets: r.targets, suggestions: r.suggestions.length, orphans: r.orphans.length },
+		summary: { pagesCrawled: r.pagesCrawled, pagesFailed: r.pagesFailed, linksFound: r.linksFound, targets: r.targets, suggestions: groups.reduce((a, g) => a + g.rows.length, 0), orphans: r.orphans.length },
 		groups,
 		onActions,
 		done: r.done,

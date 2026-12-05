@@ -133,12 +133,12 @@
 <div class="stagger mb-4 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 	{#each found as t (t.id)}
 		<button type="button" onclick={() => pick(t.id)} aria-pressed={sel?.id === t.id} aria-controls="op-list" title={t.blurb} class="card flex min-w-0 flex-col p-3 text-left transition-colors hover:border-[color:var(--link)] {sel?.id === t.id ? 'border-[color:var(--link)] ring-1 ring-[color:var(--link)]' : ''}">
-			<span class="flex items-baseline gap-2"><span class="min-w-0 text-sm leading-snug font-medium">{t.title}</span><span class="tnum ml-auto shrink-0 text-xs text-muted-foreground">{fmtInt(t.rows.length)}</span></span>
+			<span class="flex items-baseline gap-2"><span class="min-w-0 text-sm leading-snug font-medium">{t.title}</span><span class="tnum ml-auto shrink-0 text-xs text-muted-foreground" title={t.open < t.rows.length ? `${t.open} open, ${t.rows.length - t.open} done or snoozed` : undefined}>{fmtInt(t.open)}</span></span>
 			{#if t.best != null}
 				<span class="tnum mt-1.5 text-lg leading-tight font-semibold">≈ {fmtInt(Math.round(t.best))} <span class="text-xs font-normal text-muted-foreground">{t.unit}</span></span>
 				{#if family(t.unit) === 'clicks'}<span class="mt-1.5 h-1.5 w-full rounded-full bg-muted" aria-hidden="true"><span class="block h-full rounded-full" style="width:{Math.max(4, (t.best / maxClicks) * 100)}%; background:var(--chart-1)"></span></span>{:else}<span class="mt-1.5 h-1.5" aria-hidden="true"></span>{/if}
 			{:else}
-				<span class="tnum mt-1.5 text-lg leading-tight font-semibold">{fmtInt(t.rows.length)} <span class="text-xs font-normal text-muted-foreground">found</span></span>
+				<span class="tnum mt-1.5 text-lg leading-tight font-semibold">{fmtInt(t.open)} <span class="text-xs font-normal text-muted-foreground">open</span></span>
 			{/if}
 		</button>
 	{/each}

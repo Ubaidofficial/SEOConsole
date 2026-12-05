@@ -13,8 +13,15 @@ import { recentEvents } from './indexmon';
 import { updatesBetween } from './gupdates';
 import { evaluateTestCached, listTests, mainResult } from './seotests';
 import { mailConfig, parseRecipients, sendMail } from './mail';
+import { coverageMap } from '../property';
 
 const visibleSites = () => allSites().filter((s) => !['siteUnverifiedUser', 'none'].includes(s.permission));
+/** The sites a digest adds up: a URL-prefix property inside a Domain property is the same traffic again, so it is left out. */
+const digestSites = () => {
+	const v = visibleSites();
+	const covered = coverageMap(v);
+	return v.filter((s) => !covered.has(s.id));
+};
 const keyed = (rows: { query?: string; page?: string; clicks: number; impressions: number; position: number }[]): Keyed[] => rows.map((r) => ({ key: (r.query ?? r.page)!, clicks: r.clicks, impressions: r.impressions, position: r.position }));
 const lite = (xs: { key: string; change: number }[]) => xs.slice(0, 3).map((m) => ({ key: m.key, change: m.change }));
 
@@ -62,7 +69,7 @@ export function buildSiteDigest(site: SiteRow): SiteDigest {
 }
 
 /** The digest for a set of sites (all visible ones by default). */
-export function buildDigest(sites: SiteRow[] = visibleSites(), now = Date.now()): Digest {
+export function buildDigest(sites: SiteRow[] = digestSites(), now = Date.now()): Digest {
 	const digests = sites.map((s) => {
 		try {
 			return buildSiteDigest(s);
@@ -303,7 +310,7 @@ export function buildMonthSite(site: SiteRow, ym: string): MonthSite {
 	};
 }
 
-export function buildMonthlyReport(ym: string, sites: SiteRow[] = visibleSites(), now = Date.now()): MonthlyReport {
+export function buildMonthlyReport(ym: string, sites: SiteRow[] = digestSites(), now = Date.now()): MonthlyReport {
 	const ms = sites.map((s) => {
 		try {
 			return buildMonthSite(s, ym);
@@ -340,7 +347,7 @@ export async function runMonthlyReport(o: { force?: boolean; fetchImpl?: typeof 
 	// every site's data reaches the month's last day. From the 10th it goes ahead anyway, the late sites shown as not complete.
 	if (!o.force && Number(today.slice(8, 10)) < MONTHLY_WAIT_UNTIL_DAY) {
 		const end = `${ym}-${String(new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`;
-		const late = visibleSites().filter((s) => !s.synced_through || s.synced_through < end).length;
+		const late = digestSites().filter((s) => !s.synced_through || s.synced_through < end).length;
 		if (late) return { id: null, created: false, delivery: 'none', message: `Waiting for ${late} site${late === 1 ? '' : 's'} to sync through ${end}.` };
 	}
 	const report = buildMonthlyReport(ym);
