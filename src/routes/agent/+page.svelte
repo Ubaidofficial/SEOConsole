@@ -7,6 +7,7 @@
 	import { ago } from '$lib/format';
 	let { data, form } = $props();
 	let busy = $state(false);
+	const TOOL_LABEL: Record<string, string> = { run_onpage_check: 'On-page checks', read_sitemaps: 'Sitemap reads', sync_site: 'Data syncs', watch_urls: 'Watching pages', track_queries: 'Tracking searches', submit_indexnow: 'IndexNow submissions', submit_sitemap: 'Sitemap resubmits' };
 	const args = (a: Record<string, unknown>) =>
 		Object.entries(a)
 			.filter(([k]) => k !== 'site')
@@ -16,7 +17,7 @@
 
 <PageHeader page="/agent" title="Agent" lead="A daily brief for each site, written by a model from your own data. It proposes changes; you approve them.">
 	<p>Once a day per site it picks the specialists the open findings call for (Technical, Performance, Keyword, Content, AI visibility) and each writes a short brief from your data.</p>
-	<p>It changes nothing itself. A change it wants waits below until someone approves it, and then runs as that person, audited like any other change.</p>
+	<p>It changes nothing itself. A change it wants waits below until someone approves it, then runs as that person, audited like any other change. Low-risk kinds you tick under Run without asking run at once.</p>
 	<p>It uses the Ask chat's provider, so runs are billed there: at most <code>AGENT_RUNS_PER_DAY</code> runs a day and <code>AGENT_MAX_ROUNDS</code> model calls per run.</p>
 	{#snippet meta()}<StatusPill tone={data.enabled ? 'good' : 'muted'}>{data.enabled ? 'on' : 'off'}</StatusPill>{/snippet}
 	{#snippet actions()}
@@ -30,13 +31,24 @@
 	<span>Runs today: <b>{data.budget.usedToday}</b> of {data.budget.perDay}</span>
 	<span class="text-muted-foreground">Daily runs start at {String(data.budget.hourUtc).padStart(2, '0')}:00 UTC, up to {data.budget.perSite} specialists per site</span>
 	{#if data.sites.length}
-		<form method="POST" action="?/run" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }} class="ml-auto flex items-center gap-2">
+		<form method="POST" action="?/run" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }} class="ml-auto flex flex-wrap items-center gap-2">
 			<select class="input pii !h-8 !py-0 text-sm" name="siteId" aria-label="Site">{#each data.sites as s}<option value={s.id}>{s.name} · today: {s.today.join(', ')}</option>{/each}</select>
 			<select class="input !h-8 !py-0 text-sm" name="specialist" aria-label="Specialist"><option value="auto">Picked from findings</option>{#each data.specialists as sp}<option value={sp.key}>{sp.name}</option>{/each}<option value="all">All-round</option></select>
 			<button class="btn btn-sm" disabled={busy || !!data.setupProblem}><Play class="size-3.5" />{busy ? 'Writing…' : 'Run now'}</button>
 		</form>
 	{/if}
 </section>
+
+<details class="card mb-4 p-4 text-sm" open={data.autoApprove.on.length > 0}>
+	<summary class="cursor-pointer font-medium">Run without asking ({data.autoApprove.on.length ? data.autoApprove.on.length + ' on' : 'off'})</summary>
+	<p class="mt-2 text-muted-foreground">Ticked kinds of change run as soon as the agent proposes them, on that one site, and are logged below as decided by auto-approve. Only low-risk ones are offered.</p>
+	<form method="POST" action="?/autoApprove" use:enhance class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+		{#each data.autoApprove.options as t}
+			<label class="flex items-center gap-1.5"><input type="checkbox" name="tool" value={t} checked={data.autoApprove.on.includes(t)} />{TOOL_LABEL[t] ?? t}</label>
+		{/each}
+		<button class="btn btn-sm ml-auto">Save</button>
+	</form>
+</details>
 
 <h2 class="mb-2 font-medium">Waiting for you ({data.proposals.length})</h2>
 {#if data.proposals.length}

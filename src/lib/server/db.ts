@@ -1034,6 +1034,16 @@ CREATE TABLE IF NOT EXISTS agent_proposals (          -- a change the agent want
 	decided_by TEXT
 );
 CREATE INDEX IF NOT EXISTS agent_proposals_status ON agent_proposals(status, site_id);
+CREATE TABLE IF NOT EXISTS pending_verifications (    -- a site-verification token was handed out: asked again hourly until Google finds it (48 h)
+	account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+	property TEXT NOT NULL,             -- sc-domain:example.com or https://example.com/
+	method TEXT NOT NULL,               -- META | FILE | DNS_TXT | DNS_CNAME
+	created_at INTEGER NOT NULL,
+	tried_at INTEGER,
+	tries INTEGER NOT NULL DEFAULT 0,
+	last_error TEXT,
+	PRIMARY KEY (account_id, property)
+) WITHOUT ROWID;
 `;
 
 declare global {

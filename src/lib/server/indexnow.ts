@@ -144,13 +144,32 @@ export async function submitUrls(site: SiteRow, urls: string[], o: { source?: 'm
 }
 
 const CAP_PER_AUTO_RUN = 1000;
-/** Submit the URLs a sitemap read found new or changed, if the site has automatic submission on. A no-op otherwise. */
-export async function autoSubmit(site: SiteRow, changes: SitemapChanges | null, fetchImpl?: typeof fetch): Promise<SubmitResult | null> {
+/** A page that went to a 404 is reported to IndexNow once in this long, not every day it stays on the monitor's list. */
+const REMOVED_RESEND_MS = 28 * 86_400_000;
+
+/** Pages the monitor saw go to a 404 that IndexNow has not been told about in the last 28 days. */
+export function removedNotSent(site: SiteRow, now = Date.now()): string[] {
+	let removed: string[];
+	try {
+		removed = removedUrls(site);
+	} catch {
+		return []; // no monitor data yet
+	}
+	const last = db().prepare('SELECT submitted_at s FROM indexnow_urls WHERE site_id = ? AND url = ?');
+	return removed.filter((u) => ((last.get(site.id, u) as { s: number } | undefined)?.s ?? 0) < now - REMOVED_RESEND_MS);
+}
+
+/**
+ * When the site has automatic submission on: the URLs a sitemap read found new or changed, plus pages that now answer 404 (IndexNow
+ * wants removed pages reported too, so the engines drop them sooner). A no-op otherwise.
+ */
+export async function autoSubmit(site: SiteRow, changes: SitemapChanges | null, fetchImpl?: typeof fetch, now = Date.now()): Promise<SubmitResult | null> {
 	const k = getKey(site.id);
-	if (!k?.auto || !changes) return null;
-	const urls = [...changes.added, ...changes.updated].slice(0, CAP_PER_AUTO_RUN);
+	if (!k?.auto) return null;
+	const changed = changes ? [...changes.added, ...changes.updated] : [];
+	const urls = [...new Set([...changed, ...removedNotSent(site, now)])].slice(0, CAP_PER_AUTO_RUN);
 	if (!urls.length) return null;
-	return submitUrls(site, urls, { source: 'auto', fetchImpl });
+	return submitUrls(site, urls, { source: 'auto', fetchImpl, now });
 }
 
 /** Sitemap URLs whose date is within the last `days` days: a quick "tell them what I have been publishing". */

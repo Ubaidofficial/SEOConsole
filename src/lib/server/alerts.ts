@@ -1,5 +1,5 @@
 import { db, audit } from './db';
-import { config } from './config';
+import { config, env } from './config';
 import { displayName, getSite, type SiteRow } from './clients';
 import { dailySeries, fillDays, historyCoversPrevious, pageHistory, periodFor, queryHistory, summary, topPages, topQueries, allSites, type DayRow } from './queries';
 import { postWebhook, webhook, type WebhookFormat } from './digest';
@@ -337,6 +337,24 @@ export function sitesWithoutAccess(): number[] {
 	return (db().prepare(`SELECT id FROM sites WHERE deleted_at IS NULL AND hidden = 0 AND permission IN (${NO_ACCESS.map(() => '?').join(',')})`).all(...NO_ACCESS) as { id: number }[]).map((r) => r.id);
 }
 
+/** Days a good-news alert stays open before it closes by itself (ALERT_GOOD_NEWS_DAYS, default 7; 0 keeps them open). */
+export const goodNewsDays = () => {
+	const n = Number(env('ALERT_GOOD_NEWS_DAYS', '7'));
+	return Number.isFinite(n) && n >= 0 ? Math.min(365, Math.floor(n)) : 7;
+};
+
+/**
+ * Good news needs no action, so it should not sit on the open list until someone closes it: after goodNewsDays() it is marked
+ * resolved by "auto". Like a person's resolve, the rule stays quiet until its condition ends and starts again. Problems are never closed here.
+ */
+export function closeOldGoodNews(now = Date.now()): number {
+	const days = goodNewsDays();
+	if (!days) return 0;
+	const n = db().prepare("UPDATE alert_events SET status = 'resolved', closed_at = ?, closed_by = ? WHERE status = 'open' AND positive = 1 AND opened_at < ?").run(now, `auto (good news, ${days} days)`, now - days * 86_400_000).changes;
+	if (n) audit('alerts.auto_closed', { detail: `${n} good-news alert(s) open over ${days} days` });
+	return n;
+}
+
 /** Check every rule of every site (or of one site), then announce the alerts that just opened. */
 export async function runAlertRules(o: { siteIds?: number[]; fetchImpl?: typeof fetch; now?: number } = {}): Promise<{ opened: number; checked: number; delivered: number }> {
 	const now = o.now ?? Date.now();
@@ -353,6 +371,7 @@ export async function runAlertRules(o: { siteIds?: number[]; fetchImpl?: typeof 
 			}
 		}
 	}
+	if (!o.siteIds) closeOldGoodNews(now);
 	const delivered = await deliverPending(o.fetchImpl, now);
 	return { opened, checked, delivered };
 }

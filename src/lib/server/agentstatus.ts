@@ -12,6 +12,24 @@ const KV_ON = 'agent_enabled';
 export const agentEnabled = () => (db().prepare('SELECT value FROM kv WHERE key = ?').get(KV_ON) as { value: string } | undefined)?.value === '1';
 export const setAgentEnabled = (on: boolean) => void db().prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(KV_ON, on ? '1' : '0');
 
+/**
+ * Proposals the owner lets run without a click: only tools that are cheap, reversible or merely nudge a search engine. Changing
+ * settings (set_automation), closing alerts or findings, and anything spending the Indexing API or URL Inspection quota always wait.
+ */
+export const AUTO_APPROVABLE = ['run_onpage_check', 'read_sitemaps', 'sync_site', 'watch_urls', 'track_queries', 'submit_indexnow', 'submit_sitemap'] as const;
+export type AutoApprovable = (typeof AUTO_APPROVABLE)[number];
+const KV_AUTO = 'agent_auto_approve';
+/** The tools whose proposals run as soon as the agent makes them. Empty (everything waits for a person) until the owner picks some. */
+export function autoApproved(): Set<string> {
+	try {
+		const v = JSON.parse((db().prepare('SELECT value FROM kv WHERE key = ?').get(KV_AUTO) as { value: string } | undefined)?.value ?? '[]');
+		return new Set((Array.isArray(v) ? v : []).filter((t): t is string => (AUTO_APPROVABLE as readonly string[]).includes(t)));
+	} catch {
+		return new Set();
+	}
+}
+export const setAutoApproved = (tools: string[]) => void db().prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(KV_AUTO, JSON.stringify(tools.filter((t) => (AUTO_APPROVABLE as readonly string[]).includes(t))));
+
 const intEnv = (name: string, def: number, min: number, max: number) => {
 	const n = Number(env(name, String(def)));
 	return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : def;

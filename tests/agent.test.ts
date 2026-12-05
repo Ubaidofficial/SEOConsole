@@ -9,7 +9,8 @@ import { agentTools, decideProposal, dueSites, listProposals, listRuns, MAX_PROP
 import { toolCatalog } from '../src/lib/server/mcp';
 import type { ModelCall } from '../src/lib/server/chat';
 import type { CurrentUser } from '../src/lib/server/roles';
-import { agentStatus } from '../src/lib/server/agentstatus';
+import { agentStatus, autoApproved, setAutoApproved } from '../src/lib/server/agentstatus';
+import { listTracked } from '../src/lib/server/ranktrack';
 
 const owner: CurrentUser = { id: null, email: null, name: 'Owner', role: 'owner', siteIds: null };
 const viewer: CurrentUser = { id: 7, email: 'v@example.com', name: 'Viewer', role: 'viewer', siteIds: null };
@@ -103,6 +104,31 @@ describe('approving', () => {
 		const other = listProposals(null)[0];
 		expect((await decideProposal(owner, other.id, false)).ok).toBe(true);
 		expect(listProposals(null, 'all').find((x) => x.id === other.id)!.status).toBe('declined');
+	});
+});
+
+describe('run without asking', () => {
+	it('only low-risk tools can be picked; a picked one runs at once on its site, the rest still wait', async () => {
+		setAutoApproved(['track_queries', 'set_automation', 'mark_action']);
+		expect([...autoApproved()]).toEqual(['track_queries']); // settings and closing findings always wait
+		const key = actionsFor(getSite(1)!)[0].key;
+		const { call, seen } = scripted([
+			() => ({ stop_reason: 'tool_use', content: [
+				{ type: 'tool_use', id: 'a1', name: 'track_queries', input: { site: '2', add: ['auto approved query'], reason: 'Rising search.' } },
+				{ type: 'tool_use', id: 'a2', name: 'mark_action', input: { site: '1', key, state: 'done', reason: 'Fixed.' } }
+			] }),
+			() => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Brief.' }] })
+		]);
+		const before = listProposals(null).length;
+		expect((await runAgent(1, { call })).proposals).toBe(2);
+		expect(JSON.stringify(seen[1].messages)).toContain('auto-approved');
+		// it ran on the run's own site, not the one the model wrote
+		expect(listTracked(1).some((q) => q.query === 'auto approved query')).toBe(true);
+		const done = listProposals(null, 'all').find((p) => p.tool === 'track_queries')!;
+		expect(done).toMatchObject({ status: 'done', decidedBy: 'auto-approve' });
+		expect(listProposals(null).length).toBe(before + 1); // mark_action still waits for a person
+		setAutoApproved([]);
+		expect(autoApproved().size).toBe(0);
 	});
 });
 

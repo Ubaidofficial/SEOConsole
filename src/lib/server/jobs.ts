@@ -18,12 +18,14 @@ import { runAlertRules } from './alerts';
 import { deleteExpiredSites } from './duplicates';
 import { actionsFor, evaluateAllOutcomes } from './actions';
 import { runContractChecks } from './contracts';
-import { checkUrls, staleNoindexPages } from './onpage';
+import { checkUrls, staleNoindexPages, weeklyOnPagePages } from './onpage';
 import { getSite } from './clients';
 import { importGoogleUpdates, lastUpdatesCheck } from './gupdates';
 import { syncSitemapUrls } from './sitemapcov';
 import { logSitemapChanges } from './autolog';
-import { autoSubmit } from './indexnow';
+import { autoSubmit, getKey as indexNowKey, hostStatuses, verifyHost } from './indexnow';
+import { linkHealthFor, verifyLinkTargets } from './linkhealth';
+import { retryPendingVerifications, verificationRetryDue } from './siteverify';
 import { crawlLinks, RECRAWL_MS } from './internallinks';
 import { robotsCheckDue, runRobotsCheck } from './robotswatch';
 import { aiVisDue, runDue as runAiVis } from './aivis';
@@ -272,6 +274,9 @@ export function schedulerTick() {
 	if (!process.env.VITEST) enqueue('agent', async () => { const a = await import('./agent'); if (a.dueSites().length) await a.runDueAgents(); });
 	// Live API checks (src/lib/server/contracts.ts): one small read per API a day, to notice a renamed or missing field early.
 	if (!process.env.VITEST && !config.demo && kvOlderThan('contracts_checked', 20 * 3600_000)) enqueue('contracts', async () => void (await runContractChecks()));
+	// Site-ownership tokens handed out on the Accounts page (or over MCP): Google is asked again hourly for 48 h, so a token placed
+	// later verifies and adds the site without anyone coming back to press Verify.
+	if (!process.env.VITEST && verificationRetryDue()) enqueue('verify-retry', () => retryPendingVerifications());
 	// Google's list of ranking updates changes a few times a year: a daily look is plenty, and a failure just waits for tomorrow.
 	if (!process.env.VITEST && Date.now() - (lastUpdatesCheck() ?? 0) > 20 * 3600_000) void importGoogleUpdates();
 	const sites = d
@@ -314,6 +319,23 @@ export function schedulerTick() {
 			// The internal-link crawl fetches up to LINK_CRAWL_PAGES of the site's pages: once a week (a site with no data yet is retried).
 			const lc = d.prepare('SELECT finished_at f, pages n FROM link_crawls WHERE site_id = ?').get(s.id) as { f: number | null; n: number } | undefined;
 			if (!lc || !lc.n || Date.now() - (lc.f ?? 0) > RECRAWL_MS) enqueueLinkCrawl(s.id);
+			// Link targets the crawl did not fetch, up to VERIFY_MAX a day, so broken links show up without pressing "Check".
+			else if (kvOlderThan(`links_verify:${s.id}`, 20 * 3600_000))
+				enqueue(`links-verify:${s.id}`, async () => {
+					const site = getSite(s.id);
+					if (site && linkHealthFor(site).unchecked.length) await verifyLinkTargets(s.id);
+				});
+			// The top 15 pages' on-page check, each page at most once a week (one checked by hand in the meantime is skipped).
+			if (kvOlderThan(`onpage_weekly:${s.id}`, 20 * 3600_000)) {
+				const urls = weeklyOnPagePages(s.id);
+				if (urls.length) enqueue(`onpage-weekly:${s.id}`, () => checkUrls(s.id, urls));
+			}
+			// IndexNow key files not found yet are looked for again once a day: a key uploaded later starts working by itself.
+			if (indexNowKey(s.id) && kvOlderThan(`indexnow_verify:${s.id}`, 20 * 3600_000))
+				enqueue(`indexnow-verify:${s.id}`, async () => {
+					const site = getSite(s.id);
+					if (site) for (const h of hostStatuses(site).filter((x) => !x.ok)) await verifyHost(site, h.host);
+				});
 		}
 	}
 	const links = d

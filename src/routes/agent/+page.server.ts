@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { agentEnabled, agentHourUtc, agentMaxRounds, agentRunsPerDay, decideProposal, listProposals, listRuns, runAgent, runsToday, setAgentEnabled, SPECIALISTS, specialistOf, specialistsFor, specialistsPerSite } from '$lib/server/agent';
+import { AUTO_APPROVABLE, autoApproved, setAutoApproved, agentEnabled, agentHourUtc, agentMaxRounds, agentRunsPerDay, decideProposal, listProposals, listRuns, runAgent, runsToday, setAgentEnabled, SPECIALISTS, specialistOf, specialistsFor, specialistsPerSite } from '$lib/server/agent';
 import { chatSetupProblem } from '$lib/server/chatconfig';
 import { allSites } from '$lib/server/queries';
 import { displayName } from '$lib/server/clients';
@@ -13,6 +13,7 @@ export const load: PageServerLoad = ({ locals }) => {
 	const scope = user.siteIds;
 	return {
 		enabled: agentEnabled(),
+		autoApprove: { options: [...AUTO_APPROVABLE], on: [...autoApproved()] },
 		setupProblem: chatSetupProblem(),
 		budget: { perDay: agentRunsPerDay(), usedToday: runsToday(), maxRounds: agentMaxRounds(), hourUtc: agentHourUtc(), perSite: specialistsPerSite() },
 		specialists: SPECIALISTS.map((x) => ({ key: x.key, name: x.name, focus: x.focus.split('.')[0] })),
@@ -47,6 +48,13 @@ export const actions: Actions = {
 			done.push(k ? specialistOf(k)!.name : 'All-round');
 		}
 		return { ok: `${done.join(' and ')} brief${done.length > 1 ? 's' : ''} written${proposals ? `, with ${proposals} proposal(s) to review` : ''}.` };
+	},
+	/** Which low-risk proposals run as soon as the agent makes them (only tools in AUTO_APPROVABLE can be picked). */
+	autoApprove: async ({ request }) => {
+		const picked = (await request.formData()).getAll('tool').map(String).filter((t) => (AUTO_APPROVABLE as readonly string[]).includes(t));
+		setAutoApproved(picked);
+		audit('agent.auto_approve', { detail: picked.length ? picked.join(', ') : 'none' });
+		return { ok: picked.length ? `These now run without a click: ${picked.join(', ')}.` : 'Every proposal waits for a person again.' };
 	},
 	approve: async ({ request, locals }) => {
 		const r = await decideProposal(locals.user!, intParam((await request.formData()).get('id')), true);
