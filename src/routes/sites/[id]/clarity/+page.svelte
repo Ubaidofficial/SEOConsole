@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DayBars from '$lib/components/viz/DayBars.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { fmtInt, ago } from '$lib/format';
@@ -65,6 +66,13 @@
 	</div>
 	<p class="mb-4 text-xs text-muted-foreground">Recordings and heatmaps are in Clarity (<a class="underline" href={data.clarityUrl} target="_blank" rel="noopener noreferrer">open it</a>): filter Recordings by <b>Visited URL</b> to watch one page.</p>
 
+	{#if data.history.length > 1}
+		<section class="card mb-4 p-4" aria-labelledby="cl-hist-h">
+			<h2 id="cl-hist-h" class="mb-2 text-sm font-medium">Sessions per stored snapshot <span class="font-normal text-muted-foreground">· last {data.history.length}, kept by SEOConsole since Clarity shows only 1 to 3 days</span></h2>
+			<DayBars days={data.history.map((h) => h.day)} unit="sessions" series={[{ label: 'Sessions', color: 'var(--chart-1)', values: data.history.map((h) => h.sessions) }, { label: 'Bot sessions', color: 'color-mix(in oklab, var(--muted-foreground) 45%, transparent)', values: data.history.map((h) => h.botSessions) }]} />
+		</section>
+	{/if}
+
 	<SectionTabs bind:value={view} label="Clarity details" tabs={[
 		{ id: 'pages', label: 'Pages to watch', count: data.frustrated.length || null },
 		{ id: 'channel', label: 'By channel' },
@@ -108,11 +116,6 @@
 		{/if}
 	{:else}
 		<p class="mb-3 text-xs text-muted-foreground">Every metric as Clarity's API returns it, for checking a number against Clarity itself.</p>
-		{#if data.history.length > 1}
-			<div class="card mb-3 p-3"><div class="mb-1 text-sm font-medium">Sessions per stored day</div>
-				<div class="tnum flex gap-4 overflow-x-auto text-xs">{#each data.history as h}<div><div class="text-muted-foreground">{h.day.slice(5)}</div><div class="font-medium">{fmtInt(h.sessions)}</div></div>{/each}</div>
-			</div>
-		{/if}
 		{#each sections as [title, snap]}
 			{#if snap}
 				<details class="card mb-3">

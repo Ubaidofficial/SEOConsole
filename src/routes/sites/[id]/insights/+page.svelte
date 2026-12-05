@@ -12,7 +12,8 @@
 
 	let { data } = $props();
 	const base = $derived(`/sites/${page.params.id}`);
-	const days = $derived(page.url.searchParams.get('days') ?? '28');
+	/** the period to open each tab with: a start date (`from`) when the page has one, the number of days otherwise */
+	const pq = $derived(page.url.searchParams.get('from') ? `from=${encodeURIComponent(page.url.searchParams.get('from')!)}` : `days=${page.url.searchParams.get('days') ?? '28'}`);
 	/** One line each, short enough for a card (the tab's longer description is its hover text). */
 	const SHORT: Record<string, string> = {
 		'/quickwins': 'The easiest edits first',
@@ -59,7 +60,7 @@
 		...counted.slice(0, 5).map((t, i) => ({ label: labelOf(t), value: data.byTab[t].findings, color: SHARE_COLORS[i] })),
 		...(counted.length > 5 ? [{ label: 'Other reports', value: counted.slice(5).reduce((a, t) => a + data.byTab[t].findings, 0), color: 'var(--muted-foreground)' }] : [])
 	]);
-	const gains = $derived(allPaths.filter((t) => t !== '/quickwins' && data.byTab[t]?.best).map((t) => ({ label: labelOf(t), value: data.byTab[t].best!, href: `${base}${t}?days=${days}`, note: `${data.byTab[t].findings} finding${data.byTab[t].findings === 1 ? '' : 's'}` })));
+	const gains = $derived(allPaths.filter((t) => t !== '/quickwins' && data.byTab[t]?.best).map((t) => ({ label: labelOf(t), value: data.byTab[t].best!, href: `${base}${t}?${pq}`, note: `${data.byTab[t].findings} finding${data.byTab[t].findings === 1 ? '' : 's'}` })));
 	const maxBest = $derived(Math.max(1, ...allPaths.map((t) => data.byTab[t]?.best ?? 0)));
 	/** The report whose largest finding is worth the most (the top bar of the gains chart). */
 	const top = $derived(gains.reduce<(typeof gains)[number] | null>((b, g) => (g.value > (b?.value ?? 0) ? g : b), null));
@@ -81,7 +82,7 @@
 	<h3 class="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Saved</h3>
 	<div class="card mb-6 divide-y" style="border-color:var(--border)">
 		{#each data.views as v (v.id)}
-			<a class="flex items-center gap-3 px-4 py-2.5 hover:bg-accent/50" href="{base}{v.tab}?{v.params}&days={days}">
+			<a class="flex items-center gap-3 px-4 py-2.5 hover:bg-accent/50" href="{base}{v.tab}?{v.params}&{pq}">
 				<span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Bookmark class="size-3.5" /></span>
 				<span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">{v.name}</span><span class="block text-xs text-muted-foreground">{labelOf(v.tab)} · saved {new Date(v.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></span>
 			</a>
@@ -112,7 +113,7 @@
 				{@const Icon = TAB_ICON[t]}
 				{@const [big, line] = headline(t)}
 				{@const c = data.byTab[t]}
-				<a href="{base}{t}?days={days}" title={aboutOf(t)} class="card group flex flex-col p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30">
+				<a href="{base}{t}?{pq}" title={aboutOf(t)} class="card group flex flex-col p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30">
 					<div class="flex items-center gap-2.5">
 						{#if Icon}<span class="ibadge ibadge-sm tone-{TAB_TONE[caption]}" aria-hidden="true"><Icon class="size-3.5" /></span>{/if}
 						<span class="truncate text-sm font-medium">{labelOf(t)}</span>
@@ -129,7 +130,7 @@
 		<div class="mb-7 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
 			{#each quiet as t}
 				{@const Icon = TAB_ICON[t]}
-				<a href="{base}{t}?days={days}" title={aboutOf(t)} class="flex items-center gap-2.5 rounded-lg border border-dashed px-3 py-2 transition-colors hover:border-solid hover:bg-card">
+				<a href="{base}{t}?{pq}" title={aboutOf(t)} class="flex items-center gap-2.5 rounded-lg border border-dashed px-3 py-2 transition-colors hover:border-solid hover:bg-card">
 					{#if Icon}<span class="ibadge ibadge-sm tone-gray" aria-hidden="true"><Icon class="size-3.5" /></span>{/if}
 					<span class="min-w-0"><span class="block truncate text-sm">{labelOf(t)}</span><span class="block truncate text-[11px] text-muted-foreground">{SHORT[t] ?? 'Nothing flagged right now'}</span></span>
 				</a>

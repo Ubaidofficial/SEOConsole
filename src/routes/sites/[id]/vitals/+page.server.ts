@@ -20,7 +20,11 @@ export const load: PageServerLoad = async ({ params }) => {
 				has: true as const,
 				origin: r.origin,
 				date: r.date,
-				metrics: VITALS.map((v) => ({ ...v, value: r[v.key], rating: rate(v.key, r[v.key]), goodShare: good[v.key] ?? null }))
+				// each metric's daily snapshots for this device, oldest first (the last 90), drawn as a small line under the value
+				metrics: VITALS.map((v) => {
+					const days = history.filter((h) => h.form_factor === ff && h[v.key] != null).slice(-90);
+					return { ...v, value: r[v.key], rating: rate(v.key, r[v.key]), goodShare: good[v.key] ?? null, trend: days.map((h) => h[v.key] as number), since: days[0]?.date ?? null };
+				})
 			};
 		})
 	};

@@ -18,6 +18,8 @@
 	import { enhance } from '$app/forms';
 	import { ago, fmtCompact, fmtInt } from '$lib/format';
 	let { data, form } = $props();
+	/** Export CSV keeps this page's filters and its period (`days` or `from`), so the download holds what the table holds. */
+	const exportQuery = (dim: string) => { const u = new URLSearchParams(page.url.searchParams); u.set('dim', dim); if (!u.has('from')) u.set('days', String(data.days)); return u.toString(); };
 	let fetching = $state(false);
 	let open = $state<string | null>(null);
 	let history = $state<any[]>([]);
@@ -112,7 +114,7 @@
 </script>
 
 <PageHeader tab="/queries" title="Queries" lead="Every search you were shown for, with quick filters, keyword buckets and saved views. Click a row for its full history.">
-	{#snippet actions()}<a class="btn btn-sm" href="/sites/{page.params.id}/export?dim=query&days={page.url.searchParams.get('days') ?? 28}"><Download class="size-3.5" />Export CSV</a>{/snippet}
+	{#snippet actions()}<a class="btn btn-sm" href="/sites/{page.params.id}/export?{exportQuery('query')}"><Download class="size-3.5" />Export CSV</a>{/snippet}
 </PageHeader>
 {#if data.rows.length}
 	{#if !data.comparable}

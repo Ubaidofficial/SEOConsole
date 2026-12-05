@@ -66,7 +66,7 @@ export function judge(before: number, after: number, siteBefore: number, siteAft
 }
 
 /** Called when a finding is marked done: store its baseline. Marking it done again the same data day changes nothing. */
-export function recordDone(site: Pick<SiteRow, 'id' | 'synced_through'>, key: string, item: Pick<ActionItem, 'type' | 'title' | 'impact' | 'confidence'> | undefined, now = Date.now()) {
+export function recordDone(site: Pick<SiteRow, 'id' | 'synced_through'>, key: string, item: (Pick<ActionItem, 'type' | 'title' | 'impact'> & { confidence: ActionItem['confidence'] | null }) | undefined, now = Date.now()) {
 	const day0 = siteEnd(site);
 	const scope = scopeOfKey(key);
 	const start = addDays(day0, -(OUTCOME_DAYS - 1));

@@ -45,5 +45,16 @@ export const GET: RequestHandler = ({ params, url }) => {
 		const from = addDays(end, -(Math.min(480, Number(url.searchParams.get('period')) || 28) - 1));
 		return json(db().prepare('SELECT query, SUM(clicks) clicks, SUM(impressions) impressions, SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0) position FROM sa_rows WHERE site_id = ? AND page = ? AND date BETWEEN ? AND ? GROUP BY query ORDER BY impressions DESC LIMIT 10').all(site.id, value, from, end));
 	}
+	if (kind === 'lost') {
+		// the searches one page lost between two windows (the Decay tab's row detail), the biggest loss first
+		const d = (k: string) => { const v = url.searchParams.get(k) ?? ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null; };
+		const [s, e, bs, be] = [d('start'), d('end'), d('bstart'), d('bend')];
+		if (!s || !e || !bs || !be) return json([], { status: 400 });
+		return json(db().prepare(`SELECT query, SUM(CASE WHEN date BETWEEN @s AND @e THEN clicks ELSE 0 END) clicks, SUM(CASE WHEN date BETWEEN @bs AND @be THEN clicks ELSE 0 END) before,
+			SUM(CASE WHEN date BETWEEN @bs AND @be THEN clicks ELSE 0 END) - SUM(CASE WHEN date BETWEEN @s AND @e THEN clicks ELSE 0 END) lost,
+			SUM(CASE WHEN date BETWEEN @s AND @e THEN position * impressions END) * 1.0 / NULLIF(SUM(CASE WHEN date BETWEEN @s AND @e THEN impressions END), 0) position,
+			SUM(CASE WHEN date BETWEEN @bs AND @be THEN position * impressions END) * 1.0 / NULLIF(SUM(CASE WHEN date BETWEEN @bs AND @be THEN impressions END), 0) positionBefore
+			FROM sa_rows WHERE site_id = @site AND page = @page AND (date BETWEEN @s AND @e OR date BETWEEN @bs AND @be) GROUP BY query HAVING lost > 0 ORDER BY lost DESC LIMIT 10`).all({ s, e, bs, be, site: site.id, page: value }));
+	}
 	return json(fillDays(kind === 'page' ? pageHistory(site.id, value, start, end) : queryHistory(site.id, value, start, end), start, end));
 };

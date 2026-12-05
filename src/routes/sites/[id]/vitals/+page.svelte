@@ -6,6 +6,7 @@
 	import { fmtPct } from '$lib/format';
 	import { fmtVital, type Rating } from '$lib/vitals';
 	import { privacy } from '$lib/privacy.svelte';
+	import KpiSpark from '$lib/components/viz/KpiSpark.svelte';
 
 	let { data } = $props();
 	const tone: Record<Rating, string> = { good: 'text-good', 'needs-improvement': 'text-warn', poor: 'text-bad' };
@@ -50,6 +51,12 @@
 								</div>
 								{#if m.goodShare != null}
 									<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full {m.rating ? bar[m.rating] : 'bg-foreground/60'}" style="width:{Math.max(2, m.goodShare * 100)}%"></div></div>
+								{/if}
+								{#if m.trend.length >= 2}
+									<div class="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+										<div class="min-w-0 flex-1"><KpiSpark values={m.trend} height={20} color={m.rating === 'poor' ? 'var(--bad)' : m.rating === 'needs-improvement' ? 'var(--warn)' : 'var(--good)'} label="{m.name} by day since {m.since}: higher is slower" /></div>
+										<span class="tnum shrink-0">{fmtVital(m.key, m.trend[0])} → {fmtVital(m.key, m.trend.at(-1)!)} since {m.since}</span>
+									</div>
 								{/if}
 							</div>
 						{/each}

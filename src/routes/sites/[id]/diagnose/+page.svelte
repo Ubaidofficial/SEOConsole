@@ -12,7 +12,10 @@
 	import type { Icon } from '$lib/icons';
 	import { CAUSE_ADVICE, CAUSE_LABEL, type Cause } from '$lib/diagnose';
 	import { fmtInt, fmtSigned } from '$lib/format';
+	import { page } from '$app/state';
 	let { data } = $props();
+	/** the period this diagnosis covers, carried to the tab a step links to */
+	const periodQ = $derived(page.url.searchParams.get('from') ? `from=${encodeURIComponent(page.url.searchParams.get('from')!)}` : `days=${data.days}`);
 	const d = $derived(data.d);
 	const tone: Record<string, string> = { ok: 'tone-green', check: 'tone-red', wait: 'tone-amber', info: 'tone-blue' };
 	const mark: Record<string, string> = { ok: 'OK', check: 'Look here', wait: 'Wait', info: 'Note' };
@@ -113,7 +116,7 @@
 								{#if a.short}<span class="mt-1 flex flex-wrap items-center gap-1.5"><span class="pill {pillTone[s.status] ?? 'pill-muted'}">{a.short}</span></span>{/if}
 								<span class="pii mt-1 text-xs text-muted-foreground {a.short ? 'hidden group-open:block' : 'line-clamp-1 group-open:line-clamp-none'}">{a.short ? a.rest : s.detail}</span>
 							{/each}
-							{#if s.link}<a class="mt-1.5 inline-flex text-xs font-medium text-primary underline-offset-2 hover:underline" href="/sites/{data.site.id}{s.link.tab}">{s.link.label} →</a>{/if}
+							{#if s.link}<a class="mt-1.5 inline-flex text-xs font-medium text-primary underline-offset-2 hover:underline" href="/sites/{data.site.id}{s.link.tab}{s.link.tab.includes('?') ? '&' : '?'}{periodQ}">{s.link.label} →</a>{/if}
 						</span>
 					</summary>
 				</details>

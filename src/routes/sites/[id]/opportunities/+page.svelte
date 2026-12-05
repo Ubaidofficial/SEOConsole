@@ -63,10 +63,14 @@
 		...tables
 	].map((t) => {
 		const missing = !!t.src && h.sources[t.src as keyof typeof h.sources] !== 'ok';
-		const best = !missing && t.rows.length && GAIN_KEYS.has(t.sort) ? Math.max(...t.rows.map((r) => Number(r[t.sort]) || 0)) : null;
-		return { ...t, missing, best, unit: UNIT[t.sort] ?? '' };
+		// rows already marked Done or Snoozed do not count towards the headline or the tile's biggest item
+		const open = t.rows.filter((r) => !r.state);
+		const best = !missing && open.length && GAIN_KEYS.has(t.sort) ? Math.max(...open.map((r) => Number(r[t.sort]) || 0)) : null;
+		return { ...t, missing, best, open: open.length, unit: UNIT[t.sort] ?? '' };
 	}));
 	const found = $derived(sections.filter((t) => !t.missing && t.rows.length));
+	/** kinds with something not yet marked Done or Snoozed */
+	const live = $derived(found.filter((t) => t.open > 0));
 	const none = $derived(sections.filter((t) => !t.missing && !t.rows.length));
 	const needs = $derived(sections.filter((t) => t.missing));
 	/** Tiles counted in clicks share one bar scale; engaged visits and key events are not comparable with them, so they get no bar. */
@@ -102,10 +106,12 @@
 	{/snippet}
 </PageHeader>
 
-{#if found.length}
+{#if live.length}
 	<Verdict tone="warn">
-		<b class="tnum">{found.length}</b> kind{found.length === 1 ? '' : 's'} of opportunity found{#if topKind}; the biggest is in <button type="button" class="cursor-pointer underline underline-offset-2" onclick={() => pick(topKind.id)}>{topKind.title}</button>, <span class="tnum">≈ {fmtInt(Math.round(topKind.best!))}</span> {topKind.unit}{/if}.
+		<b class="tnum">{live.length}</b> kind{live.length === 1 ? '' : 's'} of opportunity found{#if topKind}; the biggest is in <button type="button" class="cursor-pointer underline underline-offset-2" onclick={() => pick(topKind.id)}>{topKind.title}</button>, <span class="tnum">≈ {fmtInt(Math.round(topKind.best!))}</span> {topKind.unit}{/if}.
 	</Verdict>
+{:else if found.length}
+	<Verdict tone="good" text="Everything listed here is marked done or snoozed." detail="Items come back on the Actions list if still detected later." />
 {/if}
 
 <div class="mb-4 grid grid-cols-1 gap-3 xl:grid-cols-5">

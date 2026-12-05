@@ -183,10 +183,10 @@ export function diagnose(i: DiagnoseInput): Diagnosis {
 	}
 	if (causes.length) {
 		const c = causes[0];
-		steps.push({ n: 4, question: 'Which searches lost the most, and why?', status: 'info', detail: `${c.rows} search${c.rows === 1 ? '' : 'es'} (${c.clicks} clicks) match "${CAUSE_LABEL[c.cause]}": ${CAUSE_ADVICE[c.cause]}${causes[1] ? ` Next: ${causes[1].rows} search${causes[1].rows === 1 ? '' : 'es'} (${causes[1].clicks} clicks), "${CAUSE_LABEL[causes[1].cause]}".` : ''}` });
+		steps.push({ n: 4, question: 'Which searches lost the most, and why?', status: 'info', detail: `${c.rows} search${c.rows === 1 ? '' : 'es'} (${c.clicks} clicks) match "${CAUSE_LABEL[c.cause]}": ${CAUSE_ADVICE[c.cause]}${causes[1] ? ` Next: ${causes[1].rows} search${causes[1].rows === 1 ? '' : 'es'} (${causes[1].clicks} clicks), "${CAUSE_LABEL[causes[1].cause]}".` : ''}`, link: { tab: '/queries', label: 'See the searches' } });
 	}
 	if (lostPages.length) {
-		steps.push({ n: 5, question: 'A few pages, or the whole site?', status: 'info', detail: concentrated ? `A few pages: the top ${top.length} account for ${Math.round(topShare * 100)}% of the lost clicks. Start with those.` : `Broad: the top ${top.length} pages are only ${Math.round(topShare * 100)}% of the lost clicks, so it is not one bad page. Look at what is shared (a section, a template) or at demand.` });
+		steps.push({ n: 5, question: 'A few pages, or the whole site?', status: 'info', detail: concentrated ? `A few pages: the top ${top.length} account for ${Math.round(topShare * 100)}% of the lost clicks. Start with those.` : `Broad: the top ${top.length} pages are only ${Math.round(topShare * 100)}% of the lost clicks, so it is not one bad page. Look at what is shared (a section, a template) or at demand.`, link: { tab: '/decay', label: 'See the pages that lost clicks' } });
 	}
 	if (brand.share >= 0.3 && brand.lost >= 3) {
 		steps.push({ n: 6, question: 'Is it searches for your own name?', status: 'info', detail: `${Math.round(brand.share * 100)}% of the lost query clicks are brand searches (${brand.lost} clicks). These are searches for your own name: check brand demand, and that your site still ranks first for its name, before blaming rankings in general.` });

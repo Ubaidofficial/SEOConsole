@@ -553,7 +553,11 @@ export function cachedBlocking(days = 28): Map<number, { n: number; top: string 
 }
 export const actionStates = (siteId: number) => new Map((db().prepare('SELECT key, state, until FROM action_state WHERE site_id = ?').all(siteId) as { key: string; state: string; until: number }[]).map((r) => [r.key, { state: r.state, until: r.until }]));
 
-export function setActionState(siteId: number, key: string, state: 'done' | 'snoozed' | 'open') {
+/**
+ * `label`: the finding's title as the page that marked it shows it, used for the outcome and the change log when the
+ * finding is not in the current Actions list (a findings page can list more than the queue keeps), instead of the raw key.
+ */
+export function setActionState(siteId: number, key: string, state: 'done' | 'snoozed' | 'open', label?: string | null) {
 	if (state !== 'done') forgetPending(siteId, key);
 	if (state === 'open') return void db().prepare('DELETE FROM action_state WHERE site_id = ? AND key = ?').run(siteId, key);
 	const until = Date.now() + (state === 'done' ? DONE_DAYS : SNOOZE_DAYS) * 86_400_000;
@@ -562,7 +566,9 @@ export function setActionState(siteId: number, key: string, state: 'done' | 'sno
 	if (state === 'done') {
 		try {
 			const site = allSites({ includeHidden: true }).find((s) => s.id === siteId);
-			const item = site ? actionsFor(site).find((a) => a.key === key) : undefined;
+			const found = site ? actionsFor(site).find((a) => a.key === key) : undefined;
+			const name = label?.trim().slice(0, 300) || null;
+			const item = found ?? (name ? { type: key.split(':')[0] as ActionItem['type'], title: name, impact: null, confidence: null } : undefined);
 			if (site) recordDone(site, key, item);
 			if (site) testFromDone(site, key, item?.title);
 		} catch {
