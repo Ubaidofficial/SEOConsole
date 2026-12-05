@@ -130,6 +130,15 @@
 				<p class="mt-1">Google's own wording. “Crawled, currently not indexed” usually means quality or duplication; “Discovered, currently not indexed” usually means crawl budget or weak internal links; a “duplicate / canonical” reason means another URL was chosen instead.</p>
 			</details>
 		{:else}<p class="text-sm text-muted-foreground">No non-indexed URLs among those inspected.</p>{/if}
+		{#if data.summary.notIndexed.length}
+			<details class="mt-3 text-xs" id="not-indexed"><summary class="cursor-pointer select-none font-medium">Which pages <span class="tnum font-normal text-muted-foreground">· {fmtInt(data.summary.counts.not_indexed)}</span></summary>
+				<ShowMore items={data.summary.notIndexed} limit={10} noun="pages">
+					{#snippet children(rows)}
+						<ul class="mt-2 space-y-1.5">{#each rows as r (r.url)}<li class="min-w-0"><a class="pii block truncate text-link hover:underline" href={r.url} target="_blank" rel="noreferrer noopener" title={r.url}>{r.url.replace(/^https?:\/\/(www\.)?/, '')}</a><span class="text-muted-foreground">{r.coverage ?? 'No reason given'} · checked {ago(r.at)}</span></li>{/each}</ul>
+					{/snippet}
+				</ShowMore>
+			</details>
+		{/if}
 		{#if data.history.length > 1}
 			<div class="mt-3"><LineChart xs={data.history.map((h) => h.day)} height={90} zero={false} format={(v) => v.toFixed(0) + '%'} series={[{ label: 'Indexed share of inspected URLs', color: 'var(--c-clicks)', values: data.history.map((h) => (h.indexed + h.notIndexed ? (h.indexed / (h.indexed + h.notIndexed)) * 100 : null)) }]} /></div>
 		{/if}
@@ -165,7 +174,7 @@
 		<section class="card flex items-center gap-4 p-4 sm:col-span-2" aria-labelledby="cov-h">
 				<ScoreRing value={cv.shown} max={Math.max(1, cv.totalUrls)} size={76} color="var(--st-good)" label="{cv.totalUrls ? Math.round((cv.shown / cv.totalUrls) * 100) : 0}%" sub="shown" title="{cv.shown} of {cv.totalUrls} sitemap URLs shown in Search" />
 				<div class="min-w-0 flex-1">
-					<h3 id="cov-h" class="text-sm font-medium">URLs in sitemaps <span class="tnum font-normal text-muted-foreground">· {cv.totalUrls.toLocaleString('en-US')}</span>{#if cv.truncated}<span class="ml-1 text-[11px] font-normal text-warn">cut off at the limit</span>{/if}</h3>
+					<h3 id="cov-h" class="text-sm font-medium">URLs in sitemaps <span class="tnum font-normal text-muted-foreground">· {cv.totalUrls.toLocaleString('en-US')}</span>{#if cv.truncated}<span class="ml-1 text-[11px] font-normal text-warn" title="One read takes at most 10 listed sitemaps, 25 sitemap files and 200,000 URLs; the rest was not read">cut off at the limit</span>{/if}</h3>
 					<div class="mt-2"><SegBar tall={false} title="Sitemap URLs" parts={[{ label: 'Shown in Search', value: cv.shown, color: 'var(--st-good)' }, { label: 'Never shown', value: cv.neverShown.count, color: 'var(--bad)' }, { label: 'Too new to judge', value: cv.neverShown.tooNew ?? 0, color: 'var(--border)' }]} /></div>
 				</div>
 			</section>

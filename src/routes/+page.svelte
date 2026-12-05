@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { periodQuery } from '$lib/periodlink';
+	import type { Snapshot } from '@sveltejs/kit';
 	import KpiSpark from '$lib/components/viz/KpiSpark.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
@@ -27,6 +29,11 @@
 	let account = $state('all');
 	let sort = $state<'clicks' | 'impressions' | 'clicksDelta' | 'attention' | 'name'>('clicks');
 	let group = $state('');
+	/** The search, account, sort and group filters come back when you return with Back (the rest lives in the address). */
+	export const snapshot: Snapshot<{ q: string; account: string; sort: typeof sort; group: string }> = {
+		capture: () => ({ q, account, sort, group }),
+		restore: (v) => ((q = v.q), (account = v.account), (sort = v.sort), (group = v.group))
+	};
 	const ATT = { look: 2, watch: 1 } as const;
 	/** Blocking findings first (nothing else works until they are fixed), then a real fall in clicks, then open alerts. */
 	const attentionRank = (c: (typeof data.cards)[number]) => (c.blocking ? 3000 : 0) + (c.attention ? ATT[c.attention] : 0) * 1000 + Math.min(999, c.alerts + c.blocking);
@@ -248,7 +255,7 @@
 			<div class="mb-2 flex items-baseline gap-2"><h2 id="att-h" class="text-base font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-red mr-1.5 align-[-6px]" aria-hidden="true"><TriangleAlert class="size-3.5" /></span>Needs attention</h2><span class="text-xs text-muted-foreground">{attention.length} site{attention.length === 1 ? '' : 's'} with a real fall in clicks or an open alert</span><a class="ml-auto text-xs underline underline-offset-2" href="/alerts">All alerts</a></div>
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 				{#each attention.slice(0, 4) as c (c.id)}
-					<a href={c.blocking ? `/sites/${c.id}/actions` : c.alerts ? `/sites/${c.id}/alerts` : `/sites/${c.id}?days=${data.days}`} class="group flex flex-col rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-foreground/30">
+					<a href={c.blocking ? `/sites/${c.id}/actions` : c.alerts ? `/sites/${c.id}/alerts` : `/sites/${c.id}?${periodQuery(page.url, data.days)}`} class="group flex flex-col rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-foreground/30">
 						<span class="flex items-center gap-2"><SiteAvatar name={title(c)} siteId={c.id} class="pii !size-6 !rounded-md !text-[11px]" /><span class="pii min-w-0 flex-1 truncate text-sm font-medium">{title(c)}</span><span class="chip shrink-0 !px-1.5 !py-0 text-[10px] {c.blocking || c.attention === 'look' || c.alerts ? 'text-bad' : 'text-warn'}">{c.blocking ? 'Blocking' : c.attention === 'look' ? 'Needs a look' : c.attention === 'watch' ? 'Watch' : 'Alert'}</span></span>
 						<span class="pii mt-2 line-clamp-2 text-sm font-semibold leading-snug">{(c.blocking ? c.topBlocking : null) ?? c.topAlert ?? (c.clicksDelta != null ? `Clicks fell ${Math.round(Math.abs(c.clicksDelta) * 100)}%` : 'Clicks are falling')}</span>
 						<span class="mt-0.5 text-xs text-muted-foreground">{[c.blocking ? `${c.blocking} blocking issue${c.blocking === 1 ? '' : 's'}` : '', c.alerts ? `${c.alerts} open alert${c.alerts === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `vs previous ${data.days} days`}</span>

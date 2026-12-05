@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { hubStatus } from '$lib/server/indexhub';
+import { refreshSitemapReport } from '$lib/server/gscnotices';
 import type { Actions, PageServerLoad } from './$types';
 import { clientForSite, getSite } from '$lib/server/clients';
 import { config } from '$lib/server/config';
@@ -64,6 +65,7 @@ export const actions: Actions = {
 		try {
 			await client.submitSitemap(site.site_url, feed);
 			audit('sitemap.submitted', { siteId: site.id, detail: feed });
+			await refreshSitemapReport(client, site.id, site.site_url);
 			return { ok: `Submitted ${feed}` };
 		} catch (e) {
 			return fail(502, { error: e instanceof Error ? e.message : 'Submit failed' });
@@ -78,6 +80,7 @@ export const actions: Actions = {
 		try {
 			await client.deleteSitemap(site.site_url, feed);
 			audit('sitemap.deleted', { siteId: site.id, detail: feed });
+			await refreshSitemapReport(client, site.id, site.site_url, feed);
 			return { ok: `Removed ${feed}` };
 		} catch (e) {
 			return fail(502, { error: e instanceof Error ? e.message : 'Delete failed' });

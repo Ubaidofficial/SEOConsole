@@ -18,7 +18,7 @@ const RAW_CAP = 12_000_000;
 const UNZIPPED_CAP = 40_000_000;
 const NEW_PAGE_DAYS = 14;
 
-export interface SitemapSyncResult { /** sitemaps found on the site (robots.txt or a usual address) because Search Console lists none; read, but not submitted */ found?: string[]; /** URLs listed in the sitemaps that are outside the property (other host, scheme or path), left out */ offProperty?: number; sitemaps: number; urls: number; truncated: boolean; error: string | null; /** what changed since the previous read; null on the first read (nothing to compare with) */ changes: SitemapChanges | null }
+export interface SitemapSyncResult { /** sitemap files left unread because of the 25-file or 10-sitemap limit */ skippedFiles?: number; /** sitemaps found on the site (robots.txt or a usual address) because Search Console lists none; read, but not submitted */ found?: string[]; /** URLs listed in the sitemaps that are outside the property (other host, scheme or path), left out */ offProperty?: number; sitemaps: number; urls: number; truncated: boolean; error: string | null; /** what changed since the previous read; null on the first read (nothing to compare with) */ changes: SitemapChanges | null }
 
 // ── finding a sitemap Search Console does not know about ────────────────────
 const USUAL_PATHS = ['sitemap.xml', 'sitemap_index.xml', 'wp-sitemap.xml', 'sitemap.xml.gz'];
@@ -94,7 +94,7 @@ export function sitemapText(buf: Buffer): string {
 
 /**
  * Read the sitemaps the site has submitted to Search Console (the API gives their addresses and counts, not their URLs) and
- * store every URL they list. Follows sitemap indexes two levels deep, at most 25 files and 200,000 URLs. Fetching is confined to
+ * store every URL they list. Follows sitemap indexes two levels deep, at most 10 listed sitemaps, 25 files and 200,000 URLs (`skippedFiles` counts the files left unread). Fetching is confined to
  * the site's own host like every other fetch here, and one broken file does not stop the others; the first problem is kept.
  */
 export async function syncSitemapUrls(siteId: number, o: { client?: GscClient; fetchImpl?: typeof fetch } = {}): Promise<SitemapSyncResult> {
@@ -106,10 +106,13 @@ export async function syncSitemapUrls(siteId: number, o: { client?: GscClient; f
 	const urls = new Map<string, { lastmod: string | null; bad: boolean; sitemap: string }>();
 	let files = 0;
 	let truncated = false;
+	let skippedFiles = 0;
 	let offProperty = 0;
 	let found: string[] | undefined;
 	try {
-		let listed = (await client.listSitemaps(site.site_url)).map((s) => s.path).filter((p) => /^https?:\/\//i.test(p)).slice(0, 10);
+		const all = (await client.listSitemaps(site.site_url)).map((s) => s.path).filter((p) => /^https?:\/\//i.test(p));
+		let listed = all.slice(0, 10);
+		skippedFiles += all.length - listed.length;
 		if (listed.length) db().prepare('DELETE FROM kv WHERE key = ?').run(foundKey(siteId));
 		else {
 			// Search Console has none: look on the site itself, and read what is there so coverage works before it is submitted.
@@ -122,8 +125,9 @@ export async function syncSitemapUrls(siteId: number, o: { client?: GscClient; f
 		const queue: { url: string; depth: number }[] = listed.map((url) => ({ url, depth: 0 }));
 		const seen = new Set<string>();
 		for (let item = queue.shift(); item; item = queue.shift()) {
-			if (seen.has(item.url) || files >= MAX_FILES) continue;
+			if (seen.has(item.url)) continue;
 			seen.add(item.url);
+			if (files >= MAX_FILES) { skippedFiles++; continue; }
 			const r = await fetchBytes(item.url, site.site_url, { fetchImpl, max: RAW_CAP, accept: 'application/xml,text/xml,application/gzip,*/*' });
 			files++;
 			if (!r.body) { note(`${item.url}: ${r.error ?? 'could not be read'}`); continue; }
@@ -150,11 +154,13 @@ export async function syncSitemapUrls(siteId: number, o: { client?: GscClient; f
 	} catch (e) {
 		note(e instanceof Error ? `Could not list the sitemaps: ${e.message}` : 'Could not list the sitemaps.');
 	}
+	// The limits keep one read short; say when they cut it, so "URLs in sitemaps" is not taken for the whole site.
+	if (skippedFiles) truncated = true;
 	const d = db();
 	// If nothing at all could be read, keep the previous snapshot rather than wiping it.
 	if (urls.size === 0 && error) {
 		d.prepare('INSERT INTO sitemap_sync (site_id, fetched_at, sitemaps, urls, truncated, error) VALUES (?,?,?,?,?,?) ON CONFLICT(site_id) DO UPDATE SET fetched_at = excluded.fetched_at, error = excluded.error').run(siteId, Date.now(), files, 0, 0, error);
-		return { sitemaps: files, urls: 0, truncated: false, error, changes: null, offProperty, found };
+		return { sitemaps: files, urls: 0, truncated: false, error, changes: null, offProperty, found, skippedFiles };
 	}
 	// What changed since the last read, for IndexNow. The first read has nothing to compare with, so it reports no changes.
 	const hadSnapshot = !!d.prepare('SELECT 1 FROM sitemap_sync WHERE site_id = ? AND urls > 0').get(siteId);
@@ -171,7 +177,7 @@ export async function syncSitemapUrls(siteId: number, o: { client?: GscClient; f
 		const total = (d.prepare('SELECT COUNT(*) n FROM sitemap_urls WHERE site_id = ?').get(siteId) as { n: number }).n;
 		d.prepare('INSERT OR REPLACE INTO sitemap_sync (site_id, fetched_at, sitemaps, urls, truncated, error) VALUES (?,?,?,?,?,?)').run(siteId, Date.now(), files, total, truncated ? 1 : 0, error);
 	})();
-	return { sitemaps: files, urls: urls.size, truncated, error, changes, offProperty, found };
+	return { sitemaps: files, urls: urls.size, truncated, error, changes, offProperty, found, skippedFiles };
 }
 
 type CovSite = Pick<SiteRow, 'id' | 'synced_through' | 'backfill_done' | 'backfilled_to'>;

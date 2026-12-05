@@ -4,7 +4,7 @@ import { clientForSite, getSite } from '$lib/server/clients';
 import { bareName } from '$lib/property';
 import { config } from '$lib/server/config';
 import { audit, db } from '$lib/server/db';
-import { enqueueSiteSync } from '$lib/server/jobs';
+import { enqueueSiteSync, jobPending } from '$lib/server/jobs';
 import { forgetSite } from '$lib/server/apikeys';
 
 export const load: PageServerLoad = ({ params }) => {
@@ -35,6 +35,9 @@ export const actions: Actions = {
 	},
 	resync: async ({ params }) => {
 		const id = Number(params.id);
+		// A sync that is running keeps writing the days it fetched and then moves the "synced through" mark past them, so wiping
+		// under it would leave those days missing for good. Wait for it instead.
+		if (jobPending(`site:${id}`)) return fail(409, { error: 'A sync is running for this site. Reset once it has finished (a reset now would leave a gap in the history).' });
 		db().transaction(() => {
 			db().prepare('DELETE FROM sa_rows WHERE site_id = ?').run(id);
 			db().prepare('DELETE FROM site_daily WHERE site_id = ?').run(id);

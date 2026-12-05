@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { periodQuery } from '$lib/periodlink';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { LoaderCircle, Plus, Trash2, TrendingDown, TrendingUp } from '@lucide/svelte';
@@ -186,7 +187,7 @@
 				<div class="mt-4"><DayBars days={data.panels.brandDays.map((x) => x.date)} series={[{ label: 'Non-brand', color: 'var(--chart-1)', values: data.panels.brandDays.map((x) => x.other) }, { label: 'Brand', color: 'var(--chart-2)', values: data.panels.brandDays.map((x) => x.brand) }, ...(hiddenSum ? [{ label: 'Hidden by Google', color: 'color-mix(in oklab, var(--muted-foreground) 35%, transparent)', values: data.panels.brandDays.map((x) => x.hidden) }] : [])]} height={70} unit=" clicks" legend={false} /></div>
 				{#if hiddenSum}<p class="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground"><span class="size-2 rounded-sm" style="background:color-mix(in oklab, var(--muted-foreground) 35%, transparent)"></span>Hidden by Google: {fmtInt(hiddenSum)} clicks from searches Google does not list, so they cannot be classed.</p>{/if}
 			{/if}
-			<p class="mt-2 text-[11px] text-muted-foreground">Brand = contains <span class="pii">{b.terms.join(', ')}</span>. <a class="underline" href="/sites/{page.params.id}/settings">Change</a> · <a class="underline" href="/sites/{page.params.id}/queries?b=nonbrand">See non-brand searches</a></p>
+			<p class="mt-2 text-[11px] text-muted-foreground">Brand = contains <span class="pii">{b.terms.join(', ')}</span>. <a class="underline" href="/sites/{page.params.id}/settings">Change</a> · <a class="underline" href="/sites/{page.params.id}/queries?b=nonbrand&{periodQuery(page.url, data.days)}">See non-brand searches</a></p>
 		{:else}
 			<p class="text-sm text-muted-foreground">Set your brand terms in <a class="underline" href="/sites/{page.params.id}/settings">Settings</a> to split brand from non-brand clicks.</p>
 		{/if}
@@ -240,7 +241,7 @@
 {#if P.buckets.rows.length}
 	{#if P.newLost}{@render bucketsPanel('mb-5')}{/if}
 {:else}
-	<a class="mb-5 flex items-center gap-3 rounded-xl border border-dashed px-4 py-3 text-sm transition-colors hover:border-solid hover:bg-card" href="/sites/{page.params.id}/groups?view=buckets">
+	<a class="mb-5 flex items-center gap-3 rounded-xl border border-dashed px-4 py-3 text-sm transition-colors hover:border-solid hover:bg-card" href="/sites/{page.params.id}/groups?view=buckets&{periodQuery(page.url, data.days)}">
 		<span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><FolderTree class="size-3.5" /></span>
 		<span class="min-w-0 flex-1"><b class="font-medium">Keyword buckets</b> <span class="text-muted-foreground">Group searches into topics to see each topic's clicks and trend here.</span></span>
 		<span class="shrink-0 text-xs font-medium underline">Make a bucket</span>

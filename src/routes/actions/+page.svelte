@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snapshot } from '@sveltejs/kit';
 	import ActionRow from '$lib/components/ActionRow.svelte';
 	import { listKeys } from '$lib/listkeys';
 	import { flip } from 'svelte/animate';
@@ -33,6 +34,11 @@
 	let family = $state<Family | 'all'>('all');
 	let only = $state<'all' | 'blocking' | 'quick'>('all');
 	let showAll = $state(false);
+	/** The filters come back when you return with Back from a finding's page. */
+	export const snapshot: Snapshot<{ site: string; type: string; family: typeof family; only: typeof only; showAll: boolean }> = {
+		capture: () => ({ site, type, family, only, showAll }),
+		restore: (v) => ((site = v.site), (type = v.type), (family = v.family), (only = v.only), (showAll = v.showAll))
+	};
 	const count = (f: (a: Item) => boolean) => data.items.filter(f).length;
 	const sites = $derived([...new Map([...data.sites.map((x) => [x.id, x.name] as [number, string]), ...data.items.map((a) => [a.siteId, a.site] as [number, string])]).entries()]);
 	const types = $derived([...new Set(data.items.map((a) => a.type))]);

@@ -2,6 +2,7 @@ import type { SiteRow } from './clients';
 import { addDays } from './dates';
 import { pageTotals, periodFor, summary } from './queries';
 import { computeDecay, pctChange } from '../analytics';
+import { comparability } from './insights';
 
 /**
  * Content decay, two ways. `period`: pages that lost clicks against the equally long period just before (fast decay, and what a change
@@ -21,10 +22,13 @@ export function decayReport(site: SiteRow, days: number, mode: DecayMode) {
 	/** the two windows compared, so a row can list the searches it lost between them */
 	const window = mode === 'yoy' ? { start: p.start, end: p.end, bStart: yStart, bEnd: yEnd } : { start: p.start, end: p.end, bStart: p.prevStart, bEnd: p.prevEnd };
 	if (mode === 'yoy') {
-		if (!hasYear) return { mode, window, siteDelta: 0, hasYear, rows: [] as ReturnType<typeof computeDecay> };
+		if (!hasYear) return { mode, window, siteDelta: 0, hasYear, comparable: false, reason: null as string | null, rows: [] as ReturnType<typeof computeDecay> };
 		const siteDelta = pctChange(nowTotal.clicks, summary(site.id, yStart, yEnd).clicks) ?? 0;
-		return { mode, window, siteDelta, hasYear, rows: computeDecay(now, pageTotals(site.id, yStart, yEnd), siteDelta, null, { minPrevClicks }) };
+		return { mode, window, siteDelta, hasYear, comparable: true, reason: null as string | null, rows: computeDecay(now, pageTotals(site.id, yStart, yEnd), siteDelta, null, { minPrevClicks }) };
 	}
+	// Without the previous period stored, every page would "keep" its clicks and the tab would say all is well: say why it can't tell.
+	const cmp = comparability(site, p);
+	if (!cmp.comparable) return { mode, window, siteDelta: 0, hasYear, comparable: false, reason: cmp.reason, rows: [] as ReturnType<typeof computeDecay> };
 	const siteDelta = pctChange(nowTotal.clicks, summary(site.id, p.prevStart, p.prevEnd).clicks) ?? 0;
-	return { mode, window, siteDelta, hasYear, rows: computeDecay(now, pageTotals(site.id, p.prevStart, p.prevEnd), siteDelta, hasYear ? pageTotals(site.id, yStart, yEnd) : null, { minPrevClicks }) };
+	return { mode, window, siteDelta, hasYear, comparable: true, reason: null as string | null, rows: computeDecay(now, pageTotals(site.id, p.prevStart, p.prevEnd), siteDelta, hasYear ? pageTotals(site.id, yStart, yEnd) : null, { minPrevClicks }) };
 }

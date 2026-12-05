@@ -15,6 +15,7 @@ import { inProperty } from '../property';
 import { indexState } from '../indexing';
 import { pacificToday } from './dates';
 import { inspectionKey } from './google';
+import { refreshSitemapReport } from './gscnotices';
 
 /**
  * "Submit for indexing": one place that pushes URLs to every channel that genuinely accepts them, and says honestly what each did.
@@ -414,12 +415,14 @@ export async function autoSubmitBing(site: SiteRow, changes: { added: string[]; 
 export async function deleteSitemapFrom(site: SiteRow, feed: string, source: 'app' | 'mcp'): Promise<string> {
 	guardWrite();
 	const f = checkFeed(site, feed);
+	const { client } = clientForSite(site.id);
 	try {
-		await clientForSite(site.id).client.deleteSitemap(site.site_url, f);
+		await client.deleteSitemap(site.site_url, f);
 	} catch (e) {
 		throw new SubmitRefused(`Search Console refused it: ${e instanceof Error ? e.message : 'unknown error'}`);
 	}
 	audit('sitemap.deleted', { siteId: site.id, detail: `${f} (${source})` });
+	await refreshSitemapReport(client, site.id, site.site_url, f);
 	return f;
 }
 

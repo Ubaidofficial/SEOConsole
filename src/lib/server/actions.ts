@@ -192,6 +192,8 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 
 	// ── 5. pages that vanished or are not indexed ─────────────────────────────
 	const u = urlClassesReport(site, days);
+	/** pages with a "gone", "blocked" or "dropped" finding: a decay finding on the same page would tell you to refresh what is not there */
+	const settledElsewhere = new Set([...u.rows.filter((x) => x.cls === 'dead').map((x) => x.page), ...blocked, ...dropped].map(normalizeUrl));
 	for (const r of u.rows.filter((x) => x.cls === 'dead' && x.prevClicks > 0).slice(0, 5)) {
 		add({ key: `dead:${normalizeUrl(r.page)}`, type: 'dead', title: `${pathOf(r.page)} is gone from search`, why: `It earned ${n0(r.prevClicks)} clicks in the previous ${days} days and now gets no impressions${r.fetchState === 'NOT_FOUND' ? '; Google gets a 404 for it' : ''}.`, how: 'Restore it, or 301-redirect it to the closest equivalent page, and remove it from the sitemap and internal links.', impact: r.prevClicks, confidence: r.fetchState === 'NOT_FOUND' ? 'high' : 'medium', effort: 'low', blocking: false, href: `${base}/indexing`, evidence: [] });
 	}
@@ -233,7 +235,8 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	const scale = days / 28;
 	const nonBrandQp = qp.filter((r) => !isBranded(r.query, terms));
 	const checks = new Map(storedChecks(id).map((c) => [c.url, c]));
-	for (const g of computeCannibalization(nonBrandQp, curve, { limit: 8, minQueryImpressions: Math.max(20, r0(scale * 40)) })) {
+	// Only "pages close in position": where one page already dominates, the Cannibalization tab calls it settled, so it is no task here.
+	for (const g of computeCannibalization(nonBrandQp, curve, { minQueryImpressions: Math.max(20, r0(scale * 40)) }).filter((x) => x.severity === 'high').slice(0, 8)) {
 		add({ key: `cannibal:${g.query}`, type: 'cannibalization', title: `${g.pages.length} pages compete for “${g.query}”`, why: `They split ${n0(g.totalImpressions)} impressions between them (positions ${g.pages.map((x) => x.position.toFixed(1)).join(', ')}), and one page at the best position would earn about ${n0(g.potentialClicks)} more clicks.`, how: `Keep ${pathOf(g.winner)} as the winner. Merge or sharply differentiate the others, point internal links and the anchor text at the winner, and 301 or canonical the weakest.`, impact: g.potentialClicks, confidence: 'medium', effort: 'medium', blocking: false, href: `${base}/cannibalization`, evidence: g.pages.slice(0, 4).map((x) => `${pathOf(x.page)} (pos ${x.position.toFixed(1)}, ${n0(x.clicks)} clicks)`) });
 	}
 	for (const r of computeCtrGaps(nonBrandQp, curve, { minImpressions: Math.max(50, r0(scale * 90)), limit: 8 })) {
@@ -247,7 +250,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	}
 	if (cmp.comparable) {
 		const siteDelta = pctChange(total, prevTotal) ?? 0;
-		for (const r of computeDecay([...nowPages.values()], [...prevPages.values()], siteDelta, null, { limit: 8, minPrevClicks: Math.max(10, r0(scale * 20)) }).filter((x) => x.scope === 'page-specific')) {
+		for (const r of computeDecay([...nowPages.values()], [...prevPages.values()], siteDelta, null, { limit: 8, minPrevClicks: Math.max(10, r0(scale * 20)) }).filter((x) => x.scope === 'page-specific' && !settledElsewhere.has(normalizeUrl(x.page)))) {
 			add({ key: `decay:${normalizeUrl(r.page)}`, type: 'decay', title: `${pathOf(r.page)} lost ${n0(r.lostClicks)} clicks (${pct(r.deltaPct)})`, why: `Down from ${n0(r.prevClicks)} to ${n0(r.clicks)} while the site as a whole moved ${pct(siteDelta)}; average position ${r.positionPrev.toFixed(1)} → ${r.positionNow ? r.positionNow.toFixed(1) : 'not shown'}. The drop is specific to this page.`, how: 'Check it is still indexed and returns 200; look at the queries it lost on the Pages tab; refresh the content and links; check for a newer page now outranking it (cannibalization).', impact: r.lostClicks, confidence: 'medium', effort: 'medium', blocking: false, href: `${base}/decay`, evidence: [] });
 		}
 	}
