@@ -251,6 +251,24 @@ export const pagesToCheck = (siteId: number, n = 15) => {
 	return topPages(siteId, p.start, p.end, {}, n).map((r) => r.page);
 };
 
+/** How old a page's on-page check may get before the weekly run checks it again. */
+export const ONPAGE_RECHECK_MS = 7 * 86_400_000;
+
+/**
+ * The top pages by clicks whose on-page check is over a week old or missing: the scheduler checks these once a week, so a title or
+ * heading that went missing is noticed without anyone pressing Check. A page checked by hand in the meantime is left alone.
+ */
+export function weeklyOnPagePages(siteId: number, n = 15, now = Date.now()): string[] {
+	let top: string[];
+	try {
+		top = pagesToCheck(siteId, n);
+	} catch {
+		return []; // no Search Console data yet
+	}
+	const last = new Map((db().prepare('SELECT url, checked_at FROM onpage_checks WHERE site_id = ?').all(siteId) as { url: string; checked_at: number }[]).map((r) => [r.url, r.checked_at]));
+	return top.filter((u) => (last.get(u) ?? 0) < now - ONPAGE_RECHECK_MS);
+}
+
 /**
  * Pages whose last on-page check said noindex and is more than `olderThanMs` old: the scheduler checks them again, so a block
  * lifted on the site clears from the to-do list without anyone pressing Check (most recent clicks first, at most `limit`).

@@ -75,7 +75,10 @@
 						<button class="btn" formaction="?/verifyToken">1 · Get token</button>
 						<button class="btn btn-primary" formaction="?/verifyNow">2 · Verify and add</button>
 					</form>
-					{#if form?.verify && form.verify.accountId === a.id}<p class="mt-2 max-w-3xl rounded bg-black/5 p-2 text-xs dark:bg-white/10"><b>{form.verify.property}</b>: {form.verify.help}<br />When it is in place, press <i>2 · Verify and add</i>.</p>{/if}
+					{#if form?.verify && form.verify.accountId === a.id}<p class="mt-2 max-w-3xl rounded bg-black/5 p-2 text-xs dark:bg-white/10"><b>{form.verify.property}</b>: {form.verify.help}<br />When it is in place, press <i>2 · Verify and add</i>, or leave it: Google is asked again every hour for 48 hours.</p>{/if}
+					{#each data.pendingVerify.filter((p) => p.accountId === a.id) as p (p.property)}
+						<p class="mt-2 text-xs"><b class="pii">{p.property}</b> · waiting for the token; asked again hourly until {new Date(p.until).toLocaleString()}{p.tries ? ` (${p.tries} tries${p.lastError ? `, last: ${p.lastError.slice(0, 120)}` : ''})` : ''}.</p>
+					{/each}
 					<p class="mt-2 max-w-3xl text-xs text-muted-foreground">Google gives a token; you place it on the site or in DNS (this app cannot change your site or DNS); then Google checks and the site is added to Search Console.
 						{#if !data.siteVerification}<b class="text-warn">Off on this server:</b> set <code>GOOGLE_INCLUDE_SITE_VERIFICATION=1</code> and reconnect the Google account (an extra permission is asked).{/if}</p>
 				</details>

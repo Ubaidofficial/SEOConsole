@@ -69,11 +69,13 @@ export async function getVerificationToken(accountId: number, siteInput: string,
 	if (!methodsFor(property).includes(method)) throw new Error(`${property.type === 'INET_DOMAIN' ? 'A whole domain' : 'A URL-prefix site'} can be verified with ${methodsFor(property).join(' or ')}, not ${method}.`);
 	if ((db().prepare('SELECT is_demo FROM accounts WHERE id = ?').get(accountId) as { is_demo: number } | undefined)?.is_demo) {
 		const token = method === 'META' ? '<meta name="google-site-verification" content="demo-token" />' : method === 'FILE' ? 'google0demo0token.html' : 'google-site-verification=demo-token';
+		rememberPending(accountId, property, method);
 		return { property, method, token, help: placementHelp(method, token) };
 	}
 	try {
 		const r = await googleJson<{ token?: string }>(() => accessToken(accountId), `${BASE}/token`, { method: 'POST', body: JSON.stringify({ site: { type: property.type, identifier: property.identifier }, verificationMethod: method }) }, { fetchImpl: o.fetchImpl, retries: 1 });
 		if (!r.token) throw new Error('Google returned no token.');
+		rememberPending(accountId, property, method);
 		return { property, method, token: r.token, help: placementHelp(method, r.token) };
 	} catch (e) {
 		throw new Error(explainVerifyError(e), { cause: e });
@@ -98,6 +100,7 @@ export async function verifyAndAdd(account: AccountLite, siteInput: string, meth
 		}
 	}
 	audit('site.verified', { accountId: account.id, detail: `${property.gscUrl} via ${method}` });
+	db().prepare('DELETE FROM pending_verifications WHERE account_id = ? AND property = ?').run(account.id, property.gscUrl);
 	let added = false;
 	try {
 		await clientForAccount(account).addSite(property.gscUrl);
@@ -108,4 +111,46 @@ export async function verifyAndAdd(account: AccountLite, siteInput: string, meth
 	}
 	await syncAccountSites(account.id).catch(() => {});
 	return { property, verified: true, added };
+}
+
+// ── automatic retries ────────────────────────────────────────────────────────
+/** After a token is handed out, Google is asked to look for it once an hour for this long, so nobody has to come back and press Verify. */
+export const RETRY_FOR_MS = 48 * 3600_000;
+export const RETRY_EVERY_MS = 3600_000;
+
+function rememberPending(accountId: number, property: PropertyRef, method: VerifyMethod) {
+	db().prepare('INSERT OR REPLACE INTO pending_verifications (account_id, property, method, created_at) VALUES (?,?,?,?)').run(accountId, property.gscUrl, method, Date.now());
+}
+
+export interface PendingVerification { accountId: number; property: string; method: VerifyMethod; createdAt: number; triedAt: number | null; tries: number; lastError: string | null; until: number }
+
+/** Tokens handed out in the last 48 hours that Google has not found yet. */
+export function pendingVerifications(now = Date.now()): PendingVerification[] {
+	return (db().prepare('SELECT * FROM pending_verifications WHERE created_at > ? ORDER BY created_at DESC').all(now - RETRY_FOR_MS) as { account_id: number; property: string; method: VerifyMethod; created_at: number; tried_at: number | null; tries: number; last_error: string | null }[]).map((r) => ({ accountId: r.account_id, property: r.property, method: r.method, createdAt: r.created_at, triedAt: r.tried_at, tries: r.tries, lastError: r.last_error, until: r.created_at + RETRY_FOR_MS }));
+}
+
+export const verificationRetryDue = (now = Date.now()) => !!db().prepare('SELECT 1 FROM pending_verifications WHERE created_at > ? AND (tried_at IS NULL OR tried_at < ?) LIMIT 1').get(now - RETRY_FOR_MS, now - RETRY_EVERY_MS);
+
+/**
+ * Ask Google again for every token still waiting (at most once an hour each); a found one verifies and adds the site exactly as
+ * the Verify button does. Tokens older than 48 hours are dropped: by then the token was probably never placed.
+ */
+export async function retryPendingVerifications(o: Opts & { now?: number } = {}): Promise<{ tried: number; verified: string[] }> {
+	const now = o.now ?? Date.now();
+	const d = db();
+	d.prepare('DELETE FROM pending_verifications WHERE created_at <= ?').run(now - RETRY_FOR_MS);
+	if (config.readOnly) return { tried: 0, verified: [] };
+	const due = pendingVerifications(now).filter((p) => !p.triedAt || p.triedAt < now - RETRY_EVERY_MS);
+	const verified: string[] = [];
+	for (const p of due) {
+		const account = d.prepare('SELECT id, google_sub, is_demo FROM accounts WHERE id = ?').get(p.accountId) as AccountLite | undefined;
+		if (!account) continue;
+		try {
+			await verifyAndAdd(account, p.property, p.method, o);
+			verified.push(p.property);
+		} catch (e) {
+			d.prepare('UPDATE pending_verifications SET tried_at = ?, tries = tries + 1, last_error = ? WHERE account_id = ? AND property = ?').run(now, (e instanceof Error ? e.message : String(e)).slice(0, 300), p.accountId, p.property);
+		}
+	}
+	return { tried: due.length, verified };
 }

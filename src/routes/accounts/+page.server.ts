@@ -7,7 +7,7 @@ import { clientForAccount, type AccountLite } from '$lib/server/clients';
 import { enqueueSiteSync } from '$lib/server/jobs';
 import { intParam } from '$lib/server/params';
 import { redirectUri } from '$lib/server/google';
-import { VERIFY_METHODS, getVerificationToken, siteVerificationEnabled, verifyAndAdd, type VerifyMethod } from '$lib/server/siteverify';
+import { VERIFY_METHODS, getVerificationToken, pendingVerifications, siteVerificationEnabled, verifyAndAdd, type VerifyMethod } from '$lib/server/siteverify';
 
 export const load: PageServerLoad = ({ url }) => {
 	const counts = db().prepare('SELECT account_id, COUNT(*) n FROM sites GROUP BY account_id').all() as { account_id: number; n: number }[];
@@ -17,6 +17,7 @@ export const load: PageServerLoad = ({ url }) => {
 		redirectUri: redirectUri(),
 		readOnly: config.readOnly,
 		siteVerification: siteVerificationEnabled(),
+		pendingVerify: pendingVerifications(),
 		connected: url.searchParams.get('connected'),
 		error: url.searchParams.get('error')
 	};
