@@ -19,6 +19,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages';
 import { db } from './db';
+import { storedKeyFor } from './storedkeys';
 import { env } from './config';
 import { callTool, toolCatalog, type ToolAuth } from './mcp';
 import { allSites } from './queries';
@@ -42,7 +43,7 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 // Which providers and models are offered lives in chatconfig.ts; re-exported here for the page and the tests.
 export { chatMaxTokens, chatModel, chatReady, chatSetupProblem } from './chatconfig';
-export const chatKey = () => env('ANTHROPIC_API_KEY').trim();
+export const chatKey = () => env('ANTHROPIC_API_KEY').trim() || storedKeyFor('anthropic');
 export const chatEffort = () => {
 	const e = env('CHAT_EFFORT').trim().toLowerCase();
 	return (EFFORTS as readonly string[]).includes(e) ? (e as (typeof EFFORTS)[number]) : 'medium';

@@ -8,7 +8,10 @@
 import { db, audit } from './db';
 import { env, config } from './config';
 import { getSite, type SiteRow } from './clients';
-import { brandTerms } from './queries';
+import { brandTerms, siteEnd } from './queries';
+import { addDays } from './dates';
+import { isQuestionQuery } from '../trends';
+import { isBranded } from '../analytics';
 import { hostKey } from './hosts';
 import { askEngine, demoAnswer, enabledEngines, EngineError, routeFor, type EngineResult } from './aiengines';
 import { analyzeAnswer, normalizeDomain, summarizeRuns, AI_ENGINES, type AiEngine, type AnswerVerdict } from '../aivis';
@@ -24,6 +27,24 @@ export const everyDays = () => num('AI_VIS_EVERY_DAYS', 7, 1, 90);
 export interface AiPrompt { id: number; siteId: number; prompt: string; createdAt: number }
 export const listPrompts = (siteId: number): AiPrompt[] =>
 	(db().prepare('SELECT id, site_id, prompt, created_at FROM ai_prompts WHERE site_id = ? AND active = 1 ORDER BY id').all(siteId) as { id: number; site_id: number; prompt: string; created_at: number }[]).map((r) => ({ id: r.id, siteId: r.site_id, prompt: r.prompt, createdAt: r.created_at }));
+
+/**
+ * Prompts worth asking the assistants, from the site's own Search Console data: the question-style searches it is already shown for
+ * (most impressions over 90 days first), leaving out searches for its own name, which would mention it anyway, and any already
+ * tracked. People ask assistants much the same questions they type into Google.
+ */
+export function promptSuggestions(site: Pick<SiteRow, 'id' | 'synced_through' | 'brand_terms' | 'site_url'>, limit = 8): { prompt: string; impressions: number }[] {
+	const have = new Set(listPrompts(site.id).map((p) => p.prompt.toLowerCase()));
+	const end = siteEnd(site);
+	const terms = brandTerms(site);
+	const rows = db()
+		.prepare('SELECT query, SUM(impressions) impressions FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY query ORDER BY impressions DESC LIMIT 5000')
+		.all(site.id, addDays(end, -89), end) as { query: string; impressions: number }[];
+	return rows
+		.filter((r) => r.query.length >= 8 && r.query.length <= PROMPT_MAX_CHARS && isQuestionQuery(r.query) && !isBranded(r.query, terms) && !have.has(r.query.toLowerCase()))
+		.slice(0, limit)
+		.map((r) => ({ prompt: r.query, impressions: r.impressions }));
+}
 
 /** Add prompts (one per line). Blank lines, duplicates and anything over the limits are skipped, and the reason is returned. */
 export function addPrompts(siteId: number, text: string): { added: number; skipped: string[] } {

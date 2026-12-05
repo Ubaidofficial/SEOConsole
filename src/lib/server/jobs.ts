@@ -4,6 +4,7 @@ import { db } from './db';
 import { config } from './config';
 import { pacificToday } from './dates';
 import { syncSite } from './sync';
+import { autoTrack } from './ranktrack';
 import { syncAccountSites } from './accounts';
 import { syncBing, syncClarity, syncGa4, syncGtm } from './channels';
 import type { LinkKind } from './links';
@@ -113,6 +114,12 @@ export function enqueueSiteSync(siteId: number, mode: 'incremental' | 'auto' = '
 		// Tests are only worth computing once the history they compare against is complete.
 		else {
 			warmTests(siteId);
+			try {
+				const s = getSite(siteId);
+				if (s) autoTrack(s);
+			} catch {
+				/* tried again after the next sync */
+			}
 			try {
 				const s = getSite(siteId);
 				if (s) actionsFor(s);

@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
 import { config } from '$lib/server/config';
 import { audit } from '$lib/server/db';
-import { addPrompts, aiVisReport, budgetLeft, deletePrompt, setCompetitors } from '$lib/server/aivis';
+import { addPrompts, aiVisReport, promptSuggestions, budgetLeft, deletePrompt, setCompetitors } from '$lib/server/aivis';
 import { KEY_ENV_NAMES, ROUTE_LABEL, dataForSeo, dfsLocation, dfsModel, engineModel, routeFor } from '$lib/server/aiengines';
 import { aiVisRunning, enqueueAiVis } from '$lib/server/jobs';
 import { AI_ENGINES } from '$lib/aivis';
@@ -12,6 +12,7 @@ export const load: PageServerLoad = async ({ params }) => {
 	const site = getSite(Number(params.id))!;
 	return {
 		report: aiVisReport(site),
+		suggestions: promptSuggestions(site),
 		running: aiVisRunning(site.id),
 		setup: AI_ENGINES.map((e) => {
 			const route = routeFor(e);

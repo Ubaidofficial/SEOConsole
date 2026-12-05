@@ -1,8 +1,31 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { allSites } from '$lib/server/queries';
+import { displayName } from '$lib/server/clients';
+import { updateImpacts } from '$lib/server/updateimpact';
 import { addManualUpdate, importGoogleUpdates, lastUpdatesCheck, listUpdates, removeManualUpdate } from '$lib/server/gupdates';
 
-export const load: PageServerLoad = () => ({ updates: listUpdates(), checkedAt: lastUpdatesCheck() });
+/**
+ * What each update did to the sites this person can see: the ones where clicks likely rose or fell after it (as Diagnose judges it).
+ * Sites without enough history, or where it is still rolling out, are left out rather than counted as "no effect".
+ */
+function impactBySite(scope: number[] | null) {
+	const out: Record<string, { helped: { id: number; name: string }[]; hurt: { id: number; name: string; change: number }[]; judged: number }> = {};
+	for (const site of allSites()) {
+		if (scope && !scope.includes(site.id)) continue;
+		for (const u of updateImpacts(site)) {
+			if (!['helped', 'hurt', 'none'].includes(u.verdict)) continue;
+			const o = (out[u.id] ??= { helped: [], hurt: [], judged: 0 });
+			o.judged++;
+			if (u.verdict === 'helped') o.helped.push({ id: site.id, name: displayName(site.site_url) });
+			if (u.verdict === 'hurt') o.hurt.push({ id: site.id, name: displayName(site.site_url), change: u.change ?? 0 });
+		}
+	}
+	for (const o of Object.values(out)) o.hurt.sort((a, b) => a.change - b.change);
+	return out;
+}
+
+export const load: PageServerLoad = ({ locals }) => ({ updates: listUpdates(), checkedAt: lastUpdatesCheck(), impact: impactBySite(locals?.user?.siteIds ?? null) });
 
 export const actions: Actions = {
 	import: async () => {

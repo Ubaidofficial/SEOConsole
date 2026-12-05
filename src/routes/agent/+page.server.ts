@@ -2,6 +2,7 @@ import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { AUTO_APPROVABLE, autoApproved, setAutoApproved, agentEnabled, agentHourUtc, agentMaxRounds, agentRunsPerDay, decideProposal, listProposals, listRuns, runAgent, runsToday, setAgentEnabled, SPECIALISTS, specialistOf, specialistsFor, specialistsPerSite } from '$lib/server/agent';
 import { chatSetupProblem } from '$lib/server/chatconfig';
+import { keyForm } from '$lib/server/chatkeyform';
 import { allSites } from '$lib/server/queries';
 import { displayName } from '$lib/server/clients';
 import { renderMarkdown } from '$lib/markdown';
@@ -15,6 +16,7 @@ export const load: PageServerLoad = ({ locals }) => {
 		enabled: agentEnabled(),
 		autoApprove: { options: [...AUTO_APPROVABLE], on: [...autoApproved()] },
 		setupProblem: chatSetupProblem(),
+		keyForm: keyForm(locals.user?.role),
 		budget: { perDay: agentRunsPerDay(), usedToday: runsToday(), maxRounds: agentMaxRounds(), hourUtc: agentHourUtc(), perSite: specialistsPerSite() },
 		specialists: SPECIALISTS.map((x) => ({ key: x.key, name: x.name, focus: x.focus.split('.')[0] })),
 		sites: allSites().filter((s) => !scope || scope.includes(s.id)).map((s) => ({ id: s.id, name: displayName(s.site_url), today: specialistsFor(s.id).map((k) => specialistOf(k)!.name) })),

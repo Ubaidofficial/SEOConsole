@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChatKeyForm from '$lib/components/ChatKeyForm.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
@@ -32,7 +33,7 @@
 	{/snippet}
 </PageHeader>
 {#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
-{#if data.setupProblem}<p class="mb-3 text-sm text-warn">{data.setupProblem}</p>{/if}
+{#if data.setupProblem}<div class="mb-3 text-sm"><p class="text-warn">{data.setupProblem}</p>{#if data.keyForm?.provider}<div class="max-w-xl"><ChatKeyForm provider={data.keyForm.provider} /></div>{/if}</div>{/if}
 
 <section class="card mb-4 flex flex-wrap items-center gap-3 p-4 text-sm">
 	<span>Runs today: <b>{data.budget.usedToday}</b> of {data.budget.perDay}</span>

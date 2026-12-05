@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChatKeyForm from '$lib/components/ChatKeyForm.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { goto, replaceState } from '$app/navigation';
@@ -286,12 +287,14 @@
 				<div class="mx-auto mb-6 w-full max-w-xl rounded-xl border border-dashed bg-card p-5 text-sm">
 					<p class="flex items-center gap-2 font-medium"><KeyRound class="size-4" />One step to switch it on</p>
 					<p class="mt-1.5 text-muted-foreground">{data.setupProblem}</p>
+					{#if data.keyForm?.provider}<ChatKeyForm provider={data.keyForm.provider} />{/if}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrollable block must be reachable by keyboard to scroll it) -->
 					<pre tabindex="0" class="mt-3 overflow-x-auto rounded-lg bg-muted px-3 py-2 text-xs">ANTHROPIC_API_KEY=sk-ant-…</pre>
 					<p class="mt-2 text-xs text-muted-foreground">Or another provider: <code>CHAT_PROVIDER=deepseek</code> with <code>DEEPSEEK_API_KEY</code> (also openai, gemini, kimi, openrouter, groq, mistral, xai, or custom with <code>CHAT_BASE_URL</code>). List more in <code>CHAT_PROVIDERS</code> to let people choose between them in the chat.</p>
 					<p class="mt-2 text-xs text-muted-foreground">Questions and the data they need are sent to the provider you pick, and usage is billed by it; each person can send {data.usage.limit} messages a day (CHAT_MESSAGES_PER_DAY).</p>
 				</div>
 			{/if}
+			{#if data.keyForm?.saved}<div class="mx-auto mb-6 w-full max-w-xl"><ChatKeyForm provider={data.keyForm.provider} saved={data.keyForm.saved} /></div>{/if}
 		{:else}
 			<ol class="flex-1 space-y-5 pb-6" aria-live="polite">
 				{#each items as item, i (i)}

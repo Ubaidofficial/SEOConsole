@@ -104,6 +104,6 @@ describe('alert cards', () => {
 		expect(t.values.slice(t.split)).toEqual(Array(7).fill(200));
 		expect(t.values.slice(0, t.split).every((v) => v === 1000)).toBe(true);
 		// counts (searches, pages) get no line: a whole-site line would not be what the rule measured
-		for (const a of alerts.filter((x) => !['clicks_drop', 'clicks_rise', 'impressions_drop', 'ctr_drop', 'position_drop'].includes(x.kind))) expect(alertTrends(alerts)[a.id]).toBeUndefined();
+		for (const a of alerts.filter((x) => !['clicks_drop', 'clicks_rise', 'unusual_day', 'impressions_drop', 'ctr_drop', 'position_drop'].includes(x.kind))) expect(alertTrends(alerts)[a.id]).toBeUndefined();
 	});
 });
