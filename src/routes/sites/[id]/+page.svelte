@@ -110,7 +110,7 @@
 	<div class="mb-3 flex flex-wrap items-end gap-x-4 gap-y-1">
 		<div>
 			<h2 id="plan-h" class="text-lg font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-blue mr-1.5 align-[-6px]" aria-hidden="true"><CalendarCheck class="size-3.5" /></span>Your next two weeks</h2>
-			<p class="text-sm text-muted-foreground">The most valuable things to do on this site now, picked from {data.plan.total} open findings. Tick one off when it is done.</p>
+			<p class="text-sm text-muted-foreground">The most valuable things to do on this site now, picked from {data.plan.total} open findings (from the last 28 days, as on Actions). Tick one off when it is done.</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2 text-sm sm:ml-auto">
 			<details class="relative">
@@ -172,13 +172,13 @@
 
 	<div class="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
 	<Panel id="rank" class="lg:col-span-2" title="Where your searches rank" icon={Target} href="/sites/{page.params.id}/rank?days={data.days}" info="Searches with at least a few impressions this period, by average position{data.positions.prev ? '; the change is against the previous period' : ''}. Click a band to see its searches.">
-		<RankMix now={data.positions.now} prev={data.positions.prev} weeks={data.positions.weeks} hrefFor={(i) => `/sites/${page.params.id}/queries?days=${data.days}&pos=${POSITION_BUCKETS[i].key}`} />
+		<RankMix now={data.positions.now} prev={data.positions.prev} weeks={data.positions.weeks} hrefFor={(i) => `/sites/${page.params.id}/queries?days=${data.days}&pos=${POSITION_BUCKETS[i].key}&minimp=${data.positions.minImp}`} />
 	</Panel>
 	<Panel id="brand" title="Brand vs non-brand" icon={Tag} info="Non-brand clicks are the ones SEO work moves. Brand = searches containing your brand terms (Settings).">
 		{#if data.brand}
 			{@const b = data.brand}
 			{@const total = b.now.brand + b.now.other}
-			{@const d = b.prev && b.prev.other ? b.now.other / b.prev.other - 1 : null}
+			{@const d = b.prev && b.prev.other >= 10 ? b.now.other / b.prev.other - 1 : null}
 			<div class="flex items-baseline gap-2"><span class="tnum text-2xl font-semibold"><CountUp value={b.now.other} format={fmtInt} /></span><span class="text-xs text-muted-foreground">non-brand clicks</span>{#if d != null}<Delta value={d} />{/if}</div>
 			{#if total}<div class="mt-3"><SegBar title="Clicks from brand and non-brand searches" format={(v) => `${fmtInt(v)} clicks`} parts={[{ label: 'Non-brand', value: b.now.other, color: 'var(--chart-1)' }, { label: 'Brand', value: b.now.brand, color: 'var(--chart-2)' }]} /></div>{/if}
 			{#if data.panels.brandDays && data.panels.brandDays.some((x) => x.brand + x.other > 0)}

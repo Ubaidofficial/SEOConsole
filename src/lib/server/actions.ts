@@ -3,7 +3,7 @@ import { linksFor } from './links';
 import type { SiteRow } from './clients';
 import { displayName } from './clients';
 import { addDays } from './dates';
-import { brandTerms, dailySeries, fittedCurve, pageTotals, periodFor, queryPageRows, summary, topQueries } from './queries';
+import { brandTerms, dailySeries, fittedCurve, pageTotals, periodFor, queryPageRows, summary, strikingQueries } from './queries';
 import { storedClarityScan } from './clarityscan';
 import { computeCannibalization, computeCtrGaps, computeDecay, computeStriking, detectAnomalies, isBranded, normalizeUrl, pctChange } from '../analytics';
 import { keyHash, rankActions, statusOf, SNOOZE_DAYS, DONE_DAYS, type ActionItem, type ActionStatus } from '../actions';
@@ -28,7 +28,7 @@ import { auditFindings, storedAudit } from './openseolink';
 import { linkHealthFor } from './linkhealth';
 import { bingLinksFor } from './binglinks';
 import { publishingFor } from './publishing';
-import { evaluateOutcomes, forgetPending, learnedWeights, recordDone } from './outcomes';
+import { evaluateOutcomes, forgetPending, learnedWeights, recordDone, typeOfKey } from './outcomes';
 
 type Site = SiteRow;
 const r0 = (n: number) => Math.round(n);
@@ -242,8 +242,8 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 		const note = cov && cov.title === 'none' ? ' The page title does not contain the query.' : cov && cov.title === 'some-words' ? ' The page title only partly matches the query.' : '';
 		add({ key: `ctr:${r.query}|${normalizeUrl(r.page)}`, type: 'ctr-gap', title: `“${r.query}” ranks ${r.position.toFixed(1)} but gets half the clicks it should`, why: `${(r.ctr * 100).toFixed(1)}% CTR against about ${(r.expectedCtr * 100).toFixed(1)}% that this position normally earns on your site; about ${n0(r.missedClicks)} clicks missed.${note}`, how: 'Rewrite the title and meta description to match what the searcher wants, lead with the query, and look at the live result for what competitors show (rich results, dates, prices).', impact: r.missedClicks, confidence: 'medium', effort: 'low', blocking: false, href: `${base}/onpage?url=${encodeURIComponent(r.page)}`, evidence: [pathOf(r.page)] });
 	}
-	for (const r of computeStriking(topQueries(id, p.start, p.end, {}, 50_000).filter((x) => !isBranded(x.query, terms)), curve, { minImpressions: Math.max(10, r0(scale * 30)), limit: 5 })) {
-		add({ key: `striking:${r.query}`, type: 'striking', title: `“${r.query}” is at position ${r.position.toFixed(1)}: within reach of the top 3`, why: `${n0(r.impressions)} impressions at position ${r.position.toFixed(1)}. On your own CTR curve, reaching position 3 would be worth about ${n0(r.expectedGain)} more clicks. That is an estimate of the prize, not a forecast of getting it.`, how: 'Strengthen the page that ranks: put the query in the title and H1, add the depth the top results have, link to it from related pages with descriptive anchors, and refresh it.', impact: r.expectedGain, confidence: r.position <= 8 ? 'medium' : 'low', effort: 'medium', blocking: false, href: `${base}/opportunities`, evidence: [] });
+	for (const r of computeStriking(strikingQueries(id, p.start, p.end).filter((x) => !isBranded(x.query, terms)), curve, { minImpressions: Math.max(10, r0(scale * 30)), limit: 5 })) {
+		add({ key: `striking:${r.query}`, type: 'striking', title: `“${r.query}” is at position ${r.position.toFixed(1)}: within reach of the top 3`, why: `${n0(r.impressions)} impressions at position ${r.position.toFixed(1)}. On your own CTR curve, reaching position 3 would be worth about ${n0(r.expectedGain)} more clicks. That is an estimate of the prize, not a forecast of getting it.`, how: `Strengthen the page that ranks${r.topPage ? ` (${pathOf(r.topPage)})` : ''}: put the query in the title and H1, add the depth the top results have, link to it from related pages with descriptive anchors, and refresh it.`, impact: r.expectedGain, confidence: r.position <= 8 ? 'medium' : 'low', effort: 'medium', blocking: false, href: `${base}/opportunities`, evidence: r.topPage ? [pathOf(r.topPage)] : [] });
 	}
 	if (cmp.comparable) {
 		const siteDelta = pctChange(total, prevTotal) ?? 0;
@@ -568,8 +568,8 @@ export function setActionState(siteId: number, key: string, state: 'done' | 'sno
 			const site = allSites({ includeHidden: true }).find((s) => s.id === siteId);
 			const found = site ? actionsFor(site).find((a) => a.key === key) : undefined;
 			const name = label?.trim().slice(0, 300) || null;
-			const item = found ?? (name ? { type: key.split(':')[0] as ActionItem['type'], title: name, impact: null, confidence: null } : undefined);
-			if (site) recordDone(site, key, item);
+			const item = found ?? (name ? { type: typeOfKey(key) as ActionItem['type'], title: name, impact: null, confidence: null } : undefined);
+			if (site) recordDone(site, key, item, Date.now(), !!found);
 			if (site) testFromDone(site, key, item?.title);
 		} catch {
 			/* the outcome and the test are a bonus; the mark itself has been saved */

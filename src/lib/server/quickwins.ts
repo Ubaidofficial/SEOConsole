@@ -1,5 +1,5 @@
 import type { SiteRow } from './clients';
-import { brandTerms, fittedCurve, periodFor, queryPageRows, topQueries } from './queries';
+import { brandTerms, fittedCurve, periodFor, queryPageRows, strikingQueries } from './queries';
 import { computeCtrGaps, computeStriking, isBranded, normalizeUrl } from '../analytics';
 import { isQuestionQuery } from '../trends';
 import { sitemapCoverage } from './sitemapcov';
@@ -45,7 +45,7 @@ export function quickWins(site: SiteRow, days = 28): QuickWins {
 	const curve = fittedCurve(queryPageRows(site.id, p.start, p.end), terms);
 	// The same thresholds as the Opportunities tab, so a row here is a row there.
 	const minImpr = Math.max(10, Math.round((days / 28) * 30));
-	const queries = topQueries(site.id, p.start, p.end, {}, 50_000).filter((r) => !isBranded(r.query, terms));
+	const queries = strikingQueries(site.id, p.start, p.end).filter((r) => !isBranded(r.query, terms));
 
 	const gaps = computeCtrGaps(qp, curve, { minImpressions: Math.max(50, minImpr * 3) });
 	if (gaps.length) {

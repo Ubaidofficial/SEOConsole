@@ -1,6 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { db, openDb } from '../src/lib/server/db';
+import { inspectionKey } from '../src/lib/server/google';
+import { pacificToday } from '../src/lib/server/dates';
 import { ensureDemoAccounts } from '../src/lib/server/accounts';
 import { connectBingKey } from '../src/lib/server/connect';
 import { getSite } from '../src/lib/server/clients';
@@ -329,9 +331,12 @@ describe('the limits overview', () => {
 		expect(r.daily).toBe(5);
 		expect(quotaOverview(site()).bing.daily).toBe(5);
 		const before = quotaOverview(site()).urlInspection.storedToday;
+		// every URL Inspection call counts with Google (a repeat of one URL too), per property and Pacific day; a stored row does not
+		const kv = db().prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+		kv.run(inspectionKey(site().site_url, pacificToday()), '3');
+		kv.run(inspectionKey(site().site_url, '2020-01-01'), '9');
 		db().prepare("INSERT OR REPLACE INTO url_inspections (site_id, url, fetched_at, result) VALUES (1,?,?,'{}')").run(U('/today'), Date.now());
-		db().prepare("INSERT OR REPLACE INTO url_inspections (site_id, url, fetched_at, result) VALUES (1,?,?,'{}')").run(U('/lastweek'), Date.now() - 7 * DAY);
-		expect(quotaOverview(site()).urlInspection.storedToday).toBe(before + 1);
+		expect(quotaOverview(site()).urlInspection.storedToday).toBe(before + 3);
 		await submitForIndexing(site(), many(3), { channels: ['bing'], source: 'app', bingClient: bing({ daily: 1 }).c });
 		expect(quotaOverview(site()).queue).toMatchObject({ total: 2, byChannel: { bing: 2 }, releasableNow: 2 });
 	});

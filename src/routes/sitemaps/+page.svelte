@@ -12,6 +12,7 @@
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
+	import { pagesListed } from '$lib/sitemapcount';
 	let { data, form } = $props();
 	let busy = $state(false);
 	type Row = Awaited<typeof data.rows>[number];
@@ -26,7 +27,7 @@
 		{ key: 'none', label: 'None submitted', color: 'var(--ord-3)' },
 		{ key: 'failed', label: 'Could not ask', color: 'var(--muted-foreground)' }
 	];
-	const urlsOf = (r: Row) => r.sitemaps.reduce((a, s) => a + (s.contents ?? []).reduce((b, c) => b + Number(c.submitted ?? 0), 0), 0);
+	const urlsOf = (r: Row) => r.sitemaps.reduce((a, s) => a + pagesListed(s), 0);
 </script>
 
 <PageHeader page="/sitemaps" level={1} title="Sitemaps across all sites" lead="Every site's sitemaps as Search Console lists them, with their warnings and errors.">
@@ -53,7 +54,7 @@
 		</EmptyState>
 	{:else}
 	{@const clean = rows.filter((r) => stateOf(r) === 'clean').length}
-	{@const totalUrls = rows.reduce((a, r) => a + urlsOf(r), 0)}
+	{@const totalUrls = rows.reduce((a, r) => a + (r.covered ? 0 : urlsOf(r)), 0)}
 	{@const totalWarn = rows.reduce((a, r) => a + warnOf(r), 0)}
 	{@const totalErr = rows.reduce((a, r) => a + errOf(r), 0)}
 	{@const totalMaps = rows.reduce((a, r) => a + r.sitemaps.length, 0)}

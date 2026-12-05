@@ -44,7 +44,7 @@
 		<LineChart xs={data.chart.xs} series={data.chart.series.map((s, i) => ({ label: s.name, color: COLORS[i], values: s.values, dashed: i === 3 }))} markers={data.chart.updates} baseline={data.mode === 'index' ? 100 : null} zero={data.mode === 'actual'} height={300} format={(n) => (data.mode === 'index' ? String(Math.round(n)) : fmtInt(n))} />
 		<div class="tnum mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
 			{#each data.chart.series as s, i}
-				<span class="inline-flex min-w-0 flex-wrap items-center gap-x-1.5"><span class="h-0.5 w-4 rounded-full" style="background:{COLORS[i]}" aria-hidden="true"></span><span class="pii break-all">{s.name}</span><b>{fmtInt(s.total)}</b>{data.metric}{#if s.change != null}<span>{' · '}<span class={s.change < 0 ? 'text-bad' : 'text-good'}>{fmtSigned(s.change)}</span> start to end</span>{/if}{#if s.noBase}<span class="text-muted-foreground">{' · '}nothing in its first week to index from</span>{/if}</span>
+				<span class="inline-flex min-w-0 flex-wrap items-center gap-x-1.5"><span class="h-0.5 w-4 rounded-full" style="background:{COLORS[i]}" aria-hidden="true"></span><span class="pii break-all">{s.name}</span><b>{fmtInt(s.total)}</b>{data.metric}{#if s.change != null}<span>{' · '}<span class={s.change < 0 ? 'text-bad' : 'text-good'}>{fmtSigned(s.change)}</span> <span title="The daily average of the last week against the first week (half the period each when it is shorter than two weeks)">first to last week</span></span>{/if}{#if s.noBase}<span class="text-muted-foreground">{' · '}nothing in its first week to index from</span>{/if}</span>
 			{/each}
 		</div>
 	</div>

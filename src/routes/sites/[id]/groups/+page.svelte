@@ -44,12 +44,12 @@
 		const rest = sorted.slice(5).reduce((a, x) => a + value(x), 0);
 		return [...sorted.slice(0, 5).map((x, i) => ({ label: label(x), value: value(x), color: SHARE_COLORS[i] })), ...(rest > 0 ? [{ label: 'Other', value: rest, color: 'var(--muted-foreground)' }] : [])];
 	}
-	/** For the opening sentences: how many rows gained and lost clicks, and the one that fell furthest. */
-	function moveSummary<T extends { deltaPct: number | null }>(rows: T[]) {
+	/** For the opening sentences: how many rows gained and lost clicks, and the one that lost the most clicks (not the biggest %, which a tiny group wins). */
+	function moveSummary<T extends { deltaPct: number | null; clicks: number; prevClicks: number }>(rows: T[]) {
 		const withD = rows.filter((r) => r.deltaPct != null);
 		const up = withD.filter((r) => (r.deltaPct ?? 0) > 0).length;
 		const down = withD.filter((r) => (r.deltaPct ?? 0) < 0);
-		const worst = down.reduce<T | null>((w, r) => (!w || (r.deltaPct ?? 0) < (w.deltaPct ?? 0) ? r : w), null);
+		const worst = down.reduce<T | null>((w, r) => (!w || r.prevClicks - r.clicks > w.prevClicks - w.clicks ? r : w), null);
 		return { compared: withD.length, up, down: down.length, worst };
 	}
 </script>

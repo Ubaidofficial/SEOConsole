@@ -5,6 +5,7 @@ import { clientForSite, displayName } from '$lib/server/clients';
 import { config } from '$lib/server/config';
 import { audit } from '$lib/server/db';
 import type { SitemapInfo } from '$lib/server/google';
+import { coverageMap } from '$lib/property';
 
 const eligible = () => allSites().filter((s) => !['siteUnverifiedUser', 'none'].includes(s.permission) && s.account_status === 'active');
 
@@ -23,12 +24,16 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
 }
 
 async function inspectAll() {
-	return pool(eligible(), 4, async (s) => {
+	const sites = eligible();
+	// A URL-prefix property inside a Domain property lists the same sitemap files: it is shown, but left out of the URL total.
+	const covered = coverageMap(sites);
+	return pool(sites, 4, async (s) => {
+		const base = { id: s.id, name: s.label || displayName(s.site_url), covered: covered.has(s.id) };
 		try {
 			const sm = await clientForSite(s.id).client.listSitemaps(s.site_url);
-			return { id: s.id, name: s.label || displayName(s.site_url), sitemaps: sm as SitemapInfo[], error: null as string | null };
+			return { ...base, sitemaps: sm as SitemapInfo[], error: null as string | null };
 		} catch (e) {
-			return { id: s.id, name: s.label || displayName(s.site_url), sitemaps: [] as SitemapInfo[], error: e instanceof Error ? e.message : 'failed' };
+			return { ...base, sitemaps: [] as SitemapInfo[], error: e instanceof Error ? e.message : 'failed' };
 		}
 	});
 }

@@ -147,7 +147,7 @@
 	<div class="flex items-center gap-3">
 		<h1 class="text-2xl font-semibold tracking-tight">All sites</h1>
 		<span class="rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium text-muted-foreground tnum">{data.totals.sites}</span>
-		{#if data.totals.duplicates}<span class="text-xs text-muted-foreground">{data.totals.duplicates} overlapping</span>{/if}
+		{#if data.totals.duplicates}<span class="text-xs text-muted-foreground">{data.totals.duplicates} overlapping</span>{/if}{#if data.totals.unverified}<span class="text-xs text-muted-foreground">{data.totals.unverified} not verified yet</span>{/if}
 	</div>
 	<PeriodPicker days={data.days} latest={data.latest} />
 	<div class="ml-auto flex flex-wrap items-center gap-2">
@@ -230,7 +230,7 @@
 	{#if data.portfolio && data.portfolio.now.length > 1}
 		<section class="mb-4 rounded-2xl border bg-card p-4 shadow-xs" aria-labelledby="all-h">
 			<div class="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-				<h2 id="all-h" class="text-base font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-blue mr-1.5 align-[-6px]" aria-hidden="true"><Layers class="size-3.5" /></span>All {data.totals.sites - data.totals.duplicates} sites</h2>
+				<h2 id="all-h" class="text-base font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-blue mr-1.5 align-[-6px]" aria-hidden="true"><Layers class="size-3.5" /></span>All {data.totals.counted} sites</h2>
 				<span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={data.totals.clicks} format={fmtCompact} /></span><span class="text-xs text-muted-foreground">clicks</span>
 				{#if data.totals.clicksDelta != null}<Delta value={data.totals.clicksDelta} {why} /><span class="text-xs text-muted-foreground">vs previous {data.days} days</span>{/if}
 			</div>
@@ -239,6 +239,7 @@
 				{#if data.portfolio.yearOk}<a class="seg-item !py-0.5 !text-xs {data.portfolio.mode === 'year' ? 'seg-on' : ''}" aria-current={data.portfolio.mode === 'year' ? 'page' : undefined} href={withParam('cmp', 'year')} data-sveltekit-noscroll>vs last year</a>{:else}<span class="seg-item !py-0.5 !text-xs opacity-50" title="Needs a year of stored history for every site">vs last year</span>{/if}
 			</nav>
 			<Chart data={data.portfolio.now} prev={data.portfolio.prev} updates={data.portfolio.updates} defaultMetrics={['clicks']} height={170} dashed={2} />
+			<p class="mt-1 text-[11px] text-muted-foreground">The chart ends {data.portfolio.now.at(-1)?.date}, the newest day every site has.{#if data.portfolio.left} {data.portfolio.left} site{data.portfolio.left === 1 ? ' is' : 's are'} more than 3 days behind and left out of the chart (the total above still counts {data.portfolio.left === 1 ? 'it' : 'them'}).{/if}</p>
 		</section>
 	{/if}
 

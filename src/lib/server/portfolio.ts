@@ -1,5 +1,5 @@
 import { db } from './db';
-import { allSites, brandTerms, fittedCurve, pageTotals, periodFor, queryPageRows, summary, topQueries, dailySeries } from './queries';
+import { allSites, brandTerms, fittedCurve, pageTotals, periodFor, queryPageRows, summary, strikingQueries, dailySeries } from './queries';
 import { computeCannibalization, computeDecay, computeStriking, detectAnomalies, isBranded, pctChange } from '../analytics';
 import { addDays } from './dates';
 import { displayName } from './clients';
@@ -39,7 +39,7 @@ export function portfolioStriking(days: number) {
 				const p = periodFor(s, days);
 				const terms = brandTerms(s);
 				const curve = fittedCurve(queryPageRows(s.id, p.start, p.end), terms);
-				return computeStriking(topQueries(s.id, p.start, p.end, {}, 50_000).filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: minImpr, limit: 60 }).map((r) => ({ ...r, ...tag(s) }));
+				return computeStriking(strikingQueries(s.id, p.start, p.end).filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: minImpr, limit: 60 }).map((r) => ({ ...r, ...tag(s) }));
 			})
 			.sort((a, b) => b.expectedGain - a.expectedGain)
 			.slice(0, 300);

@@ -10,6 +10,7 @@ import { normalizeUrl } from '../analytics';
 import { demoSitemapFetch } from './demo-channels';
 import { diffSitemaps, type SitemapChanges } from '../indexnow';
 import { inProperty } from '../property';
+import { pagesListed } from '../sitemapcount';
 
 const MAX_FILES = 25;
 const MAX_URLS = 200_000;
@@ -273,7 +274,7 @@ export interface SitemapCheck {
  */
 export async function diagnoseSitemap(feed: string, siteUrl: string, google?: SitemapInfo, fetchImpl?: typeof fetch): Promise<SitemapCheck> {
 	const r = await fetchBytes(feed, siteUrl, { fetchImpl, max: RAW_CAP, accept: 'application/xml,text/xml,application/gzip,*/*' });
-	const googleCounted = google?.contents?.length ? google.contents.reduce((a, c) => a + Number(c.submitted ?? 0), 0) : null;
+	const googleCounted = google?.contents?.length ? pagesListed(google) : null;
 	const out: SitemapCheck = { url: feed, reachable: !!r.body, status: r.status, finalUrl: r.finalUrl, bytes: r.body?.length ?? 0, contentType: r.contentType, kind: 'unreadable', urls: 0, withLastmod: 0, duplicates: 0, otherHosts: [], queryUrls: 0, googleCounted, googleRead: google?.lastDownloaded ?? null, googleSubmitted: google?.lastSubmitted ?? null, googlePending: !!google?.isPending, robotsListsIt: null, notes: [] };
 	const note = (level: 'bad' | 'warn' | 'info', text: string) => void out.notes.push({ level, text });
 	if (!r.body) {
@@ -307,7 +308,8 @@ export async function diagnoseSitemap(feed: string, siteUrl: string, google?: Si
 	if (out.duplicates) note('info', `${out.duplicates} URL${out.duplicates === 1 ? ' is' : 's are'} listed more than once.`);
 	if (out.queryUrls) note('info', `${out.queryUrls} URL${out.queryUrls === 1 ? ' has' : 's have'} a query string; make sure they are meant to be indexed.`);
 	if (parsed.truncated || out.urls >= 50_000) note('warn', 'A sitemap file may hold at most 50,000 URLs; split it with a sitemap index.');
-	if (googleCounted != null && out.urls !== googleCounted) {
+	// An index lists sitemap files, not pages: its count is not comparable with the pages Google counted across those files.
+	if (googleCounted != null && parsed.kind === 'urlset' && out.urls !== googleCounted) {
 		const read = google?.lastDownloaded ? google.lastDownloaded.slice(0, 10) : 'an earlier date';
 		note('info', out.urls > googleCounted ? `The file lists ${out.urls - googleCounted} more URLs than Google last counted (${googleCounted}, read ${read}): Google has not re-read it since they were added.` : `The file lists ${googleCounted - out.urls} fewer URLs than Google last counted (${googleCounted}, read ${read}).`);
 	}

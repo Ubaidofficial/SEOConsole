@@ -2,7 +2,7 @@ import { db, audit } from './db';
 import type { SiteRow } from './clients';
 import { historyCoversPrevious, periodFor, topPages, topQueries } from './queries';
 import { compileRuleSet, describeRuleSet, pagePath, parseRuleSet, type RuleSet } from '../rules';
-import { pctChange } from '../analytics';
+import { pctChangeMin } from '../analytics';
 
 /**
  * Keyword buckets and page groups that people define, and saved views of a tab's filters. A bucket is a rule set over searches; a
@@ -116,7 +116,7 @@ export function groupsReportFor(site: SiteRow, kind: GroupKind, days: number): {
 	const row = (id: number | null, name: string, summary: string, n: number, a: Agg, b: Agg, t: string[]): GroupRow => ({
 		id, name, summary, members: n, clicks: a.clicks, impressions: a.impressions,
 		ctr: a.impressions ? a.clicks / a.impressions : null, position: a.impressions ? a.posW / a.impressions : null,
-		prevClicks: b.clicks, deltaPct: comparable ? pctChange(a.clicks, b.clicks) : null, top: t
+		prevClicks: b.clicks, deltaPct: comparable ? pctChangeMin(a.clicks, b.clicks, 10) : null, top: t
 	});
 	const rows = groups.map((g, i) => row(g.id, g.name, g.summary, members[i], now[i], before[i], top[i]));
 	if (groups.length) rows.push(row(null, kind === 'bucket' ? 'In no bucket' : 'In no group', '', noneMembers, none, prevNone, []));

@@ -222,7 +222,8 @@ export function requestQueue(siteId: number, now = Date.now()): RequestQueue {
 		budget: budget(siteId, now),
 		pending: items.filter((i) => i.status === 'pending'),
 		problems: items.filter((i) => i.status === 'problem'),
-		recent: items.filter((i) => i.status === 'requested').sort((a, b) => (b.actedAt ?? 0) - (a.actedAt ?? 0)).slice(0, 50).map((i) => ({ ...i, verdict: sub.get(i.url)?.verdict ?? null, daysSince: sub.get(i.url)?.daysSince ?? null, nextCheckAt: sub.get(i.url)?.nextCheckAt ?? null })),
+		// what the Request tab calls "asked in the last 14 days": older requests are history, not this list
+		recent: items.filter((i) => i.status === 'requested' && (i.actedAt ?? 0) >= now - 14 * 86_400_000).sort((a, b) => (b.actedAt ?? 0) - (a.actedAt ?? 0)).slice(0, 50).map((i) => ({ ...i, verdict: sub.get(i.url)?.verdict ?? null, daysSince: sub.get(i.url)?.daysSince ?? null, nextCheckAt: sub.get(i.url)?.nextCheckAt ?? null })),
 		builtAt: items.reduce((m, i) => (i.status === 'pending' || i.status === 'problem' ? Math.max(m ?? 0, i.builtAt) : m), null as number | null)
 	};
 }

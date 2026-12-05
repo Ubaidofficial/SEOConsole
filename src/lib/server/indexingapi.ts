@@ -1,4 +1,5 @@
 import { db } from './db';
+import { pacificToday } from './dates';
 import { accessToken, googleJson, GoogleApiError } from './google';
 import { fetchPage } from './onpage';
 import type { SiteRow } from './clients';
@@ -60,10 +61,16 @@ export async function pageEligibility(url: string, siteUrl: string, fetchImpl?: 
 	return eligibilityFromHtml(p.html);
 }
 
-const usedKey = (siteId: number, day: string) => `indexingapi:${siteId}:${day}`;
-export const indexingApiUsed = (siteId: number, now = Date.now()) => Number((db().prepare('SELECT value FROM kv WHERE key = ?').get(usedKey(siteId, new Date(now).toISOString().slice(0, 10))) as { value: string } | undefined)?.value ?? 0);
-const addUsed = (siteId: number, n: number, now: number) => {
-	if (n > 0) db().prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + ?').run(usedKey(siteId, new Date(now).toISOString().slice(0, 10)), String(n), n);
+/**
+ * Google's Indexing API quota (200 publish requests a day by default) belongs to the Google Cloud project, not to a site, and
+ * resets at midnight Pacific time. Every site here sends through this app's one project, so usage is counted once for all of
+ * them, on the Pacific day. `siteId` is kept in the signature for callers; it does not split the count.
+ */
+const usedKey = (day: string) => `indexingapi:project:${day}`;
+const quotaDay = (now: number) => pacificToday(new Date(now));
+export const indexingApiUsed = (_siteId?: number, now = Date.now()) => Number((db().prepare('SELECT value FROM kv WHERE key = ?').get(usedKey(quotaDay(now))) as { value: string } | undefined)?.value ?? 0);
+const addUsed = (_siteId: number, n: number, now: number) => {
+	if (n > 0) db().prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + ?').run(usedKey(quotaDay(now)), String(n), n);
 };
 
 export interface PublishOutcome { url: string; ok: boolean; message: string; /** not sent only because today's limit was reached: it can go later */ overflow?: boolean }
@@ -85,7 +92,7 @@ export async function publishUrls(site: SiteRow, urls: string[], o: { fetchImpl?
 	let sent = 0;
 	for (const url of urls) {
 		if (budget <= 0) {
-			out.push({ url, ok: false, overflow: true, message: `Daily limit of ${indexingApiDailyCap()} Indexing API notifications reached for this site.` });
+			out.push({ url, ok: false, overflow: true, message: `Daily limit of ${indexingApiDailyCap()} Indexing API notifications reached (shared by every site in this app; it resets at midnight Pacific time).` });
 			continue;
 		}
 		if (o.demo) {

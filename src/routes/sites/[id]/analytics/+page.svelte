@@ -37,7 +37,7 @@
 	]);
 	// The summary row: totals across every channel group, computed from the table's own rows.
 	const total = $derived(data.linked ? data.channels.reduce((a, r) => a + r.sessions, 0) : 0);
-	const totalPrev = $derived(data.linked ? data.channels.reduce((a, r) => a + (r.sessionsDelta != null && r.sessionsDelta > -1 ? r.sessions / (1 + r.sessionsDelta) : 0), 0) : 0);
+	const totalPrev = $derived(data.linked ? (data.prevSessions ?? 0) : 0);
 	const totalDelta = $derived(totalPrev > 0 ? total / totalPrev - 1 : null);
 	const engaged = $derived(total && data.linked ? data.channels.reduce((a, r) => a + r.engagementRate * r.sessions, 0) / total : null);
 	const keyEventsTotal = $derived(data.linked ? data.channels.reduce((a, r) => a + (r.keyEvents ?? 0), 0) : 0);
@@ -95,6 +95,7 @@
 		{#snippet meta()}<span class="chip pii">{data.property}</span>{#if data.status.state === 'error'}<StatusPill tone="bad" title={data.status.message ?? undefined}>sync failed</StatusPill>{:else}<span class="text-xs text-muted-foreground">synced {ago(data.status.lastSync)}</span>{/if}{/snippet}
 	</PageHeader>
 	{#if data.status.state === 'error'}<p class="mb-2 text-xs text-warn" role="alert">{data.status.message}</p>{/if}
+	<p class="mb-2 text-xs text-muted-foreground">{data.window.start} → {data.window.end}, GA4's newest complete days{data.comparable ? ', against the same number of days before' : ''}. The chart beside Google clicks stops at Search Console's newest day.</p>
 	{#if sessTrend && totalDelta != null}
 		{#if sessTrend === 'declining'}
 			<Verdict tone="warn">GA4 sessions are {fmtSigned(totalDelta)} on the period before{#if worstChannel}; {worstChannel.channel} lost the most <Delta value={worstChannel.delta} />{/if}.</Verdict>

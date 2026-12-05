@@ -76,6 +76,8 @@ export const load: PageServerLoad = ({ url, locals }) => {
 			positionDelta: totals.comparable ? positionShift(totals.now, totals.prev) : null,
 			sites: totals.sites,
 			duplicates: totals.duplicates,
+			unverified: totals.unverified,
+			counted: totals.counted,
 			ga4: ga4Total && { sessions: ga4Total.value, delta: delta(ga4Total), comparable: ga4Total.comparable, excluded: ga4Total.excluded, properties: ga4Total.properties },
 			bing: bingTotal && { clicks: bingTotal.value, delta: delta(bingTotal), comparable: bingTotal.comparable, excluded: bingTotal.excluded, properties: bingTotal.properties }
 		},
@@ -83,7 +85,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 		accounts: listAccounts()
 			.filter((a) => scope === null || cards.some((c) => c.site.account_id === a.id))
 			.map((a) => ({ id: a.id, label: a.label ?? a.email, status: a.status })),
-		portfolio: portfolioSeries(counted.map((c) => c.site.id), latest, days, totals.comparable, url.searchParams.get('cmp') === 'year' && counted.every((c) => c.site.backfilled_to != null && c.site.backfilled_to <= addDays(c.period.start, -364)) ? 'year' : 'prev', counted.length > 0 && counted.every((c) => c.site.backfilled_to != null && c.site.backfilled_to <= addDays(c.period.start, -364))),
+		portfolio: portfolioSeries(counted.map((c) => ({ id: c.site.id, end: c.period.end })), days, totals.comparable, url.searchParams.get('cmp') === 'year' && counted.every((c) => c.site.backfilled_to != null && c.site.backfilled_to <= addDays(c.period.start, -364)) ? 'year' : 'prev', counted.length > 0 && counted.every((c) => c.site.backfilled_to != null && c.site.backfilled_to <= addDays(c.period.start, -364))),
 		removed: hasRole(locals?.user?.role, 'admin') ? recentlyRemoved(scope).map((r) => ({ ...r, name: displayName(r.siteUrl) })) : [],
 		// Named above the cards: a hidden site stops syncing and leaves every total, and behind only the small link at the bottom it
 		// was easy to miss (sourcetrack.ai stayed hidden for two days and looked like lost Search Console access).
@@ -247,9 +249,14 @@ export const actions: Actions = {
  * Every counted site's clicks and impressions added up by day, on one calendar ending at the newest data day, and the same for the
  * period before (when every counted site has it stored), for the chart above the site cards.
  */
-function portfolioSeries(ids: number[], latest: string | null, days: number, comparable: boolean, mode: 'prev' | 'year' = 'prev', yearOk = false) {
-	if (!ids.length || !latest) return null;
-	const end = latest;
+function portfolioSeries(sites: { id: number; end: string }[], days: number, comparable: boolean, mode: 'prev' | 'year' = 'prev', yearOk = false) {
+	if (!sites.length) return null;
+	// The chart ends on the last day every site has: a site a day behind would otherwise add a 0 there and the line would dip.
+	// A site that stopped syncing (more than 3 days behind the newest) is left out of the chart rather than holding it back.
+	const newest = sites.reduce((m, s) => (s.end > m ? s.end : m), '');
+	const fresh = sites.filter((s) => s.end >= addDays(newest, -3));
+	const ids = fresh.map((s) => s.id);
+	const end = fresh.reduce((m, s) => (s.end < m ? s.end : m), newest);
 	const start = addDays(end, -(days - 1));
 	const sum = (from: string, to: string) => {
 		const by = new Map<string, { clicks: number; impressions: number; pw: number }>();
@@ -266,6 +273,6 @@ function portfolioSeries(ids: number[], latest: string | null, days: number, com
 		});
 	};
 	const prev = mode === 'year' ? sum(addDays(start, -364), addDays(end, -364)) : comparable ? sum(addDays(start, -days), addDays(start, -1)) : null;
-	return { now: sum(start, end), prev, mode, yearOk, updates: updatesBetween(start, end).map((u) => ({ date: u.begin, label: u.name })) };
+	return { now: sum(start, end), prev, mode, yearOk, left: sites.length - fresh.length, updates: updatesBetween(start, end).map((u) => ({ date: u.begin, label: u.name })) };
 }
 
