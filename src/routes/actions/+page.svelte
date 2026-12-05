@@ -33,7 +33,7 @@
 	let only = $state<'all' | 'blocking' | 'quick'>('all');
 	let showAll = $state(false);
 	const count = (f: (a: Item) => boolean) => data.items.filter(f).length;
-	const sites = $derived([...new Map(data.items.map((a) => [a.siteId, a.site])).entries()]);
+	const sites = $derived([...new Map([...data.sites.map((x) => [x.id, x.name] as [number, string]), ...data.items.map((a) => [a.siteId, a.site] as [number, string])]).entries()]);
 	const types = $derived([...new Set(data.items.map((a) => a.type))]);
 	const rows = $derived(
 		data.items.filter(

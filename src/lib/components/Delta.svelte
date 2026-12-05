@@ -13,8 +13,10 @@
 	const up = $derived(value != null && value > 0);
 	const flat = $derived(value == null || Math.abs(value) < (mode === 'pos' ? 0.05 : 0.005));
 	const good = $derived(flat ? null : mode === 'pos' || invert ? (value as number) < 0 : (value as number) > 0);
-	// "flat" changes read as a plain zero, never as a signed "−0.0" or "+0.0%".
-	const text = $derived(value == null ? '–' : flat ? (mode === 'pos' ? '0.0' : '0.0%') : mode === 'pos' ? `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}` : fmtSigned(value));
+	// A change too small to colour still shows its real size in grey ("+0.4%" beside 153.1K vs 152.5K, not "0.0%"); only one that
+	// rounds to zero reads as a plain zero, never as a signed "−0.0" or "+0.0%".
+	const zero = $derived(value != null && Math.abs(value) < (mode === 'pos' ? 0.05 : 0.0005));
+	const text = $derived(value == null ? '–' : zero ? (mode === 'pos' ? '0.0' : '0.0%') : mode === 'pos' ? `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}` : fmtSigned(value));
 </script>
 
 <Tip text={value == null ? why : ''}>

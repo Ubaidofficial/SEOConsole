@@ -5,7 +5,7 @@ import { pageInsights } from '$lib/server/pageinsights';
 import { PERIODS } from '$lib/periods';
 import { deleteView, listGroups, listViews, matcherFor, saveView } from '$lib/server/groups';
 import { sparks } from '$lib/server/overview';
-import { periodFor, topPages } from '$lib/server/queries';
+import { anonymisedShare, periodFor, topPages } from '$lib/server/queries';
 import { pagePath } from '$lib/rules';
 
 export const load: PageServerLoad = async ({ params, parent, url }) => {
@@ -23,6 +23,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		daily.set(k, have ? have.map((n, i) => n + v[i]) : v);
 	}
 	return {
+		anonShare: anonymisedShare(site.id, p.start, p.end),
 		sources: { google: r.google, bing: r.bing, ga4: r.ga4, ai: r.ai, clarity: r.clarity, all: r.all, views: r.views },
 		period: r.period,
 		periods: [...PERIODS],

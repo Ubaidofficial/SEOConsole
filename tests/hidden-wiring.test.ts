@@ -50,7 +50,7 @@ function plant() {
 	d.prepare('DELETE FROM ga4_landing WHERE site_id = 1').run();
 	d.prepare('DELETE FROM clarity_snapshots WHERE site_id = 1').run();
 	d.prepare('DELETE FROM action_cache WHERE site_id = 1').run();
-	d.prepare('UPDATE sites SET brand_terms = ?, backfill_done = 1 WHERE id = 1').run('greenleaf');
+	d.prepare('UPDATE sites SET brand_terms = ?, backfill_done = 1, backfilled_to = NULL WHERE id = 1').run('greenleaf');
 
 	// Google: filler that makes a believable curve, plus one planted case of each pattern.
 	for (let i = 0; i < 12; i++) steady(`filler ${i}`, `/filler-${i}`, 30, 600, 2 + (i % 9));

@@ -1,7 +1,7 @@
 import { db } from './db';
 import type { SiteRow } from './clients';
 import { addDays } from './dates';
-import { brandTerms, dailySeries, fittedCurve, historyCoversPrevious, pageTotals, periodFor, queryHistory, queryPageRows, summary, topPages, topQueries } from './queries';
+import { brandTerms, dailySeries, fittedCurve, historyCoversPrevious, previousGapWhy, pageTotals, periodFor, queryHistory, queryPageRows, summary, topPages, topQueries } from './queries';
 import { ctrOf, isBranded, pctChange } from '../analytics';
 import { buildHeatmap, completeMonths, countryCannibalization, groupPages, localeReport, spansHosts, topicClusters, urlSection } from '../groups';
 import { classifyUrl, indexState, type UrlClass } from '../indexing';
@@ -20,7 +20,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  * missing data. Same rule the Overview uses (historyCoversPrevious), plus: the previous period must hold something.
  */
 export function comparability(site: Site, p: { prevStart: string; prevEnd: string; days: number }): { comparable: boolean; reason: string | null } {
-	if (!historyCoversPrevious(site, p.prevStart)) return { comparable: false, reason: `The previous ${p.days} days are still being downloaded, so changes against them would be wrong. This clears once the history backfill finishes.` };
+	if (!historyCoversPrevious(site, p.prevStart)) return { comparable: false, reason: site.backfill_done ? `${previousGapWhy(site, p.days, p.prevStart)}, so there is nothing to compare with.` : `The previous ${p.days} days are still being downloaded, so changes against them would be wrong. This clears once the history backfill finishes.` };
 	if (summary(site.id, p.prevStart, p.prevEnd).impressions <= 0) return { comparable: false, reason: `There is no data for the ${p.days} days before this period (a new site, or Search Console has none), so there is nothing to compare with.` };
 	return { comparable: true, reason: null };
 }

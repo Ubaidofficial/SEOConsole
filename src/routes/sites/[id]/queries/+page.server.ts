@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { config } from '$lib/server/config';
 import { fetchVolumes, openSeoFor, volumeCandidates, volumeOf, volumesFetchedAt, volumesFor, VOLUME_BATCH } from '$lib/server/openseolink';
 import { getSite } from '$lib/server/clients';
-import { breakdown, brandTerms, periodFor, topQueries } from '$lib/server/queries';
+import { anonymisedShare, breakdown, brandTerms, historyCoversPrevious, periodFor, previousGapWhy, topQueries } from '$lib/server/queries';
 import { ctrOf, isBranded, pctChange } from '$lib/analytics';
 import { POSITION_BUCKETS } from '$lib/plan';
 import { QUICK_FILTERS, quickFilter } from '$lib/rules';
@@ -26,6 +26,11 @@ function regexOf(src: string | null): { re: RegExp | null; error: string | null 
 	}
 }
 
+/** Rows sent to the page; the filters above run on every search first. */
+const MAX_ROWS = 5000;
+/** Clicks a search needs in the period before for its change to count as rising or falling. */
+const MIN_PREV_CLICKS = 5;
+
 export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const { days } = await parent();
 	const site = getSite(Number(params.id))!;
@@ -42,29 +47,44 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const exc = regexOf(url.searchParams.get('nre'));
 	const terms = brandTerms(site);
 	const vol = volumesFor(site.id);
-	const prev = new Map(topQueries(site.id, p.prevStart, p.prevEnd, f, 20_000).map((r) => [r.query, r]));
-	const rows = topQueries(site.id, p.start, p.end, f, 5000)
-		.map((r) => ({
-			query: r.query,
-			clicks: r.clicks,
-			impressions: r.impressions,
-			ctr: ctrOf(r),
-			position: r.position,
-			clicksDelta: pctChange(r.clicks, prev.get(r.query)?.clicks ?? 0),
-			posChange: prev.has(r.query) ? r.position - prev.get(r.query)!.position : null,
-			branded: isBranded(r.query, terms),
-			volume: volumeOf(vol, r.query)?.volume ?? null,
-			kd: volumeOf(vol, r.query)?.kd ?? null
-		}))
+	// Changes only against a previous period that is really stored; a search needs a few clicks before to count as rising or
+	// falling, so 2 clicks becoming 1 is not "falling".
+	const comparable = historyCoversPrevious(site, p.prevStart);
+	const prev = comparable ? new Map(topQueries(site.id, p.prevStart, p.prevEnd, f, 100_000).map((r) => [r.query, r])) : null;
+	// Every search is filtered first and only then cut, so a filter (long tail, a regex, a bucket) finds matches below the top.
+	const all = topQueries(site.id, p.start, p.end, f, 100_000)
+		.map((r) => {
+			const before = prev?.get(r.query);
+			const prevClicks = prev ? (before?.clicks ?? 0) : null;
+			return {
+				query: r.query,
+				clicks: r.clicks,
+				impressions: r.impressions,
+				ctr: ctrOf(r),
+				position: r.position,
+				prevClicks,
+				clicksDelta: prevClicks != null && prevClicks >= MIN_PREV_CLICKS ? pctChange(r.clicks, prevClicks) : null,
+				posChange: before && before.impressions >= 20 && r.impressions >= 20 ? r.position - before.position : null,
+				branded: isBranded(r.query, terms),
+				volume: volumeOf(vol, r.query)?.volume ?? null,
+				kd: volumeOf(vol, r.query)?.kd ?? null
+			};
+		})
 		.filter((r) => (b === 'brand' ? r.branded : b === 'nonbrand' ? !r.branded : true))
-		.filter((r) => (!qf ? true : qf.test ? qf.test(r.query) : !prev.has(r.query)))
+		.filter((r) => (!qf ? true : qf.test ? qf.test(r.query) : !!prev && !prev.has(r.query)))
 		.filter((r) => (bucketId ? !!inBucket && inBucket(r.query) : true))
 		.filter((r) => (pos ? r.position > posMin && r.position <= pos.max : true))
 		.filter((r) => (inc.re ? inc.re.test(r.query) : true) && (exc.re ? !exc.re.test(r.query) : true));
+	const rows = all.slice(0, MAX_ROWS);
 	// a daily line for the biggest searches shown (one query for all of them); the rest show a dash
 	const daily = sparks(site.id, 'query', rows.slice(0, 200).map((r) => r.query), p);
 	return {
 		rows: rows.map((r) => ({ ...r, trend: daily.get(r.query) ?? null })),
+		/** how many searches matched before the list was cut to MAX_ROWS */
+		matched: all.length,
+		anonShare: anonymisedShare(site.id, p.start, p.end),
+		comparable,
+		prevWhy: comparable ? null : previousGapWhy(site, days, p.prevStart),
 		b,
 		qf: qf?.key ?? '',
 		quickFilters: QUICK_FILTERS.map((f) => ({ key: f.key, label: f.label, hint: f.hint })),

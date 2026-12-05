@@ -31,6 +31,7 @@ function choicesFrom(f: { get(name: string): unknown }): SetupChoices {
 
 export const load: PageServerLoad = async ({ url }) => {
 	const sites = allSites().filter((s) => !['siteUnverifiedUser', 'none'].includes(s.permission));
+	const shown = new Set(sites.map((s) => s.id));
 	const links = allLinks();
 	const accounts = listAccounts();
 	const candidates = allCandidates();
@@ -70,7 +71,8 @@ export const load: PageServerLoad = async ({ url }) => {
 		accounts: accounts.map((a) => ({ id: a.id, email: a.label ?? a.email, status: a.status, ga4: hasGa4Scope(a), gtm: hasGtmScope(a), demo: !!a.is_demo })),
 		bing,
 		openseo: openseo ? { baseUrl: integrationMeta(openseo).baseUrl, auth: integrationMeta(openseo).auth ?? 'apikey', status: openseo.status, demo: !!openseo.is_demo, linked: links.filter((l) => l.kind === 'openseo').length, projects: cachedOpenSeoProjects() } : null,
-		progress: Object.fromEntries(KINDS.map((k) => [k, links.filter((l) => l.kind === k).length])) as Record<LinkKind, number>,
+		// only the sites counted in `total` (hidden and removed sites' links would make it read 7/6, or 6/6 with one missing)
+		progress: Object.fromEntries(KINDS.map((k) => [k, new Set(links.filter((l) => l.kind === k && shown.has(l.site_id)).map((l) => l.site_id)).size])) as Record<LinkKind, number>,
 		total: sites.length,
 		rows: sites.map((s) => {
 			const l = linksFor(s.id);

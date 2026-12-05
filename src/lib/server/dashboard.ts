@@ -1,9 +1,9 @@
 import { db } from './db';
 import type { SiteRow } from './clients';
-import { addDays } from './dates';
-import { breakdown, periodFor, summary, topPages, topQueries } from './queries';
+import { addDays, pacificToday, retentionHorizon } from './dates';
+import { breakdown, historyCoversPrevious, periodFor, summary, topPages, topQueries } from './queries';
 import { linksFor } from './links';
-import { ctrOf, pctChange } from '../analytics';
+import { ctrOf, pctChangeMin } from '../analytics';
 import { PERIODS } from '../periods';
 import { keyEventsReport, landingPagesReport, trafficSourcesReport } from './insights';
 import type { ClarityMetric } from './clarity';
@@ -22,12 +22,14 @@ const win = (end: string, days: number): Window => {
 function searchConsole(site: Site, days: number) {
 	const p = periodFor(site, days);
 	const now = summary(site.id, p.start, p.end);
-	const prev = summary(site.id, p.prevStart, p.prevEnd);
+	// changes only against a previous period that is really stored, and only from a base big enough to mean something
+	const comparable = historyCoversPrevious(site, p.prevStart);
+	const prev = comparable ? summary(site.id, p.prevStart, p.prevEnd) : null;
 	const seg = (dim: 'country' | 'device') => {
-		const before = new Map(breakdown(site.id, p.prevStart, p.prevEnd, dim).map((r) => [r.key, r.clicks]));
+		const before = comparable ? new Map(breakdown(site.id, p.prevStart, p.prevEnd, dim).map((r) => [r.key, r.clicks])) : null;
 		return breakdown(site.id, p.start, p.end, dim)
 			.slice(0, 10)
-			.map((r) => ({ key: dim === 'country' ? r.key.toUpperCase() : r.key, clicks: r.clicks, impressions: r.impressions, clicksDelta: pctChange(r.clicks, before.get(r.key) ?? 0) }));
+			.map((r) => ({ key: dim === 'country' ? r.key.toUpperCase() : r.key, clicks: r.clicks, impressions: r.impressions, clicksDelta: before ? pctChangeMin(r.clicks, before.get(r.key) ?? 0, 10) : null }));
 	};
 	return {
 		window: { start: p.start, end: p.end },
@@ -35,8 +37,9 @@ function searchConsole(site: Site, days: number) {
 		impressions: now.impressions,
 		ctr: ctrOf(now),
 		position: now.position,
-		clicksDelta: pctChange(now.clicks, prev.clicks),
-		impressionsDelta: pctChange(now.impressions, prev.impressions),
+		comparable,
+		clicksDelta: prev ? pctChangeMin(now.clicks, prev.clicks, 10) : null,
+		impressionsDelta: prev ? pctChangeMin(now.impressions, prev.impressions, 100) : null,
 		countries: seg('country'),
 		devices: seg('device'),
 		pages: topPages(site.id, p.start, p.end, {}, 10).map((r) => ({ page: r.page, clicks: r.clicks, impressions: r.impressions, position: r.position })),
@@ -47,22 +50,31 @@ function searchConsole(site: Site, days: number) {
 // ── Bing ─────────────────────────────────────────────────────────────────────
 function bing(site: Site, days: number) {
 	const d = db();
-	const end = (d.prepare('SELECT MAX(date) d FROM bing_daily WHERE site_id = ?').get(site.id) as { d: string | null }).d;
-	if (!end) return null;
+	const { first, end } = d.prepare('SELECT MIN(date) first, MAX(date) end FROM bing_daily WHERE site_id = ?').get(site.id) as { first: string | null; end: string | null };
+	if (!end || !first) return null;
 	const w = win(end, days);
+	// Bing keeps about six months and its first stored day is where its history starts: compare only when that reaches back
+	const comparable = first <= w.prevStart;
 	const sum = (s: string, e: string) => d.prepare('SELECT COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions FROM bing_daily WHERE site_id = ? AND date BETWEEN ? AND ?').get(site.id, s, e) as { clicks: number; impressions: number };
 	const now = sum(w.start, w.end);
 	const prev = sum(w.prevStart, w.prevEnd);
-	return { window: { start: w.start, end: w.end }, clicks: now.clicks, impressions: now.impressions, clicksDelta: pctChange(now.clicks, prev.clicks) };
+	return { window: { start: w.start, end: w.end }, clicks: now.clicks, impressions: now.impressions, comparable, clicksDelta: comparable ? pctChangeMin(now.clicks, prev.clicks, 10) : null };
 }
 
 // ── GA4 ──────────────────────────────────────────────────────────────────────
 export function ga4(site: Site, days: number) {
 	const d = db();
 	// GA4 runs about a day behind real time, Search Console about two: each source is shown for its own newest days, with its dates.
-	const end = (d.prepare('SELECT MAX(date) d FROM ga4_daily WHERE site_id = ?').get(site.id) as { d: string | null }).d;
-	if (!end) return { synced: false as const };
+	// GA4 is synced up to today, so its newest day can still be in progress: windows end yesterday at the latest, as on the
+	// Overview's traffic card, so a few hours are never compared with a whole day.
+	const today = pacificToday();
+	const { first, last } = d.prepare('SELECT MIN(date) first, MAX(date) last FROM ga4_daily WHERE site_id = ? AND date < ?').get(site.id, today) as { first: string | null; last: string | null };
+	if (!last || !first) return { synced: false as const };
+	const end = last;
 	const w = win(end, days);
+	// The first GA4 sync asks for every day back to the retention horizon, so a day missing after that is a day with no sessions.
+	const horizon = retentionHorizon(today);
+	const comparable = (horizon < first ? horizon : first) <= w.prevStart;
 	type T = { sessions: number; engaged: number; keyEvents: number; pageviews: number };
 	const tot = (s: string, e: string) => d.prepare('SELECT COALESCE(SUM(sessions),0) sessions, COALESCE(SUM(engaged_sessions),0) engaged, COALESCE(SUM(key_events),0) keyEvents, COALESCE(SUM(pageviews),0) pageviews FROM ga4_daily WHERE site_id = ? AND date BETWEEN ? AND ?').get(site.id, s, e) as T;
 	const now = tot(w.start, w.end);
@@ -71,7 +83,7 @@ export function ga4(site: Site, days: number) {
 	const chQ = 'SELECT channel key, SUM(sessions) sessions, SUM(engaged_sessions) engaged, SUM(key_events) keyEvents FROM ga4_daily WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY channel ORDER BY sessions DESC';
 	const withDelta = (rows: ReturnType<typeof group>, before: ReturnType<typeof group>) => {
 		const b = new Map(before.map((r) => [r.key, r.sessions]));
-		return rows.map((r) => ({ key: r.key, sessions: r.sessions, share: now.sessions ? r.sessions / now.sessions : 0, engagementRate: r.sessions ? r.engaged / r.sessions : 0, keyEvents: Math.round(r.keyEvents * 10) / 10, sessionsDelta: pctChange(r.sessions, b.get(r.key) ?? 0) }));
+		return rows.map((r) => ({ key: r.key, sessions: r.sessions, share: now.sessions ? r.sessions / now.sessions : 0, engagementRate: r.sessions ? r.engaged / r.sessions : 0, keyEvents: Math.round(r.keyEvents * 10) / 10, sessionsDelta: comparable ? pctChangeMin(r.sessions, b.get(r.key) ?? 0, 10) : null }));
 	};
 	const dim = (name: Ga4Dim) => {
 		const q = 'SELECT value key, SUM(sessions) sessions, SUM(engaged_sessions) engaged, SUM(key_events) keyEvents FROM ga4_dim_daily WHERE site_id = ? AND dim = ? AND date BETWEEN ? AND ? GROUP BY value ORDER BY sessions DESC';
@@ -91,8 +103,9 @@ export function ga4(site: Site, days: number) {
 		engagementRate: now.sessions ? now.engaged / now.sessions : 0,
 		keyEvents: Math.round(now.keyEvents * 10) / 10,
 		pageviews: now.pageviews,
-		sessionsDelta: pctChange(now.sessions, prev.sessions),
-		keyEventsDelta: pctChange(now.keyEvents, prev.keyEvents),
+		comparable,
+		sessionsDelta: comparable ? pctChangeMin(now.sessions, prev.sessions, 10) : null,
+		keyEventsDelta: comparable ? pctChangeMin(now.keyEvents, prev.keyEvents, 5) : null,
 		channels: withDelta(group(chQ, w.start, w.end), group(chQ, w.prevStart, w.prevEnd)),
 		breakdowns: hasDims ? { countries: dim('country').slice(0, 10), devices: dim('deviceCategory'), visitors: dim('newVsReturning') } : null,
 		breakdownsError: dimsError,

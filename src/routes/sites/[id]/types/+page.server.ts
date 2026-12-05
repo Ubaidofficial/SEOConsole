@@ -1,6 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
-import { appearanceFor, periodFor, typeBreakdown, typePagesFor, typeSeries } from '$lib/server/queries';
+import { appearanceFor, historyCoversPrevious, periodFor, typeBreakdown, typePagesFor, typeSeries } from '$lib/server/queries';
 import { PERIODS } from '$lib/periods';
 import { ctrOf, pctChangeMin } from '$lib/analytics';
 import { ALL_TYPES } from '$lib/searchTypes';
@@ -10,12 +10,13 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const site = getSite(Number(params.id))!;
 	const p = periodFor(site, days);
 	const now = typeBreakdown(site.id, p.start, p.end);
-	const prev = typeBreakdown(site.id, p.prevStart, p.prevEnd);
+	// changes only against a stored previous period
+	const prev = historyCoversPrevious(site, p.prevStart) ? typeBreakdown(site.id, p.prevStart, p.prevEnd) : {};
 	const series = typeSeries(site.id, p.start, p.end);
 	const total = ALL_TYPES.reduce((a, t) => a + (now[t]?.clicks ?? 0), 0);
 	const types = ALL_TYPES.map((t) => {
 		const n = now[t];
-		const pv = prev[t];
+		const pv = (prev as Partial<typeof now>)[t];
 		return {
 			type: t,
 			has: !!n && (n.clicks > 0 || n.impressions > 0),

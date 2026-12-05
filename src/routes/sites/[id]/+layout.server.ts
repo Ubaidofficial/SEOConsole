@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import { getSite, displayName } from '$lib/server/clients';
 import { daysParam } from '$lib/server/params';
-import { allSites, dailySeries, historyCoversPrevious, periodFor, siteEnd, summary } from '$lib/server/queries';
+import { allSites, dailySeries, historyCoversPrevious, periodFor, previousGapWhy, siteEnd, summary } from '$lib/server/queries';
 import { db } from '$lib/server/db';
 import { ctrOf, pctChangeMin, positionShift } from '$lib/analytics';
 import { config } from '$lib/server/config';
@@ -78,6 +78,7 @@ export const load: LayoutServerLoad = ({ params, url, locals }) => {
 			ctr: ctrOf(now),
 			position: now.position,
 			comparable,
+			prevWhy: comparable ? null : previousGapWhy(site, days, period.prevStart),
 			daily: {
 				clicks: daily.map((r) => r.clicks),
 				impressions: daily.map((r) => r.impressions),

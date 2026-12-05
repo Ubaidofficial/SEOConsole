@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import DataTable from '$lib/components/DataTable.svelte';
+	import AnonNote from '$lib/components/AnonNote.svelte';
 	import Chart from '$lib/components/Chart.svelte';
 	import { POSITION_BUCKETS } from '$lib/plan';
 	import BarList from '$lib/components/viz/BarList.svelte';
@@ -15,7 +16,7 @@
 	import { TEXT_OPS, describePattern, textFilter, type TextOp } from '$lib/textfilter';
 
 	import { enhance } from '$app/forms';
-	import { ago, fmtCompact } from '$lib/format';
+	import { ago, fmtCompact, fmtInt } from '$lib/format';
 	let { data, form } = $props();
 	let fetching = $state(false);
 	let open = $state<string | null>(null);
@@ -80,9 +81,10 @@
 		{ label: 'Rising', value: data.rows.filter((r) => r.clicksDelta != null && r.clicksDelta > 0).length, color: 'var(--good)' },
 		{ label: 'Flat', value: data.rows.filter((r) => r.clicksDelta === 0).length, color: 'var(--muted-foreground)' },
 		{ label: 'Falling', value: data.rows.filter((r) => r.clicksDelta != null && r.clicksDelta < 0).length, color: 'var(--bad)' },
-		// clicksDelta is null when the period before had no clicks: split searches that gained their first clicks from ones with none in either period
-		{ label: 'New clicks', value: data.rows.filter((r) => r.clicksDelta == null && r.clicks > 0).length, color: 'var(--link)' },
-		{ label: 'No clicks yet', value: data.rows.filter((r) => r.clicksDelta == null && r.clicks === 0).length, color: 'color-mix(in oklab, var(--muted-foreground) 35%, transparent)' }
+		// fewer than 5 clicks before: too small a base to call rising or falling
+		{ label: 'Too few clicks before', value: data.rows.filter((r) => r.clicksDelta == null && (r.prevClicks ?? 0) > 0).length, color: 'color-mix(in oklab, var(--muted-foreground) 60%, transparent)' },
+		{ label: 'New clicks', value: data.rows.filter((r) => r.prevClicks === 0 && r.clicks > 0).length, color: 'var(--link)' },
+		{ label: 'No clicks yet', value: data.rows.filter((r) => r.prevClicks === 0 && r.clicks === 0).length, color: 'color-mix(in oklab, var(--muted-foreground) 35%, transparent)' }
 	]);
 	/** The opening sentence: how many of the shown searches gained and lost clicks, and the one that lost the most clicks. */
 	const rising = $derived(moves[0].value);
@@ -100,7 +102,7 @@
 	const cols = $derived([
 		{ key: 'query', label: 'Query', type: 'text' as const, pii: (r: { branded: boolean }) => r.branded },
 		{ key: 'clicks', label: 'Clicks', type: 'int' as const, bar: true },
-		{ key: 'clicksDelta', label: 'Δ %', title: 'Change in clicks compared with the previous period of the same length (for example +9.5% = 9.5% more clicks than before). A dash means there were no clicks before, so there is no percentage.', type: 'delta' as const },
+		{ key: 'clicksDelta', label: 'Δ %', title: 'Change in clicks compared with the previous period of the same length (for example +9.5% = 9.5% more clicks than before). A dash means fewer than 5 clicks before (too few to compare), or that the period before is not stored.', type: 'delta' as const },
 		{ key: 'impressions', label: 'Impressions', type: 'int' as const },
 		{ key: 'ctr', label: 'CTR', type: 'pct' as const },
 		{ key: 'position', label: 'Position', type: 'pos' as const },
@@ -113,7 +115,9 @@
 	{#snippet actions()}<a class="btn btn-sm" href="/sites/{page.params.id}/export?dim=query&days={page.url.searchParams.get('days') ?? 28}"><Download class="size-3.5" />Export CSV</a>{/snippet}
 </PageHeader>
 {#if data.rows.length}
-	{#if rising + falling}
+	{#if !data.comparable}
+		<Verdict tone="info" text="The 10 biggest searches bring {top10Share}% of the clicks. {data.prevWhy}, so no change is shown." />
+	{:else if rising + falling}
 		<Verdict tone={falling > rising ? 'warn' : 'info'}>{rising} search{rising === 1 ? '' : 'es'} gained clicks and {falling} lost some{#if worst}; the biggest loss is “<span class={worst.branded ? 'pii' : ''}>{worst.query}</span>” <Delta value={worst.delta} />{/if}.</Verdict>
 	{:else if moves[1].value}
 		<Verdict tone="good" text="No search gained or lost clicks against the period before." />
@@ -198,12 +202,14 @@
 		</section>
 		<section class="card p-4" aria-labelledby="q-move-h">
 			<h2 id="q-move-h" class="mb-2 text-sm font-medium">Clicks against the previous period</h2>
-			<SegBar tall={false} title="Searches by change in clicks" format={(v) => `${v} search${v === 1 ? '' : 'es'}`} parts={moves} />
+			{#if data.comparable}<SegBar tall={false} title="Searches by change in clicks" format={(v) => `${v} search${v === 1 ? '' : 'es'}`} parts={moves} />{:else}<p class="text-xs text-muted-foreground">{data.prevWhy}.</p>{/if}
 		</section>
 	</div>
 {:else}
 	<p class="mb-2 text-xs text-muted-foreground"><b class="text-foreground">0</b> searches. Branded = contains <span class="pii">{data.brandTerms.length ? data.brandTerms.join(', ') : '(no brand terms — set them in Settings)'}</span>.</p>
 {/if}
+<AnonNote share={data.anonShare} />
+{#if data.matched > data.rows.length}<p class="mb-2 text-xs text-muted-foreground">Showing the <b class="text-foreground">{fmtInt(data.rows.length)}</b> searches with the most clicks of <b class="text-foreground">{fmtInt(data.matched)}</b> that match. Narrow the filters to see the rest.</p>{/if}
 <DataTable rows={data.rows} {cols} sortKey="clicks" onRowClick={toggle} pageSize={20} name="queries" />
 
 {#if open}

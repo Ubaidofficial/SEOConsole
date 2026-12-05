@@ -7,13 +7,16 @@ import { displayName } from '$lib/server/clients';
 import { scoreOf } from '$lib/actions';
 import { bulkMessage } from '$lib/bulk';
 
-// 100 rather than 40: the page filters by site and type on the client, so a filter should not come up empty because the list was cut first.
+// Every open finding, not a top slice: the page counts, groups and filters on the client (and shows 15 at a time), so a cut list
+// would under-count each site and drop sites whose findings all rank low.
 export const load: PageServerLoad = () => {
-	const v = portfolioView(100);
+	const v = portfolioView(Infinity);
 	const sites = allSites();
 	const names = new Map(sites.map((s) => [s.id, displayName(s.site_url)]));
 	return {
 		items: v.open.map((a) => ({ ...a, score: Math.round(scoreOf(a)) })),
+		// every site the list covers, so one with nothing to do still counts as clear
+		sites: sites.filter((s) => !['siteUnverifiedUser', 'none'].includes(s.permission)).map((s) => ({ id: s.id, name: names.get(s.id)! })),
 		hidden: v.hidden,
 		outcomes: listOutcomes(sites.map((s) => s.id), 40).map((o) => ({ ...o, site: names.get(o.siteId) ?? String(o.siteId) }))
 	};
