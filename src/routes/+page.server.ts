@@ -52,7 +52,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 		})
 	);
 	// Portfolio GA4 and Bing totals count the same sites as the Search Console totals (visible, not removed, not covered by a Domain property).
-	const counted = cards.filter((c) => !c.site.hidden && c.site.permission !== 'none' && c.coveredBy === null);
+	const counted = cards.filter((c) => !c.site.hidden && !['none', 'siteUnverifiedUser'].includes(c.site.permission) && c.coveredBy === null);
 	const ga4Total = sumSource(counted.map((c) => traffic.get(c.site.id)!.ga4));
 	const bingTotal = sumSource(counted.map((c) => traffic.get(c.site.id)!.bing));
 	// A portfolio total compares only its properties with a previous window (cmpValue); a site's own source compares its value.

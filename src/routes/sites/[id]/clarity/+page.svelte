@@ -74,7 +74,7 @@
 
 	{#if view === 'pages'}
 		{#if data.frustrated.length}
-			<p class="mb-2 text-xs text-muted-foreground">Where the largest share of sessions hit rage or dead clicks in the latest snapshot. Watch a few recordings of the top ones.</p>
+			<p class="mb-2 text-xs text-muted-foreground">Pages with 20 or more sessions, most sessions with rage or dead clicks first, from the latest snapshot. Watch a few recordings of the top ones.</p>
 			<DataTable
 				rows={data.frustrated}
 				cols={[
@@ -82,9 +82,10 @@
 					{ key: 'sessions', label: 'Sessions', type: 'int' },
 					{ key: 'rageClicks', label: 'With rage clicks', type: 'int' },
 					{ key: 'deadClicks', label: 'With dead clicks', type: 'int' },
+					{ key: 'affected', label: 'Together', title: 'Sessions with rage clicks plus sessions with dead clicks (a session with both counts twice): the list is ranked by this', type: 'int' },
 					{ key: 'frustration', label: 'Share', title: 'Sessions with rage or dead clicks, as a share of the page\'s sessions (a session with both counts twice)', type: 'pct', bar: true }
 				]}
-				sortKey="frustration"
+				sortKey="affected"
 				filterable={false}
 				pageSize={10}
 			/>

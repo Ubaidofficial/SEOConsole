@@ -6,6 +6,7 @@
 	import { Download } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import DataTable from '$lib/components/DataTable.svelte';
+	import AnonNote from '$lib/components/AnonNote.svelte';
 	import Chart from '$lib/components/Chart.svelte';
 	import SectionTabs from '$lib/components/SectionTabs.svelte';
 	import SavedViews from '$lib/components/SavedViews.svelte';
@@ -199,6 +200,7 @@
 	{/if}
 	<div class="min-w-0 sm:ml-auto [&>div]:mb-0"><SavedViews views={data.views} canSave={page.data.user?.role !== 'viewer'} /></div>
 </div>
+{#if view === 'google' || view === 'overview' || view === ''}<AnonNote share={data.anonShare} />{/if}
 {#key view}<DataTable rows={data.rows} {cols} sortKey={sortFor} onRowClick={toggle} pageSize={20} name="pages" empty="No page data yet." />{/key}
 {#if open}
 	<div class="card mt-3 p-4">

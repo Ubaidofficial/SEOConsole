@@ -172,7 +172,7 @@
 				<div class="flex items-center gap-1.5 text-xs text-muted-foreground">{#if k.color}<span class="size-2 shrink-0 rounded-[2px]" style="background:{k.color}" aria-hidden="true"></span>{/if}{k.l}</div>
 				<div class="tnum mt-0.5 text-[26px] leading-tight font-semibold tracking-tight" title={k.exact}>{#if k.n != null && k.f}<CountUp value={k.n} format={k.f} from={k.from ?? 0} />{:else}{k.v}{/if}</div>
 				<div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-					<Delta pill value={k.d} invert={k.inv} mode={k.pos ? 'pos' : 'pct'} why={k.why ?? (data.kpis.comparable ? 'Too little data for a reliable comparison' : 'Previous period still downloading')} />{#if k.d != null && k.pos}<span class="text-muted-foreground">places</span>{/if}
+					<Delta pill value={k.d} invert={k.inv} mode={k.pos ? 'pos' : 'pct'} why={k.why ?? (data.kpis.comparable ? 'Too little data for a reliable comparison' : (data.kpis.prevWhy ?? 'Previous period still downloading'))} />{#if k.d != null && k.pos}<span class="text-muted-foreground">places</span>{/if}
 					{#if k.prev}<span class="tnum text-muted-foreground">vs {k.prev}</span>{/if}
 				</div>
 				{#if k.sub}<div class="tnum mt-0.5 text-[11px] text-muted-foreground">{k.sub}</div>{/if}

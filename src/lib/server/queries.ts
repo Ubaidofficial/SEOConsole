@@ -110,9 +110,22 @@ export function dailySeries(siteId: number, start: string, end: string, fill = t
 	return fill ? fillDays(rows, start, end) : rows;
 }
 
-/** True once the stored history reaches back over the whole previous comparison period. */
+/**
+ * True once the stored history reaches back over the whole previous comparison period. Search Console keeps about 16 months, so
+ * a finished backfill is not enough: for a long period the window before it is older than anything Google kept, and comparing
+ * against the few days that are stored would turn every figure into a huge rise.
+ */
 export function historyCoversPrevious(site: Pick<SiteRow, 'backfill_done' | 'backfilled_to'>, prevStart: string): boolean {
-	return !!site.backfill_done || (!!site.backfilled_to && site.backfilled_to <= prevStart);
+	// the oldest stored day; a site marked done before the start was recorded reaches back to Search Console's limit
+	const from = site.backfilled_to ?? (site.backfill_done ? retentionHorizon(pacificToday()) : null);
+	return !!from && from <= prevStart;
+}
+
+/** Why the previous period cannot be compared: still downloading, older than Search Console keeps, or simply empty. */
+export function previousGapWhy(site: Pick<SiteRow, 'backfill_done' | 'backfilled_to'>, days: number, prevStart: string): string {
+	if (!site.backfill_done) return `The ${days} days before this period are still downloading`;
+	if (prevStart < retentionHorizon(pacificToday())) return `Search Console keeps about 16 months, so the ${days} days before this period are not available to compare with`;
+	return `There is no data for the ${days} days before this period (a new site, or Search Console has none)`;
 }
 
 export interface Filters { country?: string; device?: string; search?: string; page?: string }
@@ -262,7 +275,8 @@ export function siteCards(days: number, opts: { includeHidden?: boolean } = {}):
 
 /** Each site is counted once: URL-prefix properties already inside a Domain property are left out. */
 export function portfolioTotals(cards: SiteCard[]) {
-	const counted = cards.filter((c) => c.coveredBy === null);
+	// A property Google has not verified yet never syncs: it has no numbers to add and would hold every comparison back for good.
+	const counted = cards.filter((c) => c.coveredBy === null && c.site.permission !== 'siteUnverifiedUser');
 	return {
 		now: sumMetrics(counted.map((c) => c.now)),
 		prev: sumMetrics(counted.map((c) => c.prev)),

@@ -24,6 +24,9 @@ function installState(siteId: number) {
 	};
 }
 
+/** Sessions a page needs in the snapshot before it can be listed under Pages to watch. */
+const CLARITY_MIN_SESSIONS = 20;
+
 export const load: PageServerLoad = ({ params }) => {
 	const site = getSite(Number(params.id))!;
 	const link = linksFor(site.id).clarity;
@@ -48,9 +51,11 @@ export const load: PageServerLoad = ({ params }) => {
 	// The pages where the most sessions hit rage or dead clicks: the ones worth watching in Clarity's recordings.
 	const frustrated = byUrl
 		? clarityPages(byUrl.metrics)
-				.filter((p) => (p.sessions ?? 0) > 0 && ((p.rageClicks ?? 0) > 0 || (p.deadClicks ?? 0) > 0))
-				.map((p) => ({ url: p.url, sessions: p.sessions ?? 0, rageClicks: p.rageClicks ?? 0, deadClicks: p.deadClicks ?? 0, frustration: ((p.rageClicks ?? 0) + (p.deadClicks ?? 0)) / (p.sessions || 1) }))
-				.sort((a, b) => b.frustration - a.frustration)
+				// a page needs enough sessions for its share to mean something: 1 rage click in 1 session is not "100% frustrated"
+				.filter((p) => (p.sessions ?? 0) >= CLARITY_MIN_SESSIONS && ((p.rageClicks ?? 0) > 0 || (p.deadClicks ?? 0) > 0))
+				.map((p) => ({ url: p.url, sessions: p.sessions ?? 0, rageClicks: p.rageClicks ?? 0, deadClicks: p.deadClicks ?? 0, affected: (p.rageClicks ?? 0) + (p.deadClicks ?? 0), frustration: ((p.rageClicks ?? 0) + (p.deadClicks ?? 0)) / (p.sessions || 1) }))
+				// most frustrated sessions first, so a busy page with a real problem beats a quiet one with a high share
+				.sort((a, b) => b.affected - a.affected || b.frustration - a.frustration)
 				.slice(0, 10)
 		: [];
 	return {

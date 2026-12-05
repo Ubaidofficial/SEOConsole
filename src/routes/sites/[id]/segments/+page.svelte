@@ -7,6 +7,7 @@
 	import { Smartphone, Globe } from '@lucide/svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
+	import AnonNote from '$lib/components/AnonNote.svelte';
 	const DEVICE_NAME: Record<string, string> = { MOBILE: 'Phone', DESKTOP: 'Desktop', TABLET: 'Tablet' };
 	// devices keep a fixed colour each (identity, not rank), so the bar reads the same on every site
 	const DEVICE_COLOR: Record<string, string> = { MOBILE: 'var(--chart-1)', DESKTOP: 'var(--chart-2)', TABLET: 'var(--chart-3)' };
@@ -21,9 +22,9 @@
 	const topCountry = $derived(top(data.countries));
 	/** Each row opens the Queries tab filtered to that device or country, for the same period. */
 	const mk = (label: string, param: 'device' | 'country') => [
-		{ key: 'key', label, type: 'text' as const, title: `Open the searches from this ${param}`, href: (r: Record<string, any>) => `/sites/${page.params.id}/queries?${param}=${encodeURIComponent(param === 'country' ? String(r.key).toLowerCase() : String(r.key))}&days=${data.days}` },
+		{ key: 'name', label, type: 'text' as const, title: `Open the searches from this ${param}`, href: (r: Record<string, any>) => `/sites/${page.params.id}/queries?${param}=${encodeURIComponent(param === 'country' ? String(r.key).toLowerCase() : String(r.key))}&days=${data.days}` },
 		{ key: 'clicks', label: 'Clicks', type: 'int' as const },
-		{ key: 'clicksDelta', label: 'Δ %', title: 'Change in clicks compared with the previous period of the same length (for example +9.5% = 9.5% more clicks than before). A dash means there were no clicks before, so there is no percentage.', type: 'delta' as const },
+		{ key: 'clicksDelta', label: 'Δ %', title: 'Change in clicks compared with the previous period of the same length (for example +9.5% = 9.5% more clicks than before). A dash means fewer than 10 clicks before, or that the period before is not stored.', type: 'delta' as const },
 		{ key: 'impressions', label: 'Impressions', type: 'int' as const },
 		{ key: 'ctr', label: 'CTR', type: 'pct' as const },
 		{ key: 'position', label: 'Position', type: 'pos' as const }
@@ -31,6 +32,7 @@
 </script>
 
 <PageHeader tab="/segments" title="Segments" lead="Clicks and impressions split by device and by country." />
+<AnonNote share={data.anonShare} />
 
 {#if topDevice}
 	<Verdict tone="info">{DEVICE_NAME[topDevice.key] ?? topDevice.key} brings {topDevice.share}% of clicks{#if topDevice.delta != null}{' '}<Delta value={topDevice.delta} />{/if}{#if topCountry}; the biggest country, {topCountry.key.toUpperCase()}, {topCountry.share}%{#if topCountry.delta != null}{' '}<Delta value={topCountry.delta} />{/if}{/if}.</Verdict>
