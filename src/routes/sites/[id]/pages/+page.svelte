@@ -146,7 +146,7 @@
 	});
 	const notes = $derived(
 		[
-			!data.sources.google.comparable ? 'Google: the previous period is still downloading, so no changes are shown.' : '',
+			!data.sources.google.comparable ? `Google: ${(data.sources.google.why ?? 'the previous period is not stored').replace(/^./, (c) => c.toLowerCase())}, so no changes are shown.` : '',
 			data.sources.bing.linked && !data.sources.bing.hasData ? (data.sources.bing.synced ? 'Bing: no page data for this period.' : 'Bing is linked: its pages appear after the first Bing sync.') : data.sources.bing.hasData && !data.sources.bing.comparable ? 'Bing: stored history does not reach the previous period, so no Bing changes are shown.' : '',
 			// Per-page GA4 sessions exist only for the preset lengths; another length is "not pulled", not "none" (the note below says so).
 			data.sources.ga4.linked && !data.sources.ga4.hasData && !data.allPeriod ? '' : data.sources.ga4.linked && !data.sources.ga4.hasData ? (data.sources.ga4.synced ? 'GA4 Google organic: no landing sessions from Google organic search in this period.' : 'GA4 is linked: sessions per page appear after the first GA4 sync.') : data.sources.ga4.hasData && !data.sources.ga4.comparable ? 'GA4: the previous period is pulled with the next daily sync, so changes appear then.' : '',

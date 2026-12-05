@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { periodQuery } from '$lib/periodlink';
 	import { menuKeys } from '$lib/menukeys';
 	import { privacy } from '$lib/privacy.svelte';
 	import { page } from '$app/state';
@@ -108,6 +109,8 @@
 	const SRC_LOGO: Record<string, string> = { '/bing': 'bing.svg', '/analytics': 'ga4.svg', '/tags': 'tag-manager.svg', '/clarity': 'clarity.png', '/vitals': 'chrome.svg' };
 	/** The tab you are on, kept when the switcher opens another site. */
 	const tabPath = $derived(page.url.pathname.slice(base.length));
+	/** the chosen period, as asked for (a start date stays a start date) */
+	const pq = $derived(periodQuery(page.url, data.days));
 	const sourceOn = $derived(sourceTabs.some((t) => isActive(t)));
 	let srcOpen = $state(false);
 	let srcBox = $state<HTMLDetailsElement>();
@@ -124,7 +127,7 @@
 	<div class="flex min-w-0 max-w-full items-center gap-1.5 pb-2">
 		<a href="/" class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="All sites" title="All sites"><House class="size-4" /></a>
 		<span class="text-muted-foreground" aria-hidden="true">/</span>
-		<SiteSwitcher sites={data.switcher} current={data.site.id} name={data.site.label || data.site.name} hrefFor={(id) => `/sites/${id}${tabPath}?days=${data.days}`} />
+		<SiteSwitcher sites={data.switcher} current={data.site.id} name={data.site.label || data.site.name} hrefFor={(id) => `/sites/${id}${tabPath}?${pq}`} />
 		<AuthorityBadges authority={data.site.authority} />
 	</div>
 	<!-- the tabs scroll sideways on a phone, on a row of their own under Sources and Settings, which stay put outside the scrolling part -->
@@ -140,14 +143,14 @@
 			<div class="absolute top-full right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border bg-card p-1.5 shadow-lg">
 				{#each sourceTabs as t}
 					{@const [, label, about] = tabOf(t)}
-					<a href="{base}{t}?days={data.days}" class="flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent {isActive(t) ? 'bg-accent' : ''}">
+					<a href="{base}{t}?{pq}" class="flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent {isActive(t) ? 'bg-accent' : ''}">
 						<span class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md border bg-card">{#if SRC_LOGO[t]}<img src="/logos/{SRC_LOGO[t]}" alt="" width="14" height="14" class="size-3.5 object-contain" />{:else if TAB_ICON[t]}{@const I = TAB_ICON[t]}<I class="size-3.5 text-muted-foreground" />{/if}</span>
 						<span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 text-[13px] font-medium">{label}{@render tabBadges(t)}</span><span class="line-clamp-2 block text-xs leading-snug text-muted-foreground">{about}</span></span>
 					</a>
 				{/each}
 			</div>
 		</details>
-		<a href="{base}/settings?days={data.days}" aria-current={isActive('/settings') ? 'page' : undefined} class="-mb-px grid shrink-0 place-items-center border-b-2 px-2.5 py-2 {isActive('/settings') ? 'border-[color:var(--link)] text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}" aria-label="Settings" title="Settings"><Settings class="size-4" /></a>
+		<a href="{base}/settings?{pq}" aria-current={isActive('/settings') ? 'page' : undefined} class="-mb-px grid shrink-0 place-items-center border-b-2 px-2.5 py-2 {isActive('/settings') ? 'border-[color:var(--link)] text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}" aria-label="Settings" title="Settings"><Settings class="size-4" /></a>
 	</nav>
 </div>
 
@@ -193,7 +196,7 @@
 {#snippet tabBadges(t: string)}{#if t === '/actions' && data.actionBadge.open}<span class="ml-1.5 inline-grid min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold {data.actionBadge.blocking ? 'bg-[color:var(--bad)] text-white' : 'bg-muted text-muted-foreground'}" title="{data.actionBadge.open} open{data.actionBadge.blocking ? ', ' + data.actionBadge.blocking + ' blocking' : ''}">{data.actionBadge.open}</span>{/if}{#if SOURCE_LINK[t]}{#if unlinked(t)}<span class="ml-1 text-muted-foreground" title="Not connected: open the tab to connect it">○</span>{:else}<span class="ml-1 text-good" title="connected">●</span>{/if}{/if}{/snippet}
 {#snippet tab(t: string)}
 	{@const [, label, about] = tabOf(t)}
-	<a href="{base}{t}?days={data.days}" title={about} aria-current={tabOn(t) ? 'page' : undefined} class="-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] transition-colors duration-150 {tabOn(t) ? 'border-[color:var(--link)] font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}">{@render tabLogo(t)}{label}{@render tabBadges(t)}</a>
+	<a href="{base}{t}?{pq}" title={about} aria-current={tabOn(t) ? 'page' : undefined} class="-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] transition-colors duration-150 {tabOn(t) ? 'border-[color:var(--link)] font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}">{@render tabLogo(t)}{label}{@render tabBadges(t)}</a>
 {/snippet}
 
 {#if inHub}<IndexingNav {base} days={data.days} hub={(page.data as { hub?: import('$lib/server/indexhub').HubStatus }).hub ?? null} />{/if}

@@ -4,7 +4,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
 import { db } from '$lib/server/db';
 import { config } from '$lib/server/config';
-import { addWatch, indexHistory, indexSummary, recentEvents, removeWatch, watchList } from '$lib/server/indexmon';
+import { addWatch, indexHistory, indexSummary, monitorDue, recentEvents, removeWatch, watchList } from '$lib/server/indexmon';
 import { hostAllowed } from '$lib/server/onpage';
 import { sitemapCoverage, syncSitemapUrls } from '$lib/server/sitemapcov';
 import { linksFor } from '$lib/server/links';
@@ -41,7 +41,7 @@ export const actions: Actions = {
 		const r = await syncSitemapUrls(Number(params.id));
 		await afterSitemapRead(Number(params.id), r);
 		if (r.urls === 0) return fail(502, { error: r.error ?? 'No sitemap URLs were found. Submit a sitemap in Search Console first (Sitemaps tab).' });
-		return { ok: `Read ${r.sitemaps} sitemap file${r.sitemaps === 1 ? '' : 's'}: ${r.urls.toLocaleString('en-US')} URLs${r.truncated ? ' (cut off at the limit)' : ''}${r.error ? `. A problem: ${r.error}` : ''}.` };
+		return { ok: `Read ${r.sitemaps} sitemap file${r.sitemaps === 1 ? '' : 's'}: ${r.urls.toLocaleString('en-US')} URLs${r.skippedFiles ? ` (cut off: ${r.skippedFiles} more sitemap file${r.skippedFiles === 1 ? ' was' : 's were'} not read; the limit is 25 files a read)` : r.truncated ? ' (cut off at the limit)' : ''}${r.error ? `. A problem: ${r.error}` : ''}.` };
 	},
 	watchAdd: async ({ params, request }) => {
 		const site = getSite(Number(params.id))!;
@@ -74,7 +74,12 @@ export const actions: Actions = {
 		return { ok: on ? 'Monitoring switched on. The first check is running in the background.' : 'Monitoring switched off. Stored results are kept.' };
 	},
 	check: async ({ params }) => {
+		// Pages checked in the last 20 hours are skipped (the daily quota is scarce), so say when there is nothing to check rather than
+		// promise results that never come.
+		const due = monitorDue(Number(params.id));
+		if (!due.due) return { ok: `All ${due.total} pages in the rotation were checked in the last 20 hours, so there is nothing to check now.${due.nextAt ? ` The next ones are due ${new Date(due.nextAt).toISOString().slice(0, 16).replace('T', ' ')} UTC.` : ''}` };
 		if (!enqueueIndexMonitor(Number(params.id))) return fail(409, { error: 'A check is already running for this site.' });
-		return { ok: 'Checking in the background. Reload in a minute.' };
+		const n = Math.min(due.due, config.indexMonitorUrls);
+		return { ok: `Checking ${n} page${n === 1 ? '' : 's'} in the background (three at a time). Reload in a minute or two to see the results.` };
 	}
 };

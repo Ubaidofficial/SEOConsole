@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { periodQuery } from '$lib/periodlink';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Verdict from '$lib/components/Verdict.svelte';
 	import Delta from '$lib/components/Delta.svelte';
@@ -16,6 +17,8 @@
 	const openRows = $derived(data.rows.filter((r) => !r.state));
 	const handled = $derived(data.rows.length - openRows.length);
 	const specific = $derived(openRows.filter((r) => r.scope === 'page-specific').length);
+	/** decaying pages that robots.txt now blocks: the fix is the rule, not the content */
+	const robots = $derived(openRows.filter((r) => r.robots));
 	const pathOf = (u: string) => { try { return new URL(u).pathname; } catch { return u; } };
 	/** the biggest losses first, as before -> now dots on one scale */
 	const bells = $derived([...data.rows].sort((a, b) => b.lostClicks - a.lostClicks).map((r) => ({ label: pathOf(r.page), before: r.prevClicks, after: r.clicks, href: r.page, pii: true })));
@@ -61,11 +64,14 @@
 </PageHeader>
 {#if worst}
 	<Verdict tone={specific ? 'bad' : 'warn'} detail="{openRows.length} decaying page{openRows.length === 1 ? '' : 's'} to look at · {specific} page-specific{specific ? '' : ': they fell with the whole site'}{handled ? ` · ${handled} already done or snoozed` : ''}">{openRows.length} page{openRows.length === 1 ? '' : 's'} lost {(openRows.reduce((a, r) => a + r.lostClicks, 0)).toLocaleString('en-US')} clicks; start with <span class="pii">{pathOf(worst.page)}</span>.</Verdict>
+{:else if !data.comparable && data.reason}
+	<Verdict tone="warn" text="Decay can't be measured yet." detail={data.reason} />
 {:else if handled}
 	<Verdict tone="good" text="Every decaying page here is marked done or snoozed." detail="{handled} page{handled === 1 ? '' : 's'}; they come back on the Actions list if still detected later." />
 {:else if data.map.rows.length}
 	<Verdict tone="good" text="No page lost more than 25% of its clicks beyond noise: nothing to do here." />
 {/if}
+{#if robots.length}<p class="mb-4 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">robots.txt blocks {robots.length === 1 ? 'one of these pages' : `${robots.length} of these pages`} from Googlebot (<span class="pii">{robots.slice(0, 3).map((r) => `${pathOf(r.page)} · ${r.robots}`).join('; ')}</span>{robots.length > 3 ? '; …' : ''}). Fix the rule on the <a class="underline" href="/sites/{page.params.id}/sitemaps#robots">Sitemaps tab</a> before refreshing content.</p>{/if}
 {#if bells.length}<section class="card mb-4 p-4"><h3 class="mb-3 flex items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><ChartNoAxesGantt class="size-3.5" /></span>Clicks {yoy ? 'a year ago' : 'before'} and now, biggest losses first</h3><Dumbbell rows={bells} better="up" beforeLabel={yoy ? 'a year ago' : 'before'} afterLabel="now" /></section>{/if}
 {#if data.map.rows.length}
 <details class="card mb-4 p-4" open={!data.rows.length}>
@@ -74,7 +80,7 @@
 	<DecayMap weeks={data.map.weeks} rows={data.map.rows} />
 </details>
 {/if}
-<DataTable rows={data.rows} {cols} sortKey="lostClicks" name="decay" onRowClick={showLost} empty="No significant decay. Nothing lost more than 25% with statistical confidence.">
+<DataTable rows={data.rows} {cols} sortKey="lostClicks" name="decay" onRowClick={showLost} empty={data.comparable ? "No significant decay. Nothing lost more than 25% with statistical confidence." : "Nothing to compare with yet."}>
 	{#snippet rowActions(r)}<FindingButtons siteId={Number(page.params.id)} key={r.key} status={r.state} page={r.page} title="{pathOf(r.page)} lost {r.lostClicks} clicks" />{/snippet}
 </DataTable>
 {#if data.rows.length && !lostFor}<p class="mt-2 text-xs text-muted-foreground">Select a row to see the searches that page lost.</p>{/if}
@@ -88,7 +94,7 @@
 				<thead><tr class="text-left text-xs text-muted-foreground"><th class="py-1 font-medium">Search</th><th class="py-1 text-right font-medium">{yoy ? 'Last year' : 'Before'}</th><th class="py-1 text-right font-medium">Now</th><th class="py-1 text-right font-medium">Position</th></tr></thead>
 				<tbody>
 					{#each lost as q (q.query)}
-						<tr class="border-t border-border/60"><td class="pii py-1"><a class="hover:underline" href="/sites/{page.params.id}/queries?re={encodeURIComponent(textFilter('exact', q.query)!.pattern)}&days={data.days}">{q.query}</a></td><td class="py-1 text-right tabular-nums">{q.before.toLocaleString('en-US')}</td><td class="py-1 text-right tabular-nums">{q.clicks.toLocaleString('en-US')}</td><td class="py-1 text-right tabular-nums text-muted-foreground">{q.positionBefore?.toFixed(1) ?? '–'} → {q.position?.toFixed(1) ?? 'not shown'}</td></tr>
+						<tr class="border-t border-border/60"><td class="pii py-1"><a class="hover:underline" href="/sites/{page.params.id}/queries?re={encodeURIComponent(textFilter('exact', q.query)!.pattern)}&{periodQuery(page.url, data.days)}">{q.query}</a></td><td class="py-1 text-right tabular-nums">{q.before.toLocaleString('en-US')}</td><td class="py-1 text-right tabular-nums">{q.clicks.toLocaleString('en-US')}</td><td class="py-1 text-right tabular-nums text-muted-foreground">{q.positionBefore?.toFixed(1) ?? '–'} → {q.position?.toFixed(1) ?? 'not shown'}</td></tr>
 					{/each}
 				</tbody>
 			</table>

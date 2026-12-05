@@ -35,6 +35,16 @@ export async function readSitemapReport(client: Pick<GscClient, 'listSitemaps'>,
 	return true;
 }
 
+/**
+ * After a sitemap was removed or submitted: read Search Console's list again so the stored report (the Indexing badge and the
+ * "Sitemap errors" alert) stops naming a removed sitemap. If the read fails, at least forget the removed one.
+ */
+export async function refreshSitemapReport(client: Pick<GscClient, 'listSitemaps'>, siteId: number, siteUrl: string, removed?: string): Promise<void> {
+	if (!(await readSitemapReport(client, siteId, siteUrl)) && removed) db().prepare('DELETE FROM gsc_sitemaps WHERE site_id = ? AND path = ?').run(siteId, removed);
+	const { rejudge } = await import('./alerts');
+	rejudge(siteId, 'sitemap_errors');
+}
+
 /** The stored report: null when it was never read; else every sitemap, those with errors first. */
 export function sitemapReport(siteId: number): { readAt: number; sitemaps: StoredSitemap[] } | null {
 	const at = db().prepare('SELECT gsc_sitemaps_at a FROM sites WHERE id = ?').get(siteId) as { a: number | null } | undefined;

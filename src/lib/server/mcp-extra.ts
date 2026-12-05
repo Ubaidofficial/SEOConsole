@@ -443,7 +443,7 @@ const writeTools: Tool[] = [
 			// The same follow-up as the daily job and the app's button (each step only if the site switched it on).
 			const after = await afterSitemapRead(site.id, r);
 			return {
-				sitemapFiles: r.sitemaps, urls: r.urls, cutOffAtLimit: r.truncated, problem: r.error,
+				sitemapFiles: r.sitemaps, urls: r.urls, cutOffAtLimit: r.truncated, sitemapFilesNotRead: r.skippedFiles ?? 0, problem: r.error,
 				sentToIndexNow: after.indexNow ? after.indexNow.accepted : 0,
 				sentToBing: after.bing ? (after.bing.channels.find((c) => c.channel === 'bing')?.accepted ?? 0) : 0,
 				sitemapsResubmitted: after.resubmitted ? after.resubmitted.submitted : [],

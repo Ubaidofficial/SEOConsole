@@ -338,6 +338,23 @@ function applyVerdict(siteId: number, r: AlertRule, v: Verdict, now: number): nu
 	return null;
 }
 
+/**
+ * Judge one kind of built-in rule for one site right now, after a change that settles it (a sitemap removed or resubmitted): without
+ * this the alert, and the badge that counts it, would wait for the hourly run.
+ */
+export function rejudge(siteId: number, kind: string, now = Date.now()) {
+	const site = getSite(siteId);
+	if (!site) return;
+	const rd = new Reader(site);
+	for (const r of listRules(siteId).filter((x) => x.enabled && x.kind === kind)) {
+		try {
+			applyVerdict(siteId, r, evaluateRule(rd, r, now), now);
+		} catch {
+			/* the hourly run tries again */
+		}
+	}
+}
+
 const visibleSites = () => allSites().filter((s) => !['siteUnverifiedUser', 'none'].includes(s.permission));
 
 // ── Search Console access ────────────────────────────────────────────────────

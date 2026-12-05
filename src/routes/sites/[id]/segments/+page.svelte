@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { periodQuery } from '$lib/periodlink';
 	import { page } from '$app/state';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
@@ -22,7 +23,7 @@
 	const topCountry = $derived(top(data.countries));
 	/** Each row opens the Queries tab filtered to that device or country, for the same period. */
 	const mk = (label: string, param: 'device' | 'country') => [
-		{ key: 'name', label, type: 'text' as const, title: `Open the searches from this ${param}`, href: (r: Record<string, any>) => `/sites/${page.params.id}/queries?${param}=${encodeURIComponent(param === 'country' ? String(r.key).toLowerCase() : String(r.key))}&days=${data.days}` },
+		{ key: 'name', label, type: 'text' as const, title: `Open the searches from this ${param}`, href: (r: Record<string, any>) => `/sites/${page.params.id}/queries?${param}=${encodeURIComponent(param === 'country' ? String(r.key).toLowerCase() : String(r.key))}&${periodQuery(page.url, data.days)}` },
 		{ key: 'clicks', label: 'Clicks', type: 'int' as const },
 		{ key: 'clicksDelta', label: 'Δ %', title: 'Change in clicks compared with the previous period of the same length (for example +9.5% = 9.5% more clicks than before). A dash means fewer than 10 clicks before, or that the period before is not stored.', type: 'delta' as const },
 		{ key: 'impressions', label: 'Impressions', type: 'int' as const },

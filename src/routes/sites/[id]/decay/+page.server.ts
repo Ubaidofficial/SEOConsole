@@ -6,6 +6,7 @@ import { addDays } from '$lib/server/dates';
 import { periodFor } from '$lib/server/queries';
 import { hiddenStates } from '$lib/server/actions';
 import { normalizeUrl } from '$lib/analytics';
+import { robotsBlockedPages } from '$lib/server/robotswatch';
 
 const WEEKS = 16;
 
@@ -35,6 +36,8 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const report = decayReport(site, days, url.searchParams.get('mode') === 'yoy' ? 'yoy' : 'period');
 	const states = hiddenStates(site.id);
 	// Each row carries its Actions key (decay:<page>), so Done and Snooze work right here.
-	const rows = report.rows.map((r) => ({ ...r, key: `decay:${normalizeUrl(r.page)}`, state: states.get(`decay:${normalizeUrl(r.page)}`) ?? null }));
+	// A page robots.txt now blocks did not "decay": Google was told to stop crawling it. Say so, rather than suggest a content refresh.
+	const blocked = new Map(robotsBlockedPages(site.id, report.rows.map((r) => ({ page: r.page, clicks: r.prevClicks }))).map((b) => [b.url, b.rule]));
+	const rows = report.rows.map((r) => ({ ...r, robots: blocked.get(r.page) ?? null, key: `decay:${normalizeUrl(r.page)}`, state: states.get(`decay:${normalizeUrl(r.page)}`) ?? null }));
 	return { ...report, rows, map: decayMap(site.id, periodFor(site, days).end, report.rows.map((r) => r.page)) };
 };

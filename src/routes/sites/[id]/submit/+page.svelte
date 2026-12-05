@@ -33,7 +33,7 @@
 			busy = false;
 		};
 	};
-	const LABEL: Record<string, string> = { indexnow: 'IndexNow', bing: 'Bing', google_indexing_api: 'Google Indexing API' };
+	const LABEL: Record<string, string> = { indexnow: 'IndexNow', bing: 'Bing', google_indexing_api: 'Google Indexing API', search_console: 'Requested in Search Console' };
 	const count = $derived(urls.split(/\s+/).filter(Boolean).length);
 	// `ago` is for the past; these are for a time still to come.
 	const until = (t: number) => {
@@ -258,7 +258,7 @@
 			<tr>
 				<td class="td pii max-w-80 truncate text-xs" title={s.url}>{s.url}</td>
 				<td class="td whitespace-nowrap text-xs text-muted-foreground">{ago(s.submittedAt)}</td>
-				<td class="td text-xs">{#each s.channels as c}<span class="mr-2 whitespace-nowrap {c.ok ? 'text-good' : 'text-bad'}" title={c.message}>{c.ok ? '✓' : '✕'} {LABEL[c.channel]}</span>{/each}</td>
+				<td class="td text-xs">{#each s.channels as c}<span class="mr-2 whitespace-nowrap {c.ok ? 'text-good' : 'text-bad'}" title={c.message}>{c.ok ? '✓' : '✕'} {LABEL[c.channel] ?? c.channel}</span>{/each}</td>
 				<td class="td text-xs">
 					{#if s.verdict === 'still_not_indexed'}<span class="chip mr-1 !border-[color:var(--bad)] text-bad">still not indexed</span>{:else if s.verdict === 'indexed'}<span class="chip mr-1 text-good">indexed</span>{/if}
 					{#if !s.google}<span class="text-muted-foreground">not inspected yet</span>

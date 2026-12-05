@@ -1,6 +1,6 @@
 import { db } from './db';
 import { clarityPages, mergePages, type AllPage, type AiPage, type ClarityPage, type Ga4Page, type InsightRow, type Vol } from '../pageinsights';
-import { periodFor, historyCoversPrevious, topPages } from './queries';
+import { periodFor, historyCoversPrevious, previousGapWhy, topPages } from './queries';
 import { linksFor } from './links';
 import { pageViewsFor } from './traffic';
 import type { SiteRow } from './clients';
@@ -22,7 +22,8 @@ export interface PageInsights {
 	rows: InsightRow[];
 	period: { start: string; end: string; prevStart: string; prevEnd: string };
 	/** whether each source has anything to show, and whether its previous period is stored (so changes are real) */
-	google: { comparable: boolean };
+	/** `why`: the reason there is no comparison (still downloading, beyond Google's 16 months, or no data), when there is none */
+	google: { comparable: boolean; why: string | null };
 	/** `synced`: the source has finished at least one sync, so an empty period means "nothing in this period", not "not synced yet" */
 	bing: { linked: boolean; synced: boolean; hasData: boolean; comparable: boolean };
 	ga4: { linked: boolean; synced: boolean; hasData: boolean; comparable: boolean };
@@ -102,7 +103,7 @@ export function pageInsights(site: S, days: number, limit = 5000): PageInsights 
 	return {
 		rows,
 		period: { start: p.start, end: p.end, prevStart: p.prevStart, prevEnd: p.prevEnd },
-		google: { comparable: googleComparable },
+		google: { comparable: googleComparable, why: googleComparable ? null : previousGapWhy(site, days, p.prevStart) },
 		bing: { linked: bingLinked, synced: !!links.bing?.last_sync_at, hasData: !!bing && bing.length > 0, comparable: !!bingPrev },
 		ga4: { linked: ga4Linked, synced: !!links.ga4?.last_sync_at, hasData: !!ga4 && ga4.length > 0, comparable: !!ga4Prev },
 		ai: { linked: ga4Linked, status: aiStatus, hasData: !!ai && ai.length > 0, comparable: !!aiPrev },

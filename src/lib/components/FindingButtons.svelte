@@ -64,6 +64,8 @@
 							description: v === 'done' ? 'It leaves the Actions list, and comes back in 90 days if still detected.' : 'It comes back on the Actions list in 30 days.',
 							action: { label: 'Undo', onClick: () => void undo() }
 						});
+						// The page's headline and counts name the open findings: reload them so this one leaves them too.
+						await invalidateAll();
 					};
 				}}
 			>
