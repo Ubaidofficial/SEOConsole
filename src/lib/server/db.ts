@@ -137,7 +137,7 @@ CREATE TABLE IF NOT EXISTS ga4_daily (
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS ga4_period_users (
 	site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
-	days INTEGER NOT NULL,              -- window length ending on pulled_on
+	days INTEGER NOT NULL,              -- window length, ending on the newest complete GA4 day when pulled
 	channel TEXT NOT NULL,
 	users INTEGER NOT NULL,             -- unique users over the whole window (not a sum of daily users)
 	pulled_on TEXT NOT NULL,
@@ -206,7 +206,7 @@ CREATE TABLE IF NOT EXISTS site_daily_type (
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS site_appearance (
 	site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
-	days INTEGER NOT NULL,              -- window length ending on pulled_on
+	days INTEGER NOT NULL,              -- window length, ending on the newest complete GA4 day when pulled
 	appearance TEXT NOT NULL,           -- Google's searchAppearance value, e.g. RICH_RESULT
 	pulled_on TEXT NOT NULL,
 	clicks INTEGER NOT NULL,
@@ -690,7 +690,7 @@ CREATE TABLE IF NOT EXISTS sa_hourly (               -- Search Console clicks by
 CREATE TABLE IF NOT EXISTS site_type_pages (         -- pages in the non-web search types (Discover, News, Google News, Image, Video) over whole windows
 	site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
 	search_type TEXT NOT NULL,          -- image | video | news | discover | googleNews
-	days INTEGER NOT NULL,              -- window length (one of PERIODS), ending on pulled_on
+	days INTEGER NOT NULL,              -- window length (one of PERIODS), ending on window_end (pulled_on for older rows)
 	which TEXT NOT NULL,                -- now | prev (the equally long window before, when Google still keeps all of it)
 	page TEXT NOT NULL,
 	clicks INTEGER NOT NULL,
@@ -1060,6 +1060,9 @@ function migrate(db: Database.Database) {
 	if (!cols('sites').includes('types_synced_at')) db.exec('ALTER TABLE sites ADD COLUMN types_synced_at INTEGER');
 	if (!cols('sites').includes('appearance_pulled_on')) db.exec('ALTER TABLE sites ADD COLUMN appearance_pulled_on TEXT');
 	if (!cols('sites').includes('ga4_periods_on')) db.exec('ALTER TABLE sites ADD COLUMN ga4_periods_on TEXT');
+	// The day the whole-window GA4 reports end on (the newest complete day when pulled). Empty for pulls made before it was stored,
+	// which ended on ga4_periods_on itself.
+	if (!cols('sites').includes('ga4_periods_end')) db.exec('ALTER TABLE sites ADD COLUMN ga4_periods_end TEXT');
 	if (!cols('sites').includes('crux_pulled_on')) db.exec('ALTER TABLE sites ADD COLUMN crux_pulled_on TEXT');
 	if (!cols('sites').includes('index_monitor')) db.exec('ALTER TABLE sites ADD COLUMN index_monitor INTEGER NOT NULL DEFAULT 0');
 	if (!cols('sites').includes('index_message')) db.exec('ALTER TABLE sites ADD COLUMN index_message TEXT');
@@ -1102,6 +1105,10 @@ function migrate(db: Database.Database) {
 	if (!cols('sites').includes('hourly_at')) db.exec('ALTER TABLE sites ADD COLUMN hourly_at INTEGER');
 	if (!cols('sites').includes('hourly_pages')) db.exec('ALTER TABLE sites ADD COLUMN hourly_pages INTEGER NOT NULL DEFAULT 0');
 	if (!cols('sites').includes('type_pages_on')) db.exec('ALTER TABLE sites ADD COLUMN type_pages_on TEXT');
+	// The last day of the window a search-appearance or search-type-pages row covers (the site's newest synced day when pulled).
+	// Empty for rows pulled before it was stored, whose windows ended on pulled_on.
+	if (!cols('site_appearance').includes('window_end')) db.exec('ALTER TABLE site_appearance ADD COLUMN window_end TEXT');
+	if (!cols('site_type_pages').includes('window_end')) db.exec('ALTER TABLE site_type_pages ADD COLUMN window_end TEXT');
 	// Bing crawl statistics and sitemaps: when last read (ms) and the last failure of each (cleared on success).
 	if (!cols('sites').includes('bing_extras_at')) db.exec('ALTER TABLE sites ADD COLUMN bing_extras_at INTEGER');
 	if (!cols('sites').includes('bing_crawl_error')) db.exec('ALTER TABLE sites ADD COLUMN bing_crawl_error TEXT');
@@ -1112,7 +1119,7 @@ function migrate(db: Database.Database) {
 	if (!cols('sites').includes('deleted_at')) db.exec('ALTER TABLE sites ADD COLUMN deleted_at INTEGER');
 	// Email addresses this site's alerts also go to (comma separated), when SMTP_URL is set; NULL = ALERT_EMAIL_TO, or none.
 	if (!cols('sites').includes('alert_emails')) db.exec('ALTER TABLE sites ADD COLUMN alert_emails TEXT');
-	// Whether an alert was emailed: 0 not yet (or no email set up), 1 sent, 2 failed (retried for a day).
+	// Whether an alert was emailed: 0 not yet (or no email set up), 1 sent, 2 failed (retried for a day), 3 being sent.
 	if (!cols('alert_events').includes('emailed')) db.exec('ALTER TABLE alert_events ADD COLUMN emailed INTEGER NOT NULL DEFAULT 0');
 	// A keyword bucket's 8 biggest searches are followed on the Rank tracking tab (on unless switched off for the bucket).
 	if (!cols('rule_groups').includes('track')) db.exec('ALTER TABLE rule_groups ADD COLUMN track INTEGER NOT NULL DEFAULT 1');

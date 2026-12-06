@@ -38,6 +38,25 @@ export function backInIndex(siteId: number, urls: string[]): Set<string> {
 	}));
 }
 
+/**
+ * Of these URLs, the ones whose newest stored answer says Google dropped them because the page itself told it to: a 404 or 410, or a
+ * noindex tag or header. Leaving the index is then what was asked for (a deleted or retired page), not an unexplained loss; whether
+ * the page should still earn clicks is the "returns a 404" and "blocked from indexing" findings' business. Maps each to its reason.
+ */
+export function droppedAsTold(siteId: number, urls: string[]): Map<string, '404' | 'noindex'> {
+	const get = db().prepare('SELECT result FROM url_inspections WHERE site_id = ? AND url = ?');
+	const out = new Map<string, '404' | 'noindex'>();
+	for (const u of urls) {
+		const row = get.get(siteId, u) as { result: string } | undefined;
+		const f = row ? flatten(JSON.parse(row.result)) : null;
+		if (!f) continue;
+		// A soft 404 is Google's judgement of a page that answers 200, not the page asking to go, so it stays an unexplained loss.
+		if (f.pageFetchState === 'NOT_FOUND' || /not found \(404\)/i.test(f.coverageState ?? '')) out.set(u, '404');
+		else if (f.indexingState === 'BLOCKED_BY_META_TAG' || f.indexingState === 'BLOCKED_BY_HTTP_HEADER' || /noindex/i.test(f.coverageState ?? '')) out.set(u, 'noindex');
+	}
+	return out;
+}
+
 export interface StoredInspection { url: string; at: number; r: InspectionResult & { error?: string } }
 
 /**

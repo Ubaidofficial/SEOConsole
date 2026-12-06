@@ -13,7 +13,7 @@
 	type Alert = { id: number; siteId: number; site: string; kind: string; positive: boolean; title: string; detail: string | null; openedAt: number; updatedAt: number; active: boolean; status: string; closedAt: number | null; closedBy: string | null; delivery: string; deliveryMessage: string | null };
 	let { alerts, showSite = true, empty = 'No alerts.', cards = {} }: { alerts: Alert[]; showSite?: boolean; empty?: string; cards?: Record<number, AlertCard> } = $props();
 	const STATUS: Record<string, string> = { resolved: 'Resolved', dismissed: 'Dismissed', cleared: 'Ended by itself' };
-	const DELIVERY: Record<string, string> = { sent: 'Sent to the webhook', failed: 'Webhook delivery failed', none: 'Shown here only (no webhook)' };
+	const DELIVERY: Record<string, string> = { sent: 'Sent to the webhook', failed: 'Webhook delivery failed', none: 'Shown here only (no webhook)', sending: 'Being sent to the webhook' };
 
 	const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 	const int = (n: number) => Math.round(n).toLocaleString('en-US');

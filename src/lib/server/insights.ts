@@ -1,6 +1,6 @@
 import { db } from './db';
 import type { SiteRow } from './clients';
-import { addDays } from './dates';
+import { addDays, pacificToday } from './dates';
 import { brandTerms, dailySeries, fittedCurve, historyCoversPrevious, previousGapWhy, pageTotals, periodFor, queryHistory, siteEnd, queryPageRows, summary, topPages, topQueries } from './queries';
 import { MIN_PREV_CLICKS, ctrOf, isBranded, normalizeUrl, pctChange, pctChangeMin } from '../analytics';
 
@@ -40,7 +40,14 @@ export function trendsReport(site: Site, days: number, limit = 25) {
 	const pPrev = cmp.comparable ? topPages(site.id, p.prevStart, p.prevEnd, {}, 50_000) : [];
 	const terms = brandTerms(site);
 	const nonBrand = (rows: typeof qNow) => rows.filter((r) => !isBranded(r.query, terms));
-	const nl = cmp.comparable ? newAndLost(keyedQ(qNow), keyedQ(qPrev), { limit }) : { added: [], lost: [] };
+	// Every mover, new and lost query is found first and only the rows are cut to `limit`, so the counts and click sums a page shows
+	// are the real ones, not the length of a cut list.
+	const nl = cmp.comparable ? newAndLost(keyedQ(qNow), keyedQ(qPrev), { limit: Infinity }) : { added: [], lost: [] };
+	const qm = cmp.comparable ? computeMovers(keyedQ(qNow), keyedQ(qPrev), { limit: Infinity }) : { winners: [], losers: [] };
+	const pm = cmp.comparable ? computeMovers(keyedP(pNow), keyedP(pPrev), { limit: Infinity }) : { winners: [], losers: [] };
+	const moved = (m: { change: number }[]) => ({ n: m.length, clicks: m.reduce((a, r) => a + r.change, 0) });
+	const listed = (m: { clicks: number }[]) => ({ n: m.length, clicks: m.reduce((a, r) => a + r.clicks, 0) });
+	const totals = { queryWinners: moved(qm.winners), queryLosers: moved(qm.losers), pageWinners: moved(pm.winners), pageLosers: moved(pm.losers), added: listed(nl.added), lost: listed(nl.lost) };
 	const prevByQuery = new Map(qPrev.map((r) => [r.query, r]));
 	const questions = qNow.filter((r) => isQuestionQuery(r.query));
 	const qClicks = qNow.reduce((a, r) => a + r.clicks, 0);
@@ -49,10 +56,11 @@ export function trendsReport(site: Site, days: number, limit = 25) {
 		period: p,
 		comparable: cmp.comparable,
 		reason: cmp.reason,
-		queryMovers: cmp.comparable ? computeMovers(keyedQ(qNow), keyedQ(qPrev), { limit }) : { winners: [], losers: [] },
-		pageMovers: cmp.comparable ? computeMovers(keyedP(pNow), keyedP(pPrev), { limit }) : { winners: [], losers: [] },
-		newQueries: nl.added,
-		lostQueries: nl.lost,
+		queryMovers: { winners: qm.winners.slice(0, limit), losers: qm.losers.slice(0, limit) },
+		pageMovers: { winners: pm.winners.slice(0, limit), losers: pm.losers.slice(0, limit) },
+		newQueries: nl.added.slice(0, limit),
+		lostQueries: nl.lost.slice(0, limit),
+		totals,
 		bands: { now: positionBands(nonBrand(qNow)), prev: cmp.comparable ? positionBands(nonBrand(qPrev)) : null },
 		questions: {
 			count: questions.length,
@@ -278,11 +286,13 @@ export function urlClassesReport(site: Site, days: number) {
 export function aiTrafficReport(site: Site, days: number) {
 	if (!linksFor(site.id).ga4) return { linked: false as const };
 	const d = db();
-	const s = d.prepare('SELECT ga4_periods_on periods, ga4_ai_on ai FROM sites WHERE id = ?').get(site.id) as { periods: string | null; ai: string | null };
+	const s = d.prepare('SELECT ga4_periods_on periods, ga4_periods_end pend, ga4_ai_on ai FROM sites WHERE id = ?').get(site.id) as { periods: string | null; pend: string | null; ai: string | null };
 	if (!s.periods) return { linked: true as const, status: 'pending' as const };
-	// AI sessions were pulled for the `days` ending on the pull date, so the denominator must be the same window.
-	const start = addDays(s.periods, -(days - 1));
-	const total = (d.prepare('SELECT SUM(sessions) s FROM ga4_daily WHERE site_id = ? AND date BETWEEN ? AND ?').get(site.id, start, s.periods) as { s: number | null }).s ?? 0;
+	// AI sessions were pulled for the `days` ending on the stored window end (older pulls ended on the pull date), so the denominator
+	// must be the same window.
+	const end = s.pend ?? s.periods;
+	const start = addDays(end, -(days - 1));
+	const total = (d.prepare('SELECT SUM(sessions) s FROM ga4_daily WHERE site_id = ? AND date BETWEEN ? AND ?').get(site.id, start, end) as { s: number | null }).s ?? 0;
 	if (!s.ai) return { linked: true as const, status: 'failed' as const };
 	const rows = d.prepare('SELECT assistant, page, sessions, engaged_sessions engaged, key_events keyEvents FROM ga4_ai WHERE site_id = ? AND days = ? ORDER BY sessions DESC').all(site.id, days) as { assistant: string; page: string; sessions: number; engaged: number; keyEvents: number }[];
 	const by = AI_ASSISTANTS.map((a) => {
@@ -293,7 +303,7 @@ export function aiTrafficReport(site: Site, days: number) {
 	return {
 		linked: true as const,
 		status: 'ok' as const,
-		window: { start, end: s.periods },
+		window: { start, end },
 		sessions,
 		shareOfAllSessions: total ? sessions / total : null,
 		assistants: by,
@@ -303,6 +313,9 @@ export function aiTrafficReport(site: Site, days: number) {
 
 // ── Traffic sources (GA4 source / medium) ────────────────────────────────────
 export interface SourceRow { source: string; medium: string; channel: string; sessions: number; prevSessions: number | null; sessionsDelta: number | null; engaged: number; engagementRate: number; keyEvents: number }
+
+/** A source's or landing page's change in sessions is only worked out from this many sessions in the window before: 2 → 9 is not "+350%". */
+export const MIN_PREV_SESSIONS = 10;
 
 /**
  * Sessions by GA4 source / medium for one of the stored period lengths (PERIODS), with the change against the window before it
@@ -329,7 +342,7 @@ export function trafficSourcesReport(site: Site, days: number, o: { search?: str
 		.map((r) => {
 			// A source absent from a fetched previous window had no sessions then (or was below the row limit): shown as new, not as a change.
 			const p = prev ? (prevRows.get(key(r)) ?? 0) : null;
-			return { source: r.source, medium: r.medium, channel: r.channel, sessions: r.sessions, prevSessions: p, sessionsDelta: p ? pctChange(r.sessions, p) : null, engaged: r.engaged, engagementRate: r.sessions ? r.engaged / r.sessions : 0, keyEvents: r2(r.keyEvents) };
+			return { source: r.source, medium: r.medium, channel: r.channel, sessions: r.sessions, prevSessions: p, sessionsDelta: p == null ? null : pctChangeMin(r.sessions, p, MIN_PREV_SESSIONS), engaged: r.engaged, engagementRate: r.sessions ? r.engaged / r.sessions : 0, keyEvents: r2(r.keyEvents) };
 		});
 	return {
 		linked: true as const,
@@ -381,7 +394,7 @@ export function landingPagesReport(site: Site, days: number, o: { search?: strin
 		.map(([page, v]) => {
 			const channels = [...v.channels].map(([channel, sessions]) => ({ channel, sessions })).sort((a, b) => b.sessions - a.sessions);
 			const p = prev ? (prevBy.get(page) ?? 0) : null;
-			return { page, sessions: v.sessions, prevSessions: p, sessionsDelta: p ? pctChange(v.sessions, p) : null, engagementRate: v.sessions ? v.engaged / v.sessions : 0, keyEvents: r2(v.keyEvents), topChannel: channels[0]?.channel ?? '', organicShare: v.sessions ? (v.channels.get('Organic Search') ?? 0) / v.sessions : 0, channels };
+			return { page, sessions: v.sessions, prevSessions: p, sessionsDelta: p == null ? null : pctChangeMin(v.sessions, p, MIN_PREV_SESSIONS), engagementRate: v.sessions ? v.engaged / v.sessions : 0, keyEvents: r2(v.keyEvents), topChannel: channels[0]?.channel ?? '', organicShare: v.sessions ? (v.channels.get('Organic Search') ?? 0) / v.sessions : 0, channels };
 		})
 		.sort((a, b) => b.sessions - a.sessions);
 	return { linked: true as const, status: 'ok' as const, window: { start: now.start, end: now.end }, previousWindow: prev ? { start: prev.start, end: prev.end } : null, truncated: !!now.truncated, staleError: s.error, rows };
@@ -395,7 +408,8 @@ export function landingPagesReport(site: Site, days: number, o: { search?: strin
 export function keyEventsReport(site: Site, days: number) {
 	if (!linksFor(site.id).ga4) return { linked: false as const };
 	const d = db();
-	const end = (d.prepare('SELECT MAX(date) d FROM ga4_daily WHERE site_id = ?').get(site.id) as { d: string | null }).d;
+	// GA4's newest complete day: today is still being counted, and a window ending on it would make every change look like a fall.
+	const end = (d.prepare('SELECT MAX(date) d FROM ga4_daily WHERE site_id = ? AND date < ?').get(site.id, pacificToday()) as { d: string | null }).d;
 	const error = (d.prepare('SELECT ga4_dims_error e FROM sites WHERE id = ?').get(site.id) as { e: string | null }).e;
 	const anyEvents = !!d.prepare('SELECT 1 FROM ga4_event_daily WHERE site_id = ? LIMIT 1').get(site.id);
 	const pulled = !!d.prepare('SELECT 1 FROM ga4_dim_daily WHERE site_id = ? LIMIT 1').get(site.id);
@@ -412,7 +426,11 @@ export function keyEventsReport(site: Site, days: number) {
 	const prevStart = addDays(start, -days);
 	const prevEnd = addDays(start, -1);
 	const q = 'SELECT event, SUM(key_events) keyEvents FROM ga4_event_daily WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY event';
-	const before = new Map((d.prepare(q).all(site.id, prevStart, prevEnd) as { event: string; keyEvents: number }[]).map((r) => [r.event, r.keyEvents]));
-	const events = (d.prepare(q + ' ORDER BY keyEvents DESC').all(site.id, start, end) as { event: string; keyEvents: number }[]).map((r) => ({ event: r.event, keyEvents: r2(r.keyEvents), prevKeyEvents: r2(before.get(r.event) ?? 0), keyEventsDelta: pctChange(r.keyEvents, before.get(r.event) ?? 0) }));
+	// The change needs the whole previous window stored (GA4's history here can be shorter than the window), and enough events in it
+	// for a percentage to mean anything.
+	const firstEvent = (d.prepare('SELECT MIN(date) d FROM ga4_event_daily WHERE site_id = ?').get(site.id) as { d: string | null }).d;
+	const prevStored = !!firstEvent && firstEvent <= prevStart;
+	const before = new Map((prevStored ? (d.prepare(q).all(site.id, prevStart, prevEnd) as { event: string; keyEvents: number }[]) : []).map((r) => [r.event, r.keyEvents]));
+	const events = (d.prepare(q + ' ORDER BY keyEvents DESC').all(site.id, start, end) as { event: string; keyEvents: number }[]).map((r) => ({ event: r.event, keyEvents: r2(r.keyEvents), prevKeyEvents: prevStored ? r2(before.get(r.event) ?? 0) : null, keyEventsDelta: prevStored ? pctChangeMin(r.keyEvents, before.get(r.event) ?? 0, 10) : null }));
 	return { linked: true as const, status: 'ok' as const, window: { start, end }, staleError: error, total: r2(events.reduce((a, e) => a + e.keyEvents, 0)), events };
 }

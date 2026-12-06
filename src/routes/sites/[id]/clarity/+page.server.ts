@@ -53,7 +53,12 @@ export const load: PageServerLoad = ({ params }) => {
 		? clarityPages(byUrl.metrics)
 				// a page needs enough sessions for its share to mean something: 1 rage click in 1 session is not "100% frustrated"
 				.filter((p) => (p.sessions ?? 0) >= CLARITY_MIN_SESSIONS && ((p.rageClicks ?? 0) > 0 || (p.deadClicks ?? 0) > 0))
-				.map((p) => ({ url: p.url, sessions: p.sessions ?? 0, rageClicks: p.rageClicks ?? 0, deadClicks: p.deadClicks ?? 0, affected: (p.rageClicks ?? 0) + (p.deadClicks ?? 0), frustration: ((p.rageClicks ?? 0) + (p.deadClicks ?? 0)) / (p.sessions || 1) }))
+				// Clarity counts sessions with rage clicks and sessions with dead clicks separately, and one session can have both: the larger count
+				// is the fewest sessions affected (as the Opportunities finding counts it), so the share never passes 100%.
+				.map((p) => {
+					const affected = Math.min(p.sessions ?? 0, Math.max(p.rageClicks ?? 0, p.deadClicks ?? 0));
+					return { url: p.url, sessions: p.sessions ?? 0, rageClicks: p.rageClicks ?? 0, deadClicks: p.deadClicks ?? 0, affected, frustration: affected / (p.sessions || 1) };
+				})
 				// most frustrated sessions first, so a busy page with a real problem beats a quiet one with a high share
 				.sort((a, b) => b.affected - a.affected || b.frustration - a.frustration)
 				.slice(0, 10)

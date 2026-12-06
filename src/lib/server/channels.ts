@@ -150,6 +150,16 @@ export async function syncBing(siteId: number, client?: BingClient) {
 }
 
 /**
+ * Where the whole-window reports end: the newest day of the daily channel data, and never later than yesterday. Today is still
+ * filling in, so a window that ends on it shows fewer users and sessions than the same days a few hours later.
+ */
+export function ga4WindowEnd(siteId: number, today: string): string {
+	const yesterday = addDays(today, -1);
+	const latest = (db().prepare('SELECT MAX(date) d FROM ga4_daily WHERE site_id = ?').get(siteId) as { d: string | null }).d;
+	return latest && latest < yesterday ? latest : yesterday;
+}
+
+/**
  * Whole-window GA4 reports (unique users per channel, Google-organic landing pages), refreshed at most once a day, for
  * each period length the app offers. Extra data: a failure here is returned, never thrown.
  */
@@ -163,19 +173,20 @@ export async function pullGa4Periods(siteId: number, property: string, src: Ga4S
 	const insA = d.prepare('INSERT OR REPLACE INTO ga4_ai VALUES (?,?,?,?,?,?,?,?)');
 	const insAP = d.prepare('INSERT OR REPLACE INTO ga4_ai_prev VALUES (?,?,?,?,?,?,?,?)');
 	let aiFailed = false;
+	const end = ga4WindowEnd(siteId, today);
 	try {
 		for (const days of PERIODS) {
-			let start = addDays(today, -(days - 1));
+			let start = addDays(end, -(days - 1));
 			if (start < horizon) start = horizon;
 			// The AI-assistant report is an extra: if it fails, users and landing pages are still stored.
 			// The window just before this one, so each page can show its change. Only when the whole previous window is inside GA4's
 			// retention; an extra like the AI report, so a failure just means no change figures.
-			const prevStart = addDays(today, -(2 * days - 1));
-			const wantPrev = start === addDays(today, -(days - 1)) && prevStart >= horizon;
+			const prevStart = addDays(end, -(2 * days - 1));
+			const wantPrev = start === addDays(end, -(days - 1)) && prevStart >= horizon;
 			const [users, landing, ai, landingPrev, aiPrev] = await Promise.all([
-				src.usersByChannel(property, start, today),
-				src.landing(property, start, today),
-				src.aiTraffic(property, start, today).catch(() => (aiFailed = true, null)),
+				src.usersByChannel(property, start, end),
+				src.landing(property, start, end),
+				src.aiTraffic(property, start, end).catch(() => (aiFailed = true, null)),
 				wantPrev ? src.landing(property, prevStart, addDays(start, -1)).catch(() => null) : Promise.resolve(null),
 				// Same for the AI report: no previous window means no change figures for AI sessions, never a change against an assumed zero.
 				wantPrev ? src.aiTraffic(property, prevStart, addDays(start, -1)).catch(() => null) : Promise.resolve(null)
@@ -195,7 +206,7 @@ export async function pullGa4Periods(siteId: number, property: string, src: Ga4S
 				for (const a of aiPrev ?? []) insAP.run(siteId, days, a.assistant, a.page, a.sessions, a.engagedSessions, a.keyEvents, today);
 			})();
 		}
-		d.prepare('UPDATE sites SET ga4_periods_on = ?, ga4_ai_on = ? WHERE id = ?').run(today, aiFailed ? null : today, siteId);
+		d.prepare('UPDATE sites SET ga4_periods_on = ?, ga4_periods_end = ?, ga4_ai_on = ? WHERE id = ?').run(today, end, aiFailed ? null : today, siteId);
 		return { ok: true };
 	} catch {
 		return { ok: false };
@@ -219,8 +230,7 @@ export async function pullGa4Sources(siteId: number, property: string, src: Ga4S
 		const pages = (s: string, e: string): Promise<Pages> => (src.landingAll ? src.landingAll(property, s, e) : Promise.resolve(null));
 		// The windows end on the newest day of the daily channel data, so the sources and landing pages cover exactly the days the
 		// channel table beside them does (otherwise "Organic Search −2%" sits next to "google / organic −6%" for different days).
-		const latest = (d.prepare('SELECT MAX(date) d FROM ga4_daily WHERE site_id = ?').get(siteId) as { d: string | null }).d;
-		const end = latest && latest < today ? latest : today;
+		const end = ga4WindowEnd(siteId, today);
 		for (const days of PERIODS) {
 			let start = addDays(end, -(days - 1));
 			if (start < horizon) start = horizon;

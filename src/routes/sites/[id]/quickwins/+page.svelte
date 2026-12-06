@@ -83,7 +83,7 @@
 				{/each}
 				<div class="mt-1 flex flex-wrap items-center gap-2">
 					<details class="min-w-0 flex-1 text-xs text-muted-foreground"><summary class="cursor-pointer select-none">Why this works</summary><p class="mt-1 leading-relaxed">{g.why}</p></details>
-					<a class="btn btn-xs ml-auto self-start" href="{base}/{g.tab}?days={data.days}">All of them in {tabLabel[g.tab] ?? g.tab}<ArrowRight class="size-3" /></a>
+					<a class="btn btn-xs ml-auto self-start" href="{base}/{g.tab}?days={data.days}{g.tabQuery ? `&${g.tabQuery}` : ''}">All of them in {tabLabel[g.tab] ?? g.tab}<ArrowRight class="size-3" /></a>
 				</div>
 				<div class="mt-2 flex items-baseline border-b pb-1 text-[11px] text-muted-foreground" style="border-color:var(--border)"><span>What{#if g.hidden}<span class="ml-1">· {g.hidden} done or snoozed, listed last</span>{/if}</span><span class="ml-auto">≈ extra clicks</span></div>
 				<ShowMore items={g.rows} limit={3} step={1} noun="items">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { periodQuery } from '$lib/periodlink';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import DataTable from '$lib/components/DataTable.svelte';
@@ -36,7 +37,7 @@
 		open = row.query;
 		loading = true;
 		const u = `/sites/${page.params.id}/history?kind=query&value=${encodeURIComponent(row.query)}&days=480`;
-		const pu = `/sites/${page.params.id}/history?kind=pages&value=${encodeURIComponent(row.query)}&period=${page.url.searchParams.get('days') ?? 28}`;
+		const pu = `/sites/${page.params.id}/history?kind=pages&value=${encodeURIComponent(row.query)}&period=${data.days}`;
 		queueMicrotask(() => detail?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
 		[history, pagesFor] = await Promise.all([fetch(u).then((r) => r.json()), fetch(pu).then((r) => r.json())]);
 		loading = false;
@@ -128,7 +129,8 @@
 	{:else if moves[1].value}
 		<Verdict tone="good" text="No search gained or lost clicks against the period before." />
 	{:else}
-		<Verdict tone="info" text="The 10 biggest searches bring {top10Share}% of the clicks; there is no earlier period to compare with." />
+		<!-- The period before is stored (the not-comparable case is above): every search had too few clicks then, or none, to call a change. -->
+		<Verdict tone="info" text="The 10 biggest searches bring {top10Share}% of the clicks. No search had 5 or more clicks in the period before, so none is called rising or falling." />
 	{/if}
 {/if}
 <div class="mb-2 flex flex-wrap items-center gap-2">
@@ -221,7 +223,7 @@
 {#if open}
 	<div class="card mt-3 scroll-mt-4 p-4" bind:this={detail}>
 		<div class="mb-2 flex flex-wrap items-center gap-2"><span class="font-medium">“<span class="pii">{open}</span>” — all stored history</span>
-			<a class="btn btn-sm ml-auto" href="brief?q={encodeURIComponent(open)}" title="What to write or rewrite for this search, from your own data (no credits)">Content brief</a>{#if data.tracked.includes(open)}<a class="chip" href="rank?days={page.url.searchParams.get('days') ?? 28}">Tracked</a>{:else if canEdit}<form method="POST" action="?/track" use:enhance><input type="hidden" name="query" value={open} /><button class="btn btn-sm" title="Follow its daily position on the Rank tracking tab">Track position</button></form>{/if}
+			<a class="btn btn-sm ml-auto" href="brief?q={encodeURIComponent(open)}" title="What to write or rewrite for this search, from your own data (no credits)">Content brief</a>{#if data.tracked.includes(open)}<a class="chip" href="rank?{periodQuery(page.url, data.days)}">Tracked</a>{:else if canEdit}<form method="POST" action="?/track" use:enhance><input type="hidden" name="query" value={open} /><button class="btn btn-sm" title="Follow its daily position on the Rank tracking tab">Track position</button></form>{/if}
 		</div>
 		{#if loading}<p class="text-muted-foreground">Loading…</p>{:else}
 			<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">

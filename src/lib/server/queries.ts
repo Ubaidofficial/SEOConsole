@@ -1,6 +1,6 @@
 import { db, withRegexBudget } from './db';
 import { addDays, daysBetween, eachDay, makePeriod, pacificToday, retentionHorizon, type Period } from './dates';
-import { fitCtrCurve, isBranded, parseTerms, sumMetrics, type CtrCurve, type Metrics, type PRow, type QPRow, type QRow } from '../analytics';
+import { fitCtrCurve, isBranded, parseTerms, pctChangeMin, sumMetrics, type CtrCurve, type Metrics, type PRow, type QPRow, type QRow } from '../analytics';
 import type { SiteRow } from './clients';
 import { coverageMap } from '../property';
 import { ALL_TYPES, type AnyType } from '../searchTypes';
@@ -64,13 +64,16 @@ export function typeSeries(siteId: number, start: string, end: string): Record<A
 }
 
 export interface AppearanceRow extends Metrics { appearance: string }
-/** Latest search-appearance report for the window length, if one has been pulled. */
-export function appearanceFor(siteId: number, days: number): { rows: AppearanceRow[]; pulledOn: string | null } {
+/** Latest search-appearance report for the window length, if one has been pulled; endsOn is the window's last day. */
+export function appearanceFor(siteId: number, days: number): { rows: AppearanceRow[]; pulledOn: string | null; endsOn: string | null } {
 	const rows = db()
-		.prepare('SELECT appearance, clicks, impressions, position, pulled_on FROM site_appearance WHERE site_id = ? AND days = ? ORDER BY clicks DESC, impressions DESC')
-		.all(siteId, days) as (AppearanceRow & { pulled_on: string })[];
-	return { rows: rows.map((r) => ({ appearance: r.appearance, ...metrics(r) })), pulledOn: rows[0]?.pulled_on ?? null };
+		.prepare('SELECT appearance, clicks, impressions, position, pulled_on, window_end FROM site_appearance WHERE site_id = ? AND days = ? ORDER BY clicks DESC, impressions DESC')
+		.all(siteId, days) as (AppearanceRow & { pulled_on: string; window_end: string | null })[];
+	return { rows: rows.map((r) => ({ appearance: r.appearance, ...metrics(r) })), pulledOn: rows[0]?.pulled_on ?? null, endsOn: rows[0] ? (rows[0].window_end ?? rows[0].pulled_on) : null };
 }
+
+/** A page's change in clicks against the window before is only worked out from this many clicks then: 1 → 3 is not "+200%". */
+export const TYPE_PAGE_MIN_PREV_CLICKS = 5;
 
 export interface TypePageRow { page: string; clicks: number; impressions: number; ctr: number; position: number; prevClicks: number | null; clicksDelta: number | null }
 
@@ -78,15 +81,16 @@ export interface TypePageRow { page: string; clicks: number; impressions: number
  * Pages in each non-web search type over one of the stored windows, with the clicks each had in the window before when that was fetched
  * (a page absent from a fetched previous window had none then). Types with no stored pages are left out. pulledOn is null before the first pull.
  */
-export function typePagesFor(siteId: number, days: number): { pulledOn: string | null; types: Partial<Record<AnyType, { rows: TypePageRow[]; hasPrev: boolean }>> } {
+export function typePagesFor(siteId: number, days: number): { pulledOn: string | null; endsOn: string | null; types: Partial<Record<AnyType, { rows: TypePageRow[]; hasPrev: boolean }>> } {
 	const d = db();
-	const all = d.prepare('SELECT search_type type, which, page, clicks, impressions, position, pulled_on FROM site_type_pages WHERE site_id = ? AND days = ?').all(siteId, days) as { type: AnyType; which: string; page: string; clicks: number; impressions: number; position: number; pulled_on: string }[];
+	const all = d.prepare('SELECT search_type type, which, page, clicks, impressions, position, pulled_on, window_end FROM site_type_pages WHERE site_id = ? AND days = ?').all(siteId, days) as { type: AnyType; which: string; page: string; clicks: number; impressions: number; position: number; pulled_on: string; window_end: string | null }[];
 	const types: Partial<Record<AnyType, { rows: TypePageRow[]; hasPrev: boolean }>> = {};
 	for (const t of new Set(all.map((r) => r.type))) {
 		const mine = all.filter((r) => r.type === t);
 		// The pull asks for the previous window exactly when Google still keeps all of it, so an empty answer means "no clicks then", not "unknown".
 		const pulled = mine[0].pulled_on;
-		const hasPrev = mine.some((r) => r.which === 'prev') || addDays(pulled, -(2 * days - 1)) >= retentionHorizon(pulled);
+		const end = mine[0].window_end ?? pulled;
+		const hasPrev = mine.some((r) => r.which === 'prev') || addDays(end, -(2 * days - 1)) >= retentionHorizon(pulled);
 		const prev = new Map(mine.filter((r) => r.which === 'prev').map((r) => [r.page, r.clicks]));
 		types[t] = {
 			hasPrev,
@@ -95,11 +99,11 @@ export function typePagesFor(siteId: number, days: number): { pulledOn: string |
 				.sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions)
 				.map((r) => {
 					const p = hasPrev ? (prev.get(r.page) ?? 0) : null;
-					return { page: r.page, clicks: r.clicks, impressions: r.impressions, ctr: r.impressions ? r.clicks / r.impressions : 0, position: r.position, prevClicks: p, clicksDelta: p ? r.clicks / p - 1 : null };
+					return { page: r.page, clicks: r.clicks, impressions: r.impressions, ctr: r.impressions ? r.clicks / r.impressions : 0, position: r.position, prevClicks: p, clicksDelta: p == null ? null : pctChangeMin(r.clicks, p, TYPE_PAGE_MIN_PREV_CLICKS) };
 				})
 		};
 	}
-	return { pulledOn: all[0]?.pulled_on ?? null, types };
+	return { pulledOn: all[0]?.pulled_on ?? null, endsOn: all[0] ? (all[0].window_end ?? all[0].pulled_on) : null, types };
 }
 
 /**
@@ -278,9 +282,14 @@ export interface SiteCard {
 	period: Period;
 }
 
-export function siteCards(days: number, opts: { includeHidden?: boolean } = {}): SiteCard[] {
-	const sites = allSites(opts);
-	const cover = coverageMap(sites.filter((s) => !s.hidden && s.permission !== 'none'));
+/** `only` limits the cards to these site ids (a team member's sites, an API key's sites), and coverage is worked out among them alone:
+ * a property covered by one the viewer cannot see must still be counted in their totals. */
+export function siteCards(days: number, opts: { includeHidden?: boolean; only?: readonly number[] | Set<number> | null } = {}): SiteCard[] {
+	const only = opts.only == null ? null : new Set(opts.only);
+	const sites = allSites(opts).filter((s) => !only || only.has(s.id));
+	// Only a property whose data is really counted can cover another: an unverified Domain property would otherwise hide the URL-prefix one
+	// that still has access, and neither would be counted.
+	const cover = coverageMap(sites.filter((s) => !s.hidden && !['siteUnverifiedUser', 'none'].includes(s.permission)));
 	return sites.map((site) => {
 		const period = periodFor(site, days);
 		return {

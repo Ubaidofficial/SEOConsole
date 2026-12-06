@@ -111,7 +111,7 @@
 			{:else if shownType}
 				{@const t = shownType}
 				{@const tp = data.typePages.types[t.type]!}
-				<p class="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground">The articles behind each type · {data.days} days ending {data.typePages.pulledOn} <InfoTip label="Tip" text="A Discover rise or drop is usually a few pages: sort by Δ to find them." /></p>
+				<p class="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground">The articles behind each type · {data.days} days ending {data.typePages.endsOn} <InfoTip label="Tip" text="A Discover rise or drop is usually a few pages: sort by Δ to find them." /></p>
 				{#if pageTypes.length === 1}<h4 class="mb-1 text-sm font-medium">{TYPE_LABEL[t.type]}</h4>{/if}
 				{#key t.type}
 					<DataTable
@@ -119,7 +119,7 @@
 						cols={[
 							{ key: 'page', label: 'Page', type: 'link', href: (r) => r.page },
 							{ key: 'clicks', label: 'Clicks', type: 'int', bar: true },
-							...(tp.hasPrev ? [{ key: 'clicksDelta', label: 'Δ clicks', title: 'Against the same number of days just before. Empty for a page with no clicks then.', type: 'delta' as const }, { key: 'prevClicks', label: 'Before', type: 'int' as const }] : []),
+							...(tp.hasPrev ? [{ key: 'clicksDelta', label: 'Δ clicks', title: 'Against the same number of days just before. Empty for a page with fewer than 5 clicks then.', type: 'delta' as const }, { key: 'prevClicks', label: 'Before', type: 'int' as const }] : []),
 							{ key: 'impressions', label: 'Impressions', type: 'int' },
 							{ key: 'ctr', label: 'CTR', type: 'pct' },
 							...(t.type === 'discover' ? [] : [{ key: 'position', label: 'Position', type: 'pos' as const }])
@@ -135,7 +135,7 @@
 	<section class="mt-6" aria-labelledby="appear-h">
 		<h3 id="appear-h" class="mb-1 flex items-center gap-2 text-base font-semibold"><span class="ibadge ibadge-sm tone-blue" aria-hidden="true"><Sparkles class="size-3.5" /></span>Search appearance</h3>
 		<p class="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground">
-			Rich results, snippets and similar · {data.appearance.pulledOn ? `${data.days} days ending ${data.appearance.pulledOn}` : 'selected period'} <InfoTip label="About search appearance" text="Google reports this on its own: it cannot be split by query, page or country." />
+			Rich results, snippets and similar · {data.appearance.pulledOn ? `${data.days} days ending ${data.appearance.endsOn}` : 'selected period'} <InfoTip label="About search appearance" text="Google reports this on its own: it cannot be split by query, page or country." />
 		</p>
 		{#if data.appearance.rows.length}
 			<div class="card overflow-x-auto">

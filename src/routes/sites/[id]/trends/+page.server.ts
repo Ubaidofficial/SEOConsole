@@ -16,5 +16,5 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	if (view === 'trajectories') return { view, days, brandTerms: terms, trajectories: trajectories(site, 25) };
 	if (view === 'forecast') return { view, days, brandTerms: terms, forecast: forecastReport(site) };
 	const t = trendsReport(site, days, 40);
-	return { view, days, brandTerms: terms, comparable: t.comparable, reason: t.reason, period: t.period, movers: { queries: t.queryMovers, pages: t.pageMovers }, added: t.newQueries, lost: t.lostQueries, bands: t.bands, questions: t.questions };
+	return { view, days, brandTerms: terms, comparable: t.comparable, reason: t.reason, period: t.period, movers: { queries: t.queryMovers, pages: t.pageMovers }, added: t.newQueries, lost: t.lostQueries, totals: t.totals, bands: t.bands, questions: t.questions };
 };

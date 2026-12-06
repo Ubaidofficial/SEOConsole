@@ -115,28 +115,40 @@ export async function pullTypeTotals(client: GscClient, siteId: number, siteUrl:
 }
 
 /**
+ * Where the whole-window Search Console reports end: the site's newest synced day, never later than yesterday. A window ending today
+ * holds a day or two Google is still filling in, so it reads as a drop against the full window before it.
+ */
+export function gscWindowEnd(siteId: number, today: string): string {
+	const through = (db().prepare('SELECT synced_through t FROM sites WHERE id = ?').get(siteId) as { t: string | null } | undefined)?.t ?? null;
+	const yesterday = addDays(today, -1);
+	if (!through) return addDays(today, -2);
+	return through > yesterday ? yesterday : through;
+}
+
+/**
  * Search appearance (rich results and similar) is reported by Google as its own report. It is requested on its own,
- * with no other dimension, per window ending today, and refreshed at most once a day.
+ * with no other dimension, per window ending on the site's newest synced day, and refreshed at most once a day.
  */
 export async function pullAppearance(client: GscClient, siteId: number, siteUrl: string, today: string): Promise<number> {
 	const d = db();
 	const done = d.prepare('SELECT 1 FROM sites WHERE id = ? AND appearance_pulled_on = ?').get(siteId, today);
 	if (done) return 0;
 	const horizon = retentionHorizon(today);
-	const ins = d.prepare('INSERT OR REPLACE INTO site_appearance (site_id, days, appearance, pulled_on, clicks, impressions, position) VALUES (?,?,?,?,?,?,?)');
+	const ins = d.prepare('INSERT OR REPLACE INTO site_appearance (site_id, days, appearance, pulled_on, clicks, impressions, position, window_end) VALUES (?,?,?,?,?,?,?,?)');
+	const end = gscWindowEnd(siteId, today);
 	let n = 0;
 	for (const days of PERIODS) {
-		let start = addDays(today, -(days - 1));
+		let start = addDays(end, -(days - 1));
 		if (start < horizon) start = horizon;
 		let rows: SearchRow[];
 		try {
-			rows = await client.query(siteUrl, { startDate: start, endDate: today, dimensions: ['searchAppearance'], rowLimit: 100, dataState: 'all' });
+			rows = await client.query(siteUrl, { startDate: start, endDate: end, dimensions: ['searchAppearance'], rowLimit: 100, dataState: 'all' });
 		} catch {
 			return n; // not available for this property; try again on the next sync
 		}
 		d.transaction(() => {
 			d.prepare('DELETE FROM site_appearance WHERE site_id = ? AND days = ?').run(siteId, days);
-			for (const r of rows) ins.run(siteId, days, r.keys[0], today, r.clicks, r.impressions, r.position);
+			for (const r of rows) ins.run(siteId, days, r.keys[0], today, r.clicks, r.impressions, r.position, end);
 		})();
 		n += rows.length;
 	}
@@ -157,18 +169,19 @@ export async function pullTypePages(client: GscClient, siteId: number, siteUrl: 
 	if (d.prepare('SELECT 1 FROM sites WHERE id = ? AND type_pages_on = ?').get(siteId, today)) return { types: [], failed: [] };
 	const horizon = retentionHorizon(today);
 	const withTraffic = SEARCH_TYPES.filter((t) => d.prepare('SELECT 1 FROM site_daily_type WHERE site_id = ? AND search_type = ? AND (clicks > 0 OR impressions > 0) LIMIT 1').get(siteId, t));
-	const ins = d.prepare('INSERT OR REPLACE INTO site_type_pages (site_id, search_type, days, which, page, clicks, impressions, position, pulled_on) VALUES (?,?,?,?,?,?,?,?,?)');
+	const ins = d.prepare('INSERT OR REPLACE INTO site_type_pages (site_id, search_type, days, which, page, clicks, impressions, position, pulled_on, window_end) VALUES (?,?,?,?,?,?,?,?,?,?)');
+	const end = gscWindowEnd(siteId, today);
 	const failed: string[] = [];
 	for (const type of withTraffic) {
 		const windows: { days: number; which: 'now' | 'prev'; rows: SearchRow[] }[] = [];
 		try {
 			for (const days of PERIODS) {
-				let start = addDays(today, -(days - 1));
+				let start = addDays(end, -(days - 1));
 				if (start < horizon) start = horizon;
-				const prevStart = addDays(today, -(2 * days - 1));
-				const wantPrev = start === addDays(today, -(days - 1)) && prevStart >= horizon;
+				const prevStart = addDays(end, -(2 * days - 1));
+				const wantPrev = start === addDays(end, -(days - 1)) && prevStart >= horizon;
 				const body = (s: string, e: string) => ({ startDate: s, endDate: e, dimensions: ['page'], rowLimit: TYPE_PAGE_LIMIT, dataState: 'all' as const, type });
-				windows.push({ days, which: 'now', rows: await client.query(siteUrl, body(start, today)) });
+				windows.push({ days, which: 'now', rows: await client.query(siteUrl, body(start, end)) });
 				if (wantPrev) windows.push({ days, which: 'prev', rows: await client.query(siteUrl, body(prevStart, addDays(start, -1))) });
 			}
 		} catch {
@@ -177,7 +190,7 @@ export async function pullTypePages(client: GscClient, siteId: number, siteUrl: 
 		}
 		d.transaction(() => {
 			d.prepare('DELETE FROM site_type_pages WHERE site_id = ? AND search_type = ?').run(siteId, type);
-			for (const w of windows) for (const r of w.rows) if (r.keys[0]) ins.run(siteId, type, w.days, w.which, r.keys[0], r.clicks, r.impressions, r.position ?? 0, today);
+			for (const w of windows) for (const r of w.rows) if (r.keys[0]) ins.run(siteId, type, w.days, w.which, r.keys[0], r.clicks, r.impressions, r.position ?? 0, today, end);
 		})();
 	}
 	if (!failed.length) d.prepare('UPDATE sites SET type_pages_on = ? WHERE id = ?').run(today, siteId);

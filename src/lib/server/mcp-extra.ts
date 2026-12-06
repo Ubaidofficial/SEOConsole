@@ -87,7 +87,7 @@ const readTools: Tool[] = [
 			const lim = limit(a, 25);
 			switch (a.type ?? 'summary') {
 				case 'summary': {
-					const cards = siteCards(n).filter((c) => ids.has(c.site.id));
+					const cards = siteCards(n, { only: ids });
 					const t = portfolioTotals(cards);
 					return {
 						totals: { sites: t.sites, duplicatePropertiesCountedOnce: t.duplicates, clicks: t.now.clicks, impressions: t.now.impressions, clicksChange: t.comparable ? pctChange(t.now.clicks, t.prev.clicks) : null, previousPeriodStillDownloading: t.loading },
@@ -99,7 +99,7 @@ const readTools: Tool[] = [
 				case 'decay':
 				case 'anomalies': {
 					// One filter for every list, so a key limited to some sites can never see another site's rows.
-					const rows = (a.type === 'striking' ? portfolioStriking(n) : a.type === 'cannibalization' ? portfolioCannibalization(n) : a.type === 'decay' ? portfolioDecay(n) : portfolioAnomalies(n)) as unknown as Row[];
+					const rows = (a.type === 'striking' ? portfolioStriking(n, ids) : a.type === 'cannibalization' ? portfolioCannibalization(n, ids) : a.type === 'decay' ? portfolioDecay(n, ids) : portfolioAnomalies(n, ids)) as unknown as Row[];
 					const mine = rows.filter((r) => ids.has(r.siteId)).slice(0, lim);
 					if (a.type === 'striking') return mine.map((r) => ({ site: r.site, siteId: r.siteId, query: r.query, position: r2(r.position), impressions: r.impressions, clicks: r.clicks, estimatedExtraClicksAtPos3: Math.round(r.expectedGain) }));
 					if (a.type === 'decay') return mine.map((r) => ({ site: r.site, siteId: r.siteId, page: r.page, lostClicks: r.lostClicks, change: r2(r.deltaPct * 100) + '%', scope: r.scope, positionBefore: r2(r.positionPrev), positionNow: r2(r.positionNow) }));

@@ -262,7 +262,12 @@
 				<div class="mb-3 flex items-baseline gap-2"><span class="tnum text-3xl font-semibold tracking-tight"><CountUp value={g.ai.total} format={fmtInt} /></span><span class="text-xs text-muted-foreground">sessions</span>{#if g.ai.prev}<Delta value={g.ai.total / g.ai.prev - 1} />{/if}</div>
 				<DayBars days={g.ai.days} series={g.ai.assistants.map((a, i) => ({ label: a.name, color: AI_COLORS[i % AI_COLORS.length], values: a.values }))} height={64} unit=" sessions" />
 				{#if g.ai.pages.length}<ul class="mt-3 space-y-1 text-[13px]">{#each g.ai.pages.slice(0, 4) as pg}<li class="flex gap-2"><span class="pii min-w-0 flex-1 truncate">{pg.page}</span><span class="tnum text-xs text-muted-foreground">{pg.sessions} · {pg.assistants.join(', ')}</span></li>{/each}</ul>{/if}
-			{:else}<p class="text-sm text-muted-foreground">GA4 recorded no sessions from ChatGPT, Perplexity, Gemini, Claude or Copilot in this period.</p>{/if}
+			{:else if g.aiTotals && g.aiTotals.total}
+				<div class="mb-3 flex items-baseline gap-2"><span class="tnum text-3xl font-semibold tracking-tight"><CountUp value={g.aiTotals.total} format={fmtInt} /></span><span class="text-xs text-muted-foreground">sessions, {g.aiTotals.start} to {g.aiTotals.end}</span></div>
+				<ul class="space-y-1 text-[13px]">{#each g.aiTotals.assistants as a}<li class="flex gap-2"><span class="min-w-0 flex-1 truncate">{a.name}</span><span class="tnum text-xs text-muted-foreground">{fmtInt(a.total)}</span></li>{/each}</ul>
+				{#if g.aiTotals.pages.length}<ul class="mt-3 space-y-1 text-[13px]">{#each g.aiTotals.pages.slice(0, 4) as pg}<li class="flex gap-2"><span class="pii min-w-0 flex-1 truncate">{pg.page}</span><span class="tnum text-xs text-muted-foreground">{pg.sessions} · {pg.assistants.join(', ')}</span></li>{/each}</ul>{/if}
+			{:else if g.aiTotals}<p class="text-sm text-muted-foreground">GA4 recorded no sessions from ChatGPT, Perplexity, Gemini, Claude or Copilot in this period.</p>
+			{:else}<p class="text-sm text-muted-foreground">AI-assistant visits are not loaded for this period length. The <a class="underline" href="/sites/{page.params.id}/analytics?days=28&section=ai">Analytics tab</a> has them for 7, 28 and 90 days and longer.</p>{/if}
 		</Panel>
 		<Panel id="ch" title="Traffic by channel" icon={Blocks} tone="violet" href="/sites/{page.params.id}/dashboard?days={data.days}" meta="{fmtCompact(g.sessions)} sessions" info="Every GA4 session this period by channel, with each channel's change against the period before.">
 			{#if g.channels.length}

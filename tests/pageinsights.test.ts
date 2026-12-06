@@ -69,7 +69,7 @@ describe('mergePages', () => {
 		expect(withPrev.find((r) => r.path === '/new')).toMatchObject({ gClicksD: null, gImprD: null });
 		const noPrev = mergePages({ ...base, google: [{ url: '/a', clicks: 150, impressions: 1000, position: 3 }], googlePrev: null }, origin);
 		expect(noPrev[0]).toMatchObject({ gClicks: 150, gClicksD: null, gImprD: null });
-		const ga = mergePages({ ...base, ga4: [{ page: '/a', sessions: 60, engagedSessions: 30, keyEvents: 6 }], ga4Prev: [{ page: '/a', sessions: 40, engagedSessions: 20, keyEvents: 3 }] }, origin);
+		const ga = mergePages({ ...base, ga4: [{ page: '/a', sessions: 60, engagedSessions: 30, keyEvents: 12 }], ga4Prev: [{ page: '/a', sessions: 40, engagedSessions: 20, keyEvents: 6 }] }, origin);
 		expect(ga[0]).toMatchObject({ aSessionsD: 0.5, aKeyEventsD: 1 });
 		const gaNo = mergePages({ ...base, ga4: [{ page: '/a', sessions: 60, engagedSessions: 30, keyEvents: 6 }], ga4Prev: null }, origin);
 		expect(gaNo[0]).toMatchObject({ aSessions: 60, aSessionsD: null, aKeyEventsD: null });
@@ -297,14 +297,17 @@ describe('the GA4 previous-window pull', () => {
 		} as unknown as Ga4Source;
 		expect((await pullGa4Periods(1, 'properties/1', src, today)).ok).toBe(true);
 		const has = (s: string, e: string) => calls.some(([a, b]) => a === s && b === e);
-		expect(has('2026-10-10', '2026-11-06')).toBe(true); // 28 days ending today
-		expect(has('2026-09-12', '2026-10-09')).toBe(true); // the 28 days just before it: no gap, no overlap
-		expect(has('2026-10-31', '2026-11-06')).toBe(true); // 7 days
-		expect(has('2026-10-24', '2026-10-30')).toBe(true);
+		// The windows end yesterday, the newest complete day (today is still being counted).
+		const end = '2026-11-05';
+		expect(has('2026-10-09', end)).toBe(true); // 28 days ending yesterday
+		expect(has('2026-09-11', '2026-10-08')).toBe(true); // the 28 days just before it: no gap, no overlap
+		expect(has('2026-10-30', end)).toBe(true); // 7 days
+		expect(has('2026-10-23', '2026-10-29')).toBe(true);
+		expect(calls.some(([, e]) => e === today)).toBe(false);
 		const horizon = retentionHorizon(today);
-		const prevStarts = calls.filter(([, e]) => e < '2026-11-06' && e !== '2026-11-06').map(([s]) => s);
+		const prevStarts = calls.filter(([, e]) => e < end).map(([s]) => s);
 		for (const s of prevStarts) expect(s >= horizon, `a previous window starting ${s} is older than ${horizon}`).toBe(true);
-		const longest = calls.filter(([s, e]) => e === today).sort((a, b) => (a[0] < b[0] ? -1 : 1))[0]; // the 480-day (clamped) current window
+		const longest = calls.filter(([, e]) => e === end).sort((a, b) => (a[0] < b[0] ? -1 : 1))[0]; // the 480-day (clamped) current window
 		expect(calls.filter(([, e]) => e === (longest ? new Date(Date.parse(longest[0] + 'T00:00:00Z') - 86_400_000).toISOString().slice(0, 10) : '')).length).toBe(0); // nothing is requested before it
 	});
 });

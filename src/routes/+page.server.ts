@@ -31,7 +31,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
 	const latest = newestDataDay(allSites({ includeHidden: showHidden }).filter((s) => scope === null || scope.includes(s.id)));
 	const days = daysParam(url, latest);
 	const authBySite = authorityMap();
-	const cards = siteCards(days, { includeHidden: showHidden }).filter((c) => scope === null || scope.includes(c.site.id));
+	const cards = siteCards(days, { includeHidden: showHidden, only: scope });
 	const blockingBySite = cachedBlocking();
 	const alertsBySite = new Map((db().prepare("SELECT site_id, COUNT(*) n FROM alert_events WHERE status = 'open' AND positive = 0 GROUP BY site_id").all() as { site_id: number; n: number }[]).map((r) => [r.site_id, r.n]));
 	// The newest open problem alert of each site, for the "Needs attention" strip.

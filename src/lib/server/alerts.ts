@@ -1,4 +1,4 @@
-import { backInIndex } from './inspect';
+import { backInIndex, droppedAsTold } from './inspect';
 import { db, audit } from './db';
 import { config, env } from './config';
 import { displayName, getSite, type SiteRow } from './clients';
@@ -297,8 +297,11 @@ export function evaluateRule(rd: Reader, r: AlertRule, nowMs = Date.now()): Verd
 	if (r.kind === 'deindexed') {
 		const all = [...new Set(deindexedSince(site.id, nowMs - r.windowDays * 86_400_000).map((u) => u.url))];
 		const back = backInIndex(site.id, all);
-		const uniq = all.filter((u) => !back.has(u)); // pages back in the index since are not a loss any more
-		return uniq.length >= r.threshold ? { fire: true, title, detail: `${uniq.length} page${uniq.length === 1 ? '' : 's'} dropped out of Google’s index in the last ${r.windowDays} days: ${list(uniq.slice(0, 3), 'page')}${uniq.length > 3 ? '…' : ''}` } : no();
+		// Pages back in the index since are not a loss any more; pages that now return a 404 or carry noindex went because they asked to.
+		const told = droppedAsTold(site.id, all.filter((u) => !back.has(u)));
+		const uniq = all.filter((u) => !back.has(u) && !told.has(u));
+		const asked = told.size ? ` (${told.size} more now return a 404 or carry noindex, so Google dropped them as told)` : '';
+		return uniq.length >= r.threshold ? { fire: true, title, detail: `${uniq.length} page${uniq.length === 1 ? '' : 's'} dropped out of Google’s index in the last ${r.windowDays} days: ${list(uniq.slice(0, 3), 'page')}${uniq.length > 3 ? '…' : ''}${asked}` } : no();
 	}
 
 	if (r.kind === 'tracked_drop') {
@@ -539,6 +542,10 @@ async function deliverPending(fetchImpl: typeof fetch | undefined, now: number):
 		if (!groups.has(key)) groups.set(key, { target, rows: [] });
 		groups.get(key)!.rows.push(r);
 	}
+	// Claim the rows before the first await: another run (the scheduled one, "Run now", an inbound notice) that starts while this one
+	// is posting reads them as taken instead of sending them again. better-sqlite3 is synchronous, so nothing runs in between.
+	const claim = d.prepare("UPDATE alert_events SET delivery = 'sending' WHERE id = ? AND delivery IN ('none', 'failed')");
+	for (const g of groups.values()) g.rows = g.rows.filter((r) => claim.run(r.id).changes === 1);
 	let delivered = await emailPending(now);
 	const mark = d.prepare('UPDATE alert_events SET delivery = ?, delivery_message = ? WHERE id = ?');
 	for (const g of groups.values()) {
@@ -913,9 +920,11 @@ export function setSiteEmails(siteId: number, raw: string): { ok: true; list: st
 async function emailPending(now: number): Promise<number> {
 	if (!mailConfig()) return 0;
 	const d = db();
-	const rows = d.prepare("SELECT e.id, e.site_id siteId, e.title, e.detail, e.positive, s.site_url, s.label, s.alert_emails FROM alert_events e JOIN sites s ON s.id = e.site_id WHERE e.status = 'open' AND e.emailed != 1 AND e.opened_at > ? ORDER BY e.opened_at").all(now - 86_400_000) as { id: number; siteId: number; title: string; detail: string | null; positive: number; site_url: string; label: string | null; alert_emails: string | null }[];
+	const rows = d.prepare("SELECT e.id, e.site_id siteId, e.title, e.detail, e.positive, s.site_url, s.label, s.alert_emails FROM alert_events e JOIN sites s ON s.id = e.site_id WHERE e.status = 'open' AND e.emailed IN (0, 2) AND e.opened_at > ? ORDER BY e.opened_at").all(now - 86_400_000) as { id: number; siteId: number; title: string; detail: string | null; positive: number; site_url: string; label: string | null; alert_emails: string | null }[];
 	const bySite = new Map<number, typeof rows>();
-	for (const r of rows) bySite.set(r.siteId, [...(bySite.get(r.siteId) ?? []), r]);
+	// Claimed (3 = being sent) before the first await, so a run that starts meanwhile does not email the same alerts again.
+	const claim = d.prepare('UPDATE alert_events SET emailed = 3 WHERE id = ? AND emailed IN (0, 2)');
+	for (const r of rows) if (recipientsFor(r).length && claim.run(r.id).changes === 1) bySite.set(r.siteId, [...(bySite.get(r.siteId) ?? []), r]);
 	const mark = d.prepare('UPDATE alert_events SET emailed = ? WHERE id = ?');
 	let sent = 0;
 	for (const [, list] of bySite) {
