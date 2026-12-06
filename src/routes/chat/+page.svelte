@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ChatKeyForm from '$lib/components/ChatKeyForm.svelte';
 	import { onMount, tick, untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { applyAction, enhance } from '$app/forms';
 	import { goto, replaceState } from '$app/navigation';
 	import { ArrowUp, Check, ChevronRight, History, KeyRound, LoaderCircle, MessageSquarePlus, ShieldCheck, Sparkles, Square, Trash2, X } from '@lucide/svelte';
 	import ChatChart from '$lib/components/ChatChart.svelte';
@@ -269,7 +269,7 @@
 					<a href="/chat?t={t.id}" class="min-w-0 flex-1 truncate px-2.5 py-1.5 text-[13px] {t.id === threadId ? 'font-medium' : 'text-muted-foreground group-hover:text-foreground'}" aria-current={t.id === threadId ? 'page' : undefined} onclick={() => (historyOpen = false)}>{t.title}</a>
 					<!-- the time gives way to Delete on hover or keyboard focus; on a touch screen (no hover) Delete is always shown -->
 					<span class="pr-1 text-[11px] text-muted-foreground group-focus-within:hidden group-hover:hidden [@media(hover:none)]:hidden">{when(t.updated_at)}</span>
-					<form method="POST" action="?/delete{threadId ? `&t=${threadId}` : ''}" use:enhance={() => async ({ update }) => { threads = threads.filter((x) => x.id !== t.id); await update({ reset: false }); }} class="w-0 overflow-hidden group-focus-within:w-auto group-hover:w-auto focus-within:w-auto [@media(hover:none)]:w-auto">
+					<form method="POST" action="?/delete{threadId ? `&t=${threadId}` : ''}" use:enhance={() => async ({ result }) => { if (result.type === 'success') threads = threads.filter((x) => x.id !== t.id); await applyAction(result); }} class="w-0 overflow-hidden group-focus-within:w-auto group-hover:w-auto focus-within:w-auto [@media(hover:none)]:w-auto">
 						<input type="hidden" name="id" value={t.id} />
 						<button class="tap rounded-md p-1.5 text-muted-foreground hover:bg-background hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label="Delete “{t.title}”" title="Delete"><Trash2 class="size-3.5" /></button>
 					</form>

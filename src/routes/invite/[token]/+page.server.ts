@@ -32,6 +32,8 @@ export const actions: Actions = {
 			return fail(400, { error: 'This invite link is not valid: it was used, revoked or has expired.' });
 		}
 		const f = await request.formData();
+		// A typo in a password nobody can see would lock the new member out of the account the link just made.
+		if (String(f.get('password') ?? '') !== String(f.get('confirm') ?? '')) return fail(400, { error: 'The two passwords differ. Type the same one twice.', name: String(f.get('name') ?? '').slice(0, 80) });
 		let userId: number;
 		try {
 			userId = acceptInvite(params.token, { name: f.get('name'), password: f.get('password') }).id;

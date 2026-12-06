@@ -26,7 +26,8 @@ export const load: PageServerLoad = ({ locals }) => {
 	const me = locals.user;
 	const canManage = hasRole(me?.role, 'admin');
 	const now = Date.now();
-	const sites = allSites().map((s) => ({ id: s.id, name: displayName(s.site_url) }));
+	// Hidden sites too: leaving them out of the list meant saving someone's sites quietly took the hidden ones away.
+	const sites = allSites({ includeHidden: true }).map((s) => ({ id: s.id, name: displayName(s.site_url) + (s.hidden ? ' (hidden)' : '') }));
 	const siteName = (id: number) => sites.find((s) => s.id === id)?.name ?? `#${id}`;
 	// Only people who manage the team see which sites someone else is limited to.
 	const sitesOf = (raw: string | null) => {
@@ -71,7 +72,7 @@ export const actions: Actions = {
 		if (refused) return refused;
 		if (!config.hasPassword) return fail(400, { error: 'Set ADMIN_PASSWORD first: without it SEOConsole only answers this machine, so nobody you invite could sign in.' });
 		const f = await request.formData();
-		const known = new Set(allSites().map((s) => s.id));
+		const known = new Set(allSites({ includeHidden: true }).map((s) => s.id));
 		try {
 			const inv = createInvite({ email: f.get('email'), role: f.get('role'), siteIds: siteList(f).filter((id) => known.has(id)), actor: me });
 			return { inviteLink: `${config.origin}/invite/${inv.token}`, inviteEmail: inv.email, inviteRole: ROLE_LABEL[inv.role], inviteExpires: inv.expiresAt };
@@ -115,7 +116,7 @@ export const actions: Actions = {
 		const { me, refused } = guard(locals);
 		if (refused) return refused;
 		const f = await request.formData();
-		const known = new Set(allSites().map((s) => s.id));
+		const known = new Set(allSites({ includeHidden: true }).map((s) => s.id));
 		try {
 			const ids = f.get('scope') === 'selected' ? siteList(f).filter((id) => known.has(id)) : null;
 			if (ids && !ids.length) return fail(400, { error: 'Pick at least one site, or choose all sites.' });

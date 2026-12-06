@@ -83,7 +83,7 @@ export const FORM_ACTIONS: Record<string, Record<string, Role>> = {
 	'/sites/[id]/health': { verifyLinks: E },
 	'/sites/[id]/research': { serp: E, gap: E, backlinks: E },
 	'/sites/[id]/indexing': { sitemapRefresh: E, sitemapAuto: E, bingAuto: E, watchAdd: E, watchRemove: E, toggle: E, check: E },
-	'/sites/[id]/indexnow': { createKey: E, regenerate: E, verify: E, verifyAll: E, auto: E, submit: E, presetRecent: E, presetRemoved: E },
+	'/sites/[id]/indexnow': { createKey: E, regenerate: A, verify: E, verifyAll: E, auto: E, submit: E, presetRecent: E, presetRemoved: E },
 	'/sites/[id]/inspect': { submitSelected: E, addToRequests: E, inspect: E, top: E },
 	'/sites/[id]/onpage': { top: E, urls: E, oseoAudit: E },
 	'/sites/[id]/request': { build: E, requested: E, dismiss: E, auto: E },
@@ -92,7 +92,7 @@ export const FORM_ACTIONS: Record<string, Record<string, Role>> = {
 	'/sites/[id]/opportunities': { oseoPreview: E, oseoTrack: E },
 	'/sites/[id]/analytics': { realtime: 'viewer' },
 	'/sites/[id]/tags': { repairPlan: E, repairApply: A, keyEventDiscover: E, keyEventPlan: E, keyEventApply: A, duplicatePlan: E, duplicateApply: A },
-	'/sites/[id]/sitemaps': { lastmodCompare: E, check: E, robotsCheck: E, submit: E, delete: E },
+	'/sites/[id]/sitemaps': { lastmodCompare: E, check: E, robotsCheck: E, submit: E, delete: A },
 	'/sites/[id]/submit': { preset: E, submit: E, sitemapSubmit: E, sitemapResubmit: E, sitemapCheck: E, refreshQuota: E, clearQueue: E, check: E },
 	'/sites/[id]/tests': { create: E, remove: E }
 };

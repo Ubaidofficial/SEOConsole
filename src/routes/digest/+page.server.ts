@@ -22,6 +22,14 @@ export const load: PageServerLoad = ({ url }) => {
 	};
 };
 
+/** A second press (or a double submit) within a minute does not post the same digest to Slack twice. */
+const lastSent = new Map<number, number>();
+function firstSend(id: number, now = Date.now()): boolean {
+	if (now - (lastSent.get(id) ?? 0) < 60_000) return false;
+	lastSent.set(id, now);
+	return true;
+}
+
 export const actions: Actions = {
 	generate: async () => {
 		const r = await runWeeklyDigest({ force: true });
@@ -31,6 +39,7 @@ export const actions: Actions = {
 		const id = Number((await request.formData()).get('id'));
 		const d = getDigest(id);
 		if (!d?.digest) return fail(404, { error: 'That digest no longer exists.' });
+		if (!firstSend(id)) return fail(429, { error: 'That digest was sent less than a minute ago.' });
 		const r = await postWebhook(renderText(d.digest, config.origin), d.digest);
 		return r.ok ? { ok: r.message } : fail(502, { error: r.message });
 	},
@@ -39,8 +48,10 @@ export const actions: Actions = {
 		return r.created ? { ok: `Monthly report made${r.delivery === 'sent' ? ' and sent to your webhook' : r.delivery === 'failed' ? `, but sending failed: ${r.message}` : ''}.` } : fail(400, { error: r.message ?? 'Nothing to report yet.' });
 	},
 	sendMonthly: async ({ request }) => {
-		const d = getDigest(Number((await request.formData()).get('id')));
+		const id = Number((await request.formData()).get('id'));
+		const d = getDigest(id);
 		if (!d?.monthly) return fail(404, { error: 'That report no longer exists.' });
+		if (!firstSend(id)) return fail(429, { error: 'That report was sent less than a minute ago.' });
 		const r = await postWebhook(renderMonthly(d.monthly, config.origin), d.monthly);
 		return r.ok ? { ok: r.message } : fail(502, { error: r.message });
 	},

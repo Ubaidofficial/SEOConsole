@@ -1,4 +1,6 @@
 <script lang="ts">
+	import When from '$lib/components/When.svelte';
+	import { page } from '$app/state';
 	import { ConfirmButton } from '$lib/components/ui/confirm';
 	import { enhance } from '$app/forms';
 	import PageHeader from '$lib/components/PageHeader.svelte';
@@ -40,7 +42,7 @@
 				</div>
 				{#if a.status === 'revoked'}
 					<StatusPill tone="bad">access revoked</StatusPill>
-					<a class="btn btn-primary btn-sm" href="/auth/connect"><RefreshCw class="size-3.5" />Reconnect</a>
+					{#if !page.data.user || ['owner', 'admin'].includes(page.data.user.role)}<a class="btn btn-primary btn-sm" href="/auth/connect"><RefreshCw class="size-3.5" />Reconnect</a>{:else}<span class="text-xs text-muted-foreground">An admin can reconnect it</span>{/if}
 				{/if}
 				<div class="ml-auto flex flex-wrap gap-2">
 					<form method="POST" action="?/refresh" use:enhance><input type="hidden" name="id" value={a.id} /><button class="btn"><RefreshCw class="size-3.5" />Refresh properties</button></form>
@@ -75,7 +77,7 @@
 					</form>
 					{#if form?.verify && form.verify.accountId === a.id}<p class="mt-2 max-w-3xl rounded bg-black/5 p-2 text-xs dark:bg-white/10"><b>{form.verify.property}</b>: {form.verify.help}<br />When it is in place, press <i>2 · Verify and add</i>, or leave it: Google is asked again every hour for 48 hours.</p>{/if}
 					{#each data.pendingVerify.filter((p) => p.accountId === a.id) as p (p.property)}
-						<p class="mt-2 text-xs"><b class="pii">{p.property}</b> · waiting for the token; asked again hourly until {new Date(p.until).toLocaleString()}{p.tries ? ` (${p.tries} tries${p.lastError ? `, last: ${p.lastError.slice(0, 120)}` : ''})` : ''}.</p>
+						<p class="mt-2 text-xs"><b class="pii">{p.property}</b> · waiting for the token; asked again hourly until <When ms={p.until} />{p.tries ? ` (${p.tries} tries${p.lastError ? `, last: ${p.lastError.slice(0, 120)}` : ''})` : ''}.</p>
 					{/each}
 					<p class="mt-2 max-w-3xl text-xs text-muted-foreground">Google gives a token; you place it on the site or in DNS (this app cannot change your site or DNS); then Google checks and the site is added to Search Console.
 						{#if !data.siteVerification}<b class="text-warn">Off on this server:</b> set <code>GOOGLE_INCLUDE_SITE_VERIFICATION=1</code> and reconnect the Google account (an extra permission is asked).{/if}</p>

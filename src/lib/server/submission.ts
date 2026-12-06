@@ -662,7 +662,7 @@ export async function refreshBingQuota(site: SiteRow, client?: BingClient): Prom
 }
 
 export interface QuotaOverview {
-	indexnow: { ready: boolean; used24h: number; cap: number; pausedUntil: number | null };
+	indexnow: { ready: boolean; hasKey: boolean; verifiedHosts: number; used24h: number; cap: number; pausedUntil: number | null };
 	bing: { linked: boolean; daily: number | null; monthly: number | null; checkedAt: number | null };
 	googleIndexingApi: { enabled: boolean; usedToday: number; cap: number };
 	urlInspection: { storedToday: number; approxDailyLimit: number; monitorPerRun: number; rechecksPerRun: number };
@@ -674,7 +674,7 @@ export function quotaOverview(site: SiteRow, now = Date.now()): QuotaOverview {
 	const bq = db().prepare('SELECT value FROM kv WHERE key = ?').get(bingQuotaKey(site.id)) as { value: string } | undefined;
 	const q = bq ? (JSON.parse(bq.value) as { daily: number | null; monthly: number | null; at: number }) : null;
 	return {
-		indexnow: { ready: st.hasKey && st.hosts.some((h) => h.ok), used24h: st.usedToday, cap: st.dailyCap, pausedUntil: backoffUntil(site.id) > now ? backoffUntil(site.id) : null },
+		indexnow: { ready: st.hasKey && st.hosts.some((h) => h.ok), hasKey: st.hasKey, verifiedHosts: st.hosts.filter((h) => h.ok).length, used24h: st.usedToday, cap: st.dailyCap, pausedUntil: backoffUntil(site.id) > now ? backoffUntil(site.id) : null },
 		bing: { linked: !!linksFor(site.id).bing, daily: q?.daily ?? null, monthly: q?.monthly ?? null, checkedAt: q?.at ?? null },
 		googleIndexingApi: { enabled: indexingApiEnabled(), usedToday: indexingApiUsed(site.id, now), cap: indexingApiDailyCap() },
 		// Every URL Inspection call this app made today for the property (repeats and failures count with Google too). Google's

@@ -4,9 +4,6 @@ import type { Actions, PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
 import { config } from '$lib/server/config';
 import { db } from '$lib/server/db';
-import { getKey, hostStatuses } from '$lib/server/indexnow';
-import { indexingApiDailyCap, indexingApiEnabled, indexingApiUsed } from '$lib/server/indexingapi';
-import { linksFor } from '$lib/server/links';
 import { clientForSite } from '$lib/server/clients';
 import { diagnoseSitemap } from '$lib/server/sitemapcov';
 import { demoSitemapFetch } from '$lib/server/demo-channels';
@@ -15,18 +12,19 @@ import { CHANNELS, MAX_DRIP_DAYS, MAX_SUBMIT_URLS, RECHECK_DAYS, SubmitRefused, 
 
 export const load: PageServerLoad = ({ params }) => {
 	const site = getSite(Number(params.id))!;
-	const hosts = getKey(site.id) ? hostStatuses(site) : [];
+	// One pass over the channels: the quota overview already reads the IndexNow hosts and the Indexing API count, so reuse them.
+	const quota = quotaOverview(site);
 	return {
 		hub: hubStatus(site.id),
 		readOnly: config.readOnly,
 		maxUrls: MAX_SUBMIT_URLS,
 		maxDrip: MAX_DRIP_DAYS,
 		recheckDays: RECHECK_DAYS,
-		quota: quotaOverview(site),
+		quota,
 		channels: {
-			indexnow: { hasKey: !!getKey(site.id), verifiedHosts: hosts.filter((h) => h.ok).length },
-			bing: { linked: !!linksFor(site.id).bing },
-			googleIndexing: { enabled: indexingApiEnabled(), used: indexingApiUsed(site.id), cap: indexingApiDailyCap() }
+			indexnow: { hasKey: quota.indexnow.hasKey, verifiedHosts: quota.indexnow.verifiedHosts },
+			bing: { linked: quota.bing.linked },
+			googleIndexing: { enabled: quota.googleIndexingApi.enabled, used: quota.googleIndexingApi.usedToday, cap: quota.googleIndexingApi.cap }
 		},
 		presets: { new: presetUrls(site, 'new').length, never_shown: presetUrls(site, 'never_shown').length, removed: presetUrls(site, 'removed').length },
 		submissions: submissionStatus(site.id, 50)

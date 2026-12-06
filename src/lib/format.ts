@@ -37,3 +37,12 @@ export const fmtMoney = (n: number | null | undefined, currency?: string | null)
 
 /** A stat-card number: exact below 100,000 (15,779), short above it (889.8K, 46.7M); the exact figure goes in the hover title. */
 export const fmtStat = (n: number) => (Math.abs(n) >= 100_000 ? fmtCompact(n) : fmtInt(n));
+
+/**
+ * A point in time with its time zone named ("Dec 5, 3:41 PM UTC"). On the server that zone is the server's (UTC), so a time printed
+ * there is never mistaken for local time; in the browser it is the viewer's own. `what`: just the time, or the date and time.
+ */
+export function fmtWhen(ms: number, what: 'time' | 'datetime' = 'datetime', timeZone?: string): string {
+	const o: Intl.DateTimeFormatOptions = what === 'time' ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' };
+	return new Date(ms).toLocaleString('en-US', { ...o, timeZone });
+}

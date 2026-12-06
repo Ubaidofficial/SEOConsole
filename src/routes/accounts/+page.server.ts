@@ -61,9 +61,10 @@ export const actions: Actions = {
 		const id = intParam((await request.formData()).get('id'));
 		try {
 			const n = await syncAccountSites(id);
-			const sites = db().prepare("SELECT id FROM sites WHERE account_id = ? AND permission NOT IN ('siteUnverifiedUser','none')").all(id) as { id: number }[];
+			// Hidden and removed sites stay as they are: hiding a site is how you stop it syncing.
+			const sites = db().prepare("SELECT id FROM sites WHERE account_id = ? AND hidden = 0 AND deleted_at IS NULL AND permission NOT IN ('siteUnverifiedUser','none')").all(id) as { id: number }[];
 			for (const s of sites) enqueueSiteSync(s.id, 'incremental');
-			return { ok: `Found ${n} properties.` };
+			return { ok: `Found ${n} properties; syncing the ${sites.length} that are shown.` };
 		} catch (e) {
 			return fail(502, { error: e instanceof Error ? e.message : 'Refresh failed' });
 		}

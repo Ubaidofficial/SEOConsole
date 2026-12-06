@@ -53,12 +53,14 @@ export interface KeywordVolume { keyword: string; volume: number | null; kd: num
 export function volumeCandidates(site: SiteRow, limit = VOLUME_BATCH, now = Date.now()): string[] {
 	const p = periodFor(site, 28);
 	const fresh = new Set((db().prepare('SELECT keyword FROM oseo_volumes WHERE site_id = ? AND fetched_at > ?').all(site.id, now - VOLUME_TTL_DAYS * 86_400_000) as { keyword: string }[]).map((r) => r.keyword));
-	return topQueries(site.id, p.start, p.end, {}, 20_000)
-		.sort((a, b) => b.impressions - a.impressions)
-		.map((r) => r.query.trim().toLowerCase())
-		.filter((q) => q && q.length <= MAX_KEYWORD_CHARS && !fresh.has(q))
-		.filter((q, i, a) => a.indexOf(q) === i)
-		.slice(0, limit);
+	// One pass that stops at `limit`: de-duplicating with indexOf was quadratic over up to 20,000 searches, on every Queries load.
+	const out = new Set<string>();
+	for (const r of topQueries(site.id, p.start, p.end, {}, 20_000).sort((a, b) => b.impressions - a.impressions)) {
+		if (out.size >= limit) break;
+		const q = r.query.trim().toLowerCase();
+		if (q && q.length <= MAX_KEYWORD_CHARS && !fresh.has(q)) out.add(q);
+	}
+	return [...out];
 }
 
 /** Ask OpenSEO for the volume of up to 700 queries (spends credits) and keep them; queries it has no data for are kept as unknown. */

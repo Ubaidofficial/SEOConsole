@@ -1,4 +1,5 @@
 <script lang="ts">
+	import When from '$lib/components/When.svelte';
 	import ChatKeyForm from '$lib/components/ChatKeyForm.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -84,7 +85,7 @@
 	<div class="space-y-3">
 		{#each data.runs as r (r.id)}
 			<details class="card p-4" open={r === data.runs[0]}>
-				<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm [&::-webkit-details-marker]:hidden"><span class="pii font-medium">{r.site}</span><span class="chip">{r.specialist ?? 'All-round'}</span><span class="text-xs text-muted-foreground">{new Date(r.startedAt).toLocaleString()} · {r.trigger}</span>
+				<summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm [&::-webkit-details-marker]:hidden"><span class="pii font-medium">{r.site}</span><span class="chip">{r.specialist ?? 'All-round'}</span><span class="text-xs text-muted-foreground"><When ms={r.startedAt} /> · {r.trigger}</span>
 					<StatusPill tone={r.status === 'done' ? 'good' : r.status === 'running' ? 'info' : 'bad'}>{r.status}</StatusPill>
 					<span class="ml-auto text-xs text-muted-foreground">{r.rounds} model calls · {r.toolCalls} tool calls · {(r.inputTokens + r.outputTokens).toLocaleString()} tokens</span></summary>
 				{#if r.html}<div class="md pii mt-3 text-sm">{@html r.html}</div>{:else if r.error}<p class="mt-2 text-sm text-bad">{r.error}</p>{/if}

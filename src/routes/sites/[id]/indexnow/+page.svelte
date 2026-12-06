@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { fmtWhen } from '$lib/format';
+	import When from '$lib/components/When.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import Explainer from '$lib/components/Explainer.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
@@ -21,7 +23,7 @@
 		const hosts = `${verified} host${verified === 1 ? '' : 's'}`;
 		if (!s.hasKey) return { tone: 'info' as const, text: 'No IndexNow key yet: create one below to start.' };
 		if (!verified) return { tone: 'warn' as const, text: 'The key exists but no host is verified yet, so nothing can be sent.' };
-		if (s.backoffUntil) return { tone: 'warn' as const, text: `Sending is paused until ${new Date(s.backoffUntil).toLocaleTimeString()}: an engine asked to slow down.` };
+		if (s.backoffUntil) return { tone: 'warn' as const, text: `Sending is paused until ${fmtWhen(s.backoffUntil, 'time')}: an engine asked to slow down.` };
 		if (s.auto) return { tone: 'good' as const, text: `${hosts} verified; new and changed pages are sent automatically.` };
 		return { tone: 'info' as const, text: `${hosts} verified; changes are sent only when you submit them.` };
 	});
@@ -87,7 +89,7 @@
 			<form method="POST" action="?/presetRemoved" use:enhance={run}><button class="btn btn-sm" disabled={busy || !verified || !data.presets.removed} title="Pages the indexing monitor saw return 404">Pages that now 404 ({data.presets.removed})</button></form>
 		</div>
 		<Explainer lead="Safeguards keep this from spamming the engines.">
-	<p>Safeguards, because the protocol warns against spam: a URL is not resent within 24 hours (unless you force it), at most {s.dailyCap.toLocaleString('en-US')} URLs a day per site (<code>INDEXNOW_MAX_PER_DAY</code>), and nothing is sent for an hour after an engine says “too many requests”. Sent in the last 24 hours: <b>{s.usedToday.toLocaleString('en-US')}</b>.{#if s.backoffUntil} <b class="text-warn">Paused until {new Date(s.backoffUntil).toLocaleTimeString()}.</b>{/if}</p>
+	<p>Safeguards, because the protocol warns against spam: a URL is not resent within 24 hours (unless you force it), at most {s.dailyCap.toLocaleString('en-US')} URLs a day per site (<code>INDEXNOW_MAX_PER_DAY</code>), and nothing is sent for an hour after an engine says “too many requests”. Sent in the last 24 hours: <b>{s.usedToday.toLocaleString('en-US')}</b>.{#if s.backoffUntil} <b class="text-warn">Paused until <When ms={s.backoffUntil} what="time" />.</b>{/if}</p>
 </Explainer>
 		<form method="POST" action="?/auto" use:enhance class="mt-3 flex items-center gap-3 border-t pt-3" style="border-color:var(--border)">
 			<input type="hidden" name="on" value={s.auto ? '0' : '1'} />

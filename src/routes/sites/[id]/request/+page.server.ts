@@ -1,3 +1,4 @@
+import { fmtWhen } from '$lib/format';
 import { fail } from '@sveltejs/kit';
 import { hubStatus } from '$lib/server/indexhub';
 import type { Actions, PageServerLoad } from './$types';
@@ -16,7 +17,7 @@ export const actions: Actions = {
 	/** Ask Google about the best candidates (URL Inspection, cached 12 h) and keep the ones worth requesting. Spends inspection quota, so it only runs when asked. */
 	build: async ({ params }) => {
 		const r = await buildQueue(getSite(Number(params.id))!);
-		if (r.limitReached) return fail(409, { error: `You have used today's allowance. The next slot frees ${r.nextSlotAt ? new Date(r.nextSlotAt).toLocaleTimeString() : 'within a day'}.` });
+		if (r.limitReached) return fail(409, { error: `You have used today's allowance. The next slot frees ${r.nextSlotAt ? fmtWhen(r.nextSlotAt, 'time') : 'within a day'}.` });
 		if (!r.candidates) return fail(400, { error: 'No candidates yet: read the sitemaps first (Indexing tab → Read sitemaps now) or submit some URLs.' });
 		return { ok: `Asked Google about ${r.asked} page${r.asked === 1 ? '' : 's'}: ${r.listed} worth requesting${r.alreadyIndexed ? `, ${r.alreadyIndexed} already indexed` : ''}${r.problems ? `, ${r.problems} to fix first` : ''}.` };
 	},
