@@ -7,6 +7,7 @@ import { fetchBytes, hostAllowed } from './onpage';
 import { explainStatus, groupByHost, isValidKey, MAX_URLS_PER_POST, type SitemapChanges } from '../indexnow';
 import { urlClassesReport } from './insights';
 import { summary, periodFor } from './queries';
+import { sitemapStamp } from './sitemapstamp';
 
 export const endpoint = () => env('INDEXNOW_ENDPOINT', 'https://api.indexnow.org/indexnow');
 const dailyCap = () => Math.max(1, Math.min(100_000, Number(env('INDEXNOW_MAX_PER_DAY', '1000')) || 1000));
@@ -176,7 +177,8 @@ export async function autoSubmit(site: SiteRow, changes: SitemapChanges | null, 
 /** Sitemap URLs whose date is within the last `days` days: a quick "tell them what I have been publishing". */
 export function recentSitemapUrls(siteId: number, today: string, days = 7, limit = 1000): string[] {
 	const from = new Date(Date.parse(today + 'T00:00:00Z') - days * 86_400_000).toISOString().slice(0, 10);
-	return (db().prepare('SELECT url FROM sitemap_urls WHERE site_id = ? AND lastmod >= ? ORDER BY lastmod DESC LIMIT ?').all(siteId, from, limit) as { url: string }[]).map((r) => r.url);
+	// a build stamp on most of the sitemap is not "recently published"
+	return (db().prepare('SELECT url FROM sitemap_urls WHERE site_id = ? AND lastmod >= ? AND lastmod IS NOT ? ORDER BY lastmod DESC LIMIT ?').all(siteId, from, sitemapStamp(siteId), limit) as { url: string }[]).map((r) => r.url);
 }
 /** Pages the monitor has seen go to a 404 or that lost all visibility: IndexNow wants removed pages reported too. */
 export function removedUrls(site: SiteRow, days = 28): string[] {

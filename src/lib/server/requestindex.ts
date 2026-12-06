@@ -3,6 +3,7 @@ import { env } from './config';
 import { displayName, type SiteRow } from './clients';
 import { inspectUrls, storedInspection } from './inspect';
 import { neverShownUrls } from './sitemapcov';
+import { sitemapStamp } from './sitemapstamp';
 import { normalizeUrl } from '../analytics';
 import { cleanUrls, recordManualRequests, submissionStatus, type SubmissionRow } from './submission';
 import { flatten } from './indexmon';
@@ -73,7 +74,9 @@ export interface Candidate { url: string; tier: 1 | 2 | 3 | 4; lastmod: string |
 export function candidates(site: SiteRow, now = Date.now()): Candidate[] {
 	const d = db();
 	const skip = new Set((d.prepare("SELECT url FROM index_requests WHERE site_id = ? AND ((status = 'requested' AND acted_at > ?) OR (status = 'dismissed' AND acted_at > ?) OR (status = 'pending' AND tier = 0))").all(site.id, now - REQUEST_COOLDOWN_DAYS * DAY, now - DISMISS_DAYS * DAY) as { url: string }[]).map((r) => r.url));
-	const lm = new Map((d.prepare('SELECT url, lastmod FROM sitemap_urls WHERE site_id = ?').all(site.id) as { url: string; lastmod: string | null }[]).map((r) => [r.url, r.lastmod]));
+	// a date most of the sitemap shares is a build stamp: it says nothing about when a page changed
+	const stamp = sitemapStamp(site.id);
+	const lm = new Map((d.prepare('SELECT url, lastmod FROM sitemap_urls WHERE site_id = ?').all(site.id) as { url: string; lastmod: string | null }[]).map((r) => [r.url, r.lastmod === stamp ? null : r.lastmod]));
 	const out: Candidate[] = [];
 	const seen = new Set<string>();
 	const add = (url: string, tier: Candidate['tier']) => {
@@ -82,7 +85,7 @@ export function candidates(site: SiteRow, now = Date.now()): Candidate[] {
 		out.push({ url, tier, lastmod: lm.get(url) ?? null });
 	};
 	const weekAgo = addDays(day(now), -7);
-	for (const r of d.prepare('SELECT url FROM sitemap_urls WHERE site_id = ? AND lastmod >= ? ORDER BY lastmod DESC, url LIMIT 200').all(site.id, weekAgo) as { url: string }[]) add(r.url, 1);
+	for (const r of d.prepare('SELECT url FROM sitemap_urls WHERE site_id = ? AND lastmod >= ? AND lastmod IS NOT ? ORDER BY lastmod DESC, url LIMIT 200').all(site.id, weekAgo, stamp) as { url: string }[]) add(r.url, 1);
 	for (const r of d.prepare('SELECT url FROM index_watch WHERE site_id = ? AND source IS NULL ORDER BY added_at').all(site.id) as { url: string }[]) add(r.url, 2);
 	for (const u of neverShownUrls(site, 200)) add(u, 3);
 	for (const r of submissionStatus(site.id, 200, now)) if (r.verdict === 'still_not_indexed') add(r.url, 4);
@@ -273,12 +276,14 @@ export function addPending(site: SiteRow, urlsIn: string[], now = Date.now()): {
 	const d = db();
 	const out = { added: 0, problems: 0, alreadyIndexed: 0, recentlyAsked: 0, rejected: rejected.length };
 	const lm = d.prepare('SELECT lastmod FROM sitemap_urls WHERE site_id = ? AND url = ?');
+	const stamp = sitemapStamp(site.id);
+	const lastmodOf = (url: string) => { const v = (lm.get(site.id, url) as { lastmod: string | null } | undefined)?.lastmod ?? null; return v === stamp ? null : v; };
 	const asked = d.prepare("SELECT 1 FROM index_requests WHERE site_id = ? AND url = ? AND status = 'requested' AND acted_at > ?");
 	const ins = d.prepare('INSERT OR REPLACE INTO index_requests (site_id, url, status, tier, reason, state, coverage, link, built_at, acted_at) VALUES (?,?,?,0,?,?,?,?,?,NULL)');
 	d.transaction(() => {
 		for (const url of urls) {
 			if (asked.get(site.id, url, now - REQUEST_COOLDOWN_DAYS * DAY)) { out.recentlyAsked++; continue; }
-			const v = judge({ url, tier: 1, lastmod: (lm.get(site.id, url) as { lastmod: string | null } | undefined)?.lastmod ?? null }, storedInspection(site.id, url), now);
+			const v = judge({ url, tier: 1, lastmod: lastmodOf(url) }, storedInspection(site.id, url), now);
 			if (v.problem) { ins.run(site.id, url, 'problem', v.reason, v.state, v.coverage, v.link, now); out.problems++; }
 			else if (!v.keep) out.alreadyIndexed++;
 			else { ins.run(site.id, url, 'pending', `You added it${v.coverage ? `. Google: ${v.coverage}` : v.state === 'unknown' ? '. Google has not been asked about it yet' : ''}`, v.state, v.coverage, v.link, now); out.added++; }

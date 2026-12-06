@@ -63,7 +63,7 @@ describe('the Request list', () => {
 	it('stops asking at the quota and lists nothing it could not ask about', async () => {
 		const id = site();
 		const ins = db().prepare("INSERT INTO sitemap_urls (site_id, url, norm, lastmod, sitemap) VALUES (?, ?, ?, ?, 'https://www.example.com/sitemap.xml')");
-		for (let i = 0; i < 12; i++) ins.run(id, `https://www.example.com/n${i}`, `example.com/n${i}`, pacificToday());
+		for (let i = 0; i < 12; i++) ins.run(id, `https://www.example.com/n${i}`, `example.com/n${i}`, addDays(pacificToday(), -(i % 6))); // real edit dates (one date on all of them would be a build stamp)
 		let calls = 0;
 		fake.inspectUrl = async () => {
 			calls++;
