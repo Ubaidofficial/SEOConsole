@@ -2,10 +2,10 @@ import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getSite } from '$lib/server/clients';
 import { daysParam } from '$lib/server/params';
-import { periodFor, siteEnd, topPages } from '$lib/server/queries';
+import { periodFor, siteEnd } from '$lib/server/queries';
+import { pageInsights } from '$lib/server/pageinsights';
 import { filteredQueries } from '$lib/server/queryfilter';
 import { matcherFor } from '$lib/server/groups';
-import { ctrOf } from '$lib/analytics';
 
 /** Spreadsheet formula injection: a cell starting with = + - @ is executed by Excel/Sheets. */
 const cell = (v: string | number) => {
@@ -31,14 +31,17 @@ export const GET: RequestHandler = ({ params, url }) => {
 		const groupId = Number(url.searchParams.get('group')) || null;
 		const inGroup = groupId ? matcherFor(site.id, 'pages', groupId) : null;
 		filtered = !!groupId;
-		lines.push(['page', 'clicks', 'impressions', 'ctr', 'position'].join(','));
-		for (const r of topPages(site.id, p.start, p.end, {}, 100_000)) {
-			if (groupId && !(inGroup && inGroup(r.page))) continue;
-			lines.push([r.page, r.clicks, r.impressions, ctrOf(r).toFixed(4), r.position.toFixed(2)].map(cell).join(','));
+		// The rows the Pages tab shows: address variants of one page (http/https, www, a trailing slash) merged into one, as there.
+		lines.push(['page', 'clicks', 'impressions', 'ctr', 'position', 'clicks_before', 'clicks_change'].join(','));
+		for (const r of pageInsights(site, days, 100_000).rows) {
+			if (r.gClicks == null) continue; // a page only another source (GA4, Bing) knows about: no Google row to export
+			if (groupId && !(inGroup && inGroup(r.url))) continue;
+			const impr = r.gImpr ?? 0;
+			lines.push([r.url, r.gClicks, impr, (impr ? r.gClicks / impr : 0).toFixed(4), (r.gPos ?? 0).toFixed(2), r.gPrevClicks ?? '', r.gClicksD == null ? '' : r.gClicksD.toFixed(4)].map(cell).join(','));
 		}
 	} else {
 		const q = filteredQueries(site, url, days);
-		filtered = ['country', 'device', 'qf', 'q', 'bucket', 'pos', 're', 'nre'].some((k) => url.searchParams.get(k)) || q.b !== 'all';
+		filtered = ['country', 'device', 'qf', 'q', 'bucket', 'pos', 'minimp', 're', 'nre'].some((k) => url.searchParams.get(k)) || q.b !== 'all';
 		lines.push(['query', 'clicks', 'impressions', 'ctr', 'position', 'clicks_before', 'clicks_change', 'branded'].join(','));
 		for (const r of q.all) {
 			lines.push([r.query, r.clicks, r.impressions, r.ctr.toFixed(4), r.position.toFixed(2), r.prevClicks ?? '', r.clicksDelta == null ? '' : r.clicksDelta.toFixed(4), r.branded ? 'yes' : 'no'].map(cell).join(','));

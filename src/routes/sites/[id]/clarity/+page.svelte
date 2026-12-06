@@ -90,8 +90,8 @@
 					{ key: 'sessions', label: 'Sessions', type: 'int' },
 					{ key: 'rageClicks', label: 'With rage clicks', type: 'int' },
 					{ key: 'deadClicks', label: 'With dead clicks', type: 'int' },
-					{ key: 'affected', label: 'Together', title: 'Sessions with rage clicks plus sessions with dead clicks (a session with both counts twice): the list is ranked by this', type: 'int' },
-					{ key: 'frustration', label: 'Share', title: 'Sessions with rage or dead clicks, as a share of the page\'s sessions (a session with both counts twice)', type: 'pct', bar: true }
+					{ key: 'affected', label: 'At least', title: 'The fewest sessions with rage or dead clicks: the larger of the two counts, since one session can have both. The list is ranked by this', type: 'int' },
+					{ key: 'frustration', label: 'Share', title: 'At least this share of the page\'s sessions had rage or dead clicks', type: 'pct', bar: true }
 				]}
 				sortKey="affected"
 				filterable={false}

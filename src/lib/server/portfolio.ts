@@ -14,8 +14,8 @@ function version(): string {
 }
 
 /** Heavy cross-site computations are memoised until the next sync changes the data. */
-function memo<T>(kind: Kind, days: number, fn: () => T): T {
-	const key = `${kind}:${days}`;
+function memo<T>(kind: Kind, days: number, only: ReadonlySet<number> | null, fn: () => T): T {
+	const key = `${kind}:${days}:${only ? [...only].sort((a, b) => a - b).join(',') : 'all'}`;
 	const v = version();
 	const hit = cache.get(key);
 	if (hit && hit.at.toString() === v) return hit.value as T;
@@ -24,17 +24,23 @@ function memo<T>(kind: Kind, days: number, fn: () => T): T {
 	return value;
 }
 
-const live = () => {
-	const visible = allSites();
+/**
+ * The sites the lists are built from. Coverage is worked out among the properties that are counted only (and, for a key limited to some
+ * sites, among those), so neither an unverified Domain property nor one the caller cannot see hides the URL-prefix property under it.
+ */
+const live = (only: ReadonlySet<number> | null) => {
+	const visible = allSites().filter((s) => s.synced_through && !['siteUnverifiedUser', 'none'].includes(s.permission) && (!only || only.has(s.id)));
 	const covered = coverageMap(visible); // avoid counting the same queries once per overlapping property
-	return visible.filter((s) => s.synced_through && !['siteUnverifiedUser', 'none'].includes(s.permission) && !covered.has(s.id));
+	return visible.filter((s) => !covered.has(s.id));
 };
 const tag = (s: ReturnType<typeof live>[number]) => ({ siteId: s.id, site: s.label || displayName(s.site_url) });
 
-export function portfolioStriking(days: number) {
-	return memo('striking', days, () => {
+/** `only`: the site ids the caller may see (a key limited to some sites); null for all. */
+export function portfolioStriking(days: number, only: Iterable<number> | null = null) {
+	const scope = only == null ? null : new Set(only);
+	return memo('striking', days, scope, () => {
 		const minImpr = Math.max(10, Math.round((days / 28) * 30));
-		return live()
+		return live(scope)
 			.flatMap((s) => {
 				const p = periodFor(s, days);
 				const terms = brandTerms(s);
@@ -46,9 +52,11 @@ export function portfolioStriking(days: number) {
 	});
 }
 
-export function portfolioCannibalization(days: number) {
-	return memo('cannibalization', days, () =>
-		live()
+/** `only`: the site ids the caller may see (a key limited to some sites); null for all. */
+export function portfolioCannibalization(days: number, only: Iterable<number> | null = null) {
+	const scope = only == null ? null : new Set(only);
+	return memo('cannibalization', days, scope, () =>
+		live(scope)
 			.flatMap((s) => {
 				const p = periodFor(s, days);
 				const rows = queryPageRows(s.id, p.start, p.end);
@@ -63,9 +71,11 @@ export function portfolioCannibalization(days: number) {
 	);
 }
 
-export function portfolioDecay(days: number) {
-	return memo('decay', days, () =>
-		live()
+/** `only`: the site ids the caller may see (a key limited to some sites); null for all. */
+export function portfolioDecay(days: number, only: Iterable<number> | null = null) {
+	const scope = only == null ? null : new Set(only);
+	return memo('decay', days, scope, () =>
+		live(scope)
 			.flatMap((s) => {
 				const p = periodFor(s, days);
 				const delta = pctChange(summary(s.id, p.start, p.end).clicks, summary(s.id, p.prevStart, p.prevEnd).clicks) ?? 0;
@@ -76,9 +86,11 @@ export function portfolioDecay(days: number) {
 	);
 }
 
-export function portfolioAnomalies(days: number) {
-	return memo('anomalies', days, () =>
-		live()
+/** `only`: the site ids the caller may see (a key limited to some sites); null for all. */
+export function portfolioAnomalies(days: number, only: Iterable<number> | null = null) {
+	const scope = only == null ? null : new Set(only);
+	return memo('anomalies', days, scope, () =>
+		live(scope)
 			.flatMap((s) => {
 				const p = periodFor(s, days);
 				const series = dailySeries(s.id, addDays(p.end, -(days + 90)), p.end).map((d) => ({ date: d.date, value: d.clicks }));

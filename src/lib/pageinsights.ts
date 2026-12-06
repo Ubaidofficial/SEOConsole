@@ -5,7 +5,13 @@
  * sources differ in host (www or not) and scheme. Several URLs with the same path (http / https / www variants) are rolled up
  * into one row so no source counts a page twice.
  */
-import { MIN_PREV_CLICKS, pctChange } from './analytics';
+import { MIN_PREV_CLICKS, pctChange, pctChangeMin } from './analytics';
+
+/** The least a page had in the period before for its change to be shown: below these, 2 → 9 would read as "+350%". */
+export const MIN_PREV_IMPRESSIONS = 50;
+export const MIN_PREV_SESSIONS = 10;
+export const MIN_PREV_KEY_EVENTS = 5;
+export const MIN_PREV_VIEWS = 20;
 
 export interface Vol { url: string; clicks: number; impressions: number; position: number }
 export interface Ga4Page { page: string; sessions: number; engagedSessions: number; keyEvents: number }
@@ -173,10 +179,12 @@ export function mergePages(s: PageSources, originFor: (path: string) => string):
 		const G = g.get(path), GP = gp?.get(path), B = b?.get(path), BP = bp?.get(path), A = ga.get(path), AP = gap.get(path), AI = ai.get(path), AIP = aip?.get(path), C = cl.get(path);
 		// A change needs a real previous period on that source; "not stored" is different from "zero".
 		// Clicks need a few before to call a change (the same floor as the Queries tab), so 2 becoming 1 is not "−50%".
-		const dG = (now: number, key: 'clicks' | 'impressions') => (gp && (G || GP) && (key === 'impressions' || (GP?.clicks ?? 0) >= MIN_PREV_CLICKS) ? pctChange(now, GP?.[key] ?? 0) : null);
-		const dB = (now: number, key: 'clicks' | 'impressions') => (B && bp ? pctChange(now, BP?.[key] ?? 0) : null);
-		const dA = (now: number, prev: number | undefined) => (A && s.ga4Prev ? pctChange(now, prev ?? 0) : null);
-		const dAi = (now: number, prev: number | undefined) => (AI && aip ? pctChange(now, prev ?? 0) : null);
+		// Every other change has a floor of its own for the same reason (impressions, sessions, key events, page views).
+		const floor = (key: 'clicks' | 'impressions') => (key === 'clicks' ? MIN_PREV_CLICKS : MIN_PREV_IMPRESSIONS);
+		const dG = (now: number, key: 'clicks' | 'impressions') => (gp && (G || GP) ? pctChangeMin(now, GP?.[key] ?? 0, floor(key)) : null);
+		const dB = (now: number, key: 'clicks' | 'impressions') => (B && bp ? pctChangeMin(now, BP?.[key] ?? 0, floor(key)) : null);
+		const dA = (now: number, prev: number | undefined, min = MIN_PREV_SESSIONS) => (A && s.ga4Prev ? pctChangeMin(now, prev ?? 0, min) : null);
+		const dAi = (now: number, prev: number | undefined) => (AI && aip ? pctChangeMin(now, prev ?? 0, MIN_PREV_SESSIONS) : null);
 		const aiBy = AI ? [...AI.by].map(([assistant, sessions]) => ({ assistant, sessions })).sort((x, y) => y.sessions - x.sessions || (x.assistant < y.assistant ? -1 : 1)) : null;
 		out.push({
 			path,
@@ -185,14 +193,14 @@ export function mergePages(s: PageSources, originFor: (path: string) => string):
 			gPrevClicks: gp ? (GP?.clicks ?? 0) : null,
 			bClicks: B?.clicks ?? null, bClicksD: B ? dB(B.clicks, 'clicks') : null, bImpr: B?.impressions ?? null, bImprD: B ? dB(B.impressions, 'impressions') : null, bPos: B?.position || null,
 			aSessions: A?.sessions ?? null, aSessionsD: A ? dA(A.sessions, AP?.sessions) : null, aEngaged: A && A.sessions ? A.engagedSessions / A.sessions : null,
-			aKeyEvents: A ? r1(A.keyEvents) : null, aKeyEventsD: A ? dA(A.keyEvents, AP?.keyEvents) : null,
+			aKeyEvents: A ? r1(A.keyEvents) : null, aKeyEventsD: A ? dA(A.keyEvents, AP?.keyEvents, MIN_PREV_KEY_EVENTS) : null,
 			aiSessions: AI?.sessions ?? null, aiSessionsD: AI ? dAi(AI.sessions, AIP?.sessions) : null, aiEngaged: AI && AI.sessions ? AI.engaged / AI.sessions : null,
 			aiKeyEvents: AI ? r1(AI.keyEvents) : null, aiTop: aiBy?.[0]?.assistant ?? null, aiBy,
 			cSessions: C?.sessions ?? null, cRage: C?.rageClicks ?? null, cDead: C?.deadClicks ?? null,
-			tSessions: T?.sessions ?? null, tSessionsD: T && allp ? pctChange(T.sessions, TP?.sessions ?? 0) : null,
+			tSessions: T?.sessions ?? null, tSessionsD: T && allp ? pctChangeMin(T.sessions, TP?.sessions ?? 0, MIN_PREV_SESSIONS) : null,
 			tTop: T ? [...T.by].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1))[0][0] : null,
 			tViews: views?.get(path) ?? null,
-			tViewsD: views?.has(path) && viewsPrev ? pctChange(views.get(path)!, viewsPrev.get(path) ?? 0) : null,
+			tViewsD: views?.has(path) && viewsPrev ? pctChangeMin(views.get(path)!, viewsPrev.get(path) ?? 0, MIN_PREV_VIEWS) : null,
 			title: titles.get(path) ?? null
 		});
 	}

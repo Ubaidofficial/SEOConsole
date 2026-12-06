@@ -9,6 +9,8 @@ import { PERIODS } from '../src/lib/periods';
 import type { GscClient, QueryBody, SearchRow } from '../src/lib/server/google';
 
 const TODAY = '2026-11-20';
+/** The site's newest synced day: the windows end there, not on the day of the pull (Google is still filling in the days after it). */
+const END = '2026-11-18';
 const row = (page: string, clicks: number): SearchRow => ({ keys: [page], clicks, impressions: clicks * 20, ctr: 0.05, position: 0 });
 
 function fake(answer: (b: QueryBody) => SearchRow[]): GscClient & { bodies: QueryBody[] } {
@@ -21,19 +23,21 @@ beforeEach(async () => {
 	globalThis.__openSiteConsoleDb = openDb(':memory:');
 	await ensureDemoAccounts();
 	db().prepare('DELETE FROM site_daily_type WHERE site_id = 1').run();
+	db().prepare('UPDATE sites SET synced_through = ? WHERE id = 1').run(END);
 	db().prepare("INSERT INTO site_daily_type (site_id, search_type, date, clicks, impressions, position) VALUES (1, 'discover', '2026-11-01', 40, 900, 0)").run();
 });
 
 describe('pages per search type', () => {
 	it('asks only for types with traffic, by page, for each window and the one before it', async () => {
-		const c = fake((b) => (b.endDate === TODAY ? [row('https://x.com/viral', 30), row('https://x.com/steady', 5)] : [row('https://x.com/steady', 6), row('https://x.com/old', 50)]));
+		const c = fake((b) => (b.endDate === END ? [row('https://x.com/viral', 30), row('https://x.com/steady', 5)] : [row('https://x.com/steady', 6), row('https://x.com/old', 50)]));
 		const r = await pullTypePages(c, 1, 'sc-domain:x.com', TODAY);
 		expect(r).toEqual({ types: ['discover'], failed: [] });
 		expect(new Set(c.bodies.map((b) => b.type))).toEqual(new Set(['discover']));
-		expect(c.bodies[0]).toMatchObject({ dimensions: ['page'], rowLimit: TYPE_PAGE_LIMIT, startDate: '2026-11-14', endDate: TODAY });
-		expect(c.bodies[1]).toMatchObject({ startDate: '2026-11-07', endDate: '2026-11-13' });
+		expect(c.bodies[0]).toMatchObject({ dimensions: ['page'], rowLimit: TYPE_PAGE_LIMIT, startDate: '2026-11-12', endDate: END });
+		expect(c.bodies[1]).toMatchObject({ startDate: '2026-11-05', endDate: '2026-11-11' });
 		const t = typePagesFor(1, 7);
 		expect(t.pulledOn).toBe(TODAY);
+		expect(t.endsOn).toBe(END);
 		const d = t.types.discover!;
 		expect(d.hasPrev).toBe(true);
 		expect(d.rows.map((x) => [x.page, x.clicks, x.prevClicks])).toEqual([
@@ -63,7 +67,7 @@ describe('pages per search type', () => {
 	});
 
 	it('get_search_types view=pages answers for one type', async () => {
-		await pullTypePages(fake((b) => (b.endDate === TODAY ? [row('https://x.com/viral', 30)] : [])), 1, 'sc-domain:x.com', TODAY);
+		await pullTypePages(fake((b) => (b.endDate === END ? [row('https://x.com/viral', 30)] : [])), 1, 'sc-domain:x.com', TODAY);
 		const { key } = createApiKey('t', null);
 		const res = await handleMcp(new Request('http://x/api/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_search_types', arguments: { site: '1', view: 'pages', type: 'discover', days: 7 } } }) }));
 		const out = (await res.json()).result;

@@ -1,4 +1,4 @@
-import { backInIndex } from './inspect';
+import { backInIndex, droppedAsTold } from './inspect';
 import { db } from './db';
 import { linksFor } from './links';
 import type { SiteRow } from './clients';
@@ -168,7 +168,10 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	const cutoff = Date.now() - 14 * 86_400_000;
 	const droppedAll = [...new Set(recentEvents(id, 300).filter((e) => e.kind === 'deindexed' && e.at >= cutoff).map((e) => e.url))];
 	const cameBack = backInIndex(id, droppedAll);
-	const dropped = droppedAll.filter((u) => clicksOf(u) > 0 && !blocked.has(u) && !cameBack.has(u)).sort((a, b) => clicksOf(b) - clicksOf(a));
+	// A page that now returns a 404 or carries noindex left because it asked to: the "returns a 404" and "blocked" items name it if it
+	// still earns clicks, so it is not listed again here as a loss with no known cause.
+	const asTold = droppedAsTold(id, droppedAll);
+	const dropped = droppedAll.filter((u) => clicksOf(u) > 0 && !blocked.has(u) && !cameBack.has(u) && !asTold.has(u)).sort((a, b) => clicksOf(b) - clicksOf(a));
 	if (dropped.length) {
 		const impact = dropped.reduce((a, u) => a + clicksOf(u), 0);
 		add({ key: `deindexed:${keyHash(dropped)}`, type: 'deindexed', title: `Google dropped ${dropped.length} page${dropped.length === 1 ? '' : 's'} from its index`, why: `The indexing monitor saw ${dropped.length === 1 ? 'it' : 'them'} go from indexed to not indexed in the last two weeks; ${dropped.length === 1 ? 'it' : 'they'} earned ${n0(impact)} clicks.`, how: 'Inspect each URL and read Google\'s reason (crawled but not indexed, duplicate, soft 404, blocked). Fix the cause (content, canonical, server errors), then request indexing.', impact, confidence: 'high', effort: 'medium', blocking: share(impact) >= 0.02, href: `${base}/indexing`, evidence: dropped.slice(0, 5).map((u) => `${pathOf(u)} (${n0(clicksOf(u))} clicks)`) });
@@ -280,7 +283,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 			add({ key: `hidden:edge:${normalizeUrl(e.page)}`, type: 'page-edge', title: `${pathOf(e.page)} sits just below the top for ${e.queries} searches`, why: `${n0(e.impressions)} impressions across ${e.queries} searches at positions 4 to 20. Lifting all of them to position 5 would be worth about ${n0(e.gain)} clicks. That assumes every search gets there at once, so treat it as a ceiling, not a forecast.`, how: 'Update this one page: strengthen the sections that match each search, add what the top results have that it lacks, refresh dates and facts, and link to it from your strongest related pages.', impact: e.gain, confidence: 'low', effort: 'medium', blocking: false, href: `${base}/pages`, evidence: e.top.map((t) => `${q(t.query)} (position ${t.position.toFixed(1)}, ${n0(t.impressions)} impressions)`) });
 		}
 		for (const g of h.gems.slice(0, 3)) {
-			add({ key: `hidden:gem:${normalizeUrl(g.page)}`, type: 'gem', title: `${pathOf(g.page)} converts better than average but ranks ${g.position.toFixed(1)}`, why: `${n0(g.sessions)} organic sessions, ${pc(g.engagementRate)} engaged and ${(g.keyEventRate * 100).toFixed(1)} key events per 100 sessions, against a site average that is lower. Google shows it ${n0(g.impressions)} times at position ${g.position.toFixed(1)}; reaching position 3 would be worth about ${n0(g.gain)} clicks.`, how: 'This page attracts the right audience, so push it: add internal links to it from related pages, strengthen it where the top results are deeper, and earn a few links to it.', impact: g.gain, confidence: 'medium', effort: 'medium', blocking: false, href: `${base}/analytics`, evidence: [pathOf(g.page)] });
+			add({ key: `hidden:gem:${normalizeUrl(g.url)}`, type: 'gem', title: `${pathOf(g.page)} converts better than average but ranks ${g.position.toFixed(1)}`, why: `${n0(g.sessions)} organic sessions, ${pc(g.engagementRate)} engaged and ${(g.keyEventRate * 100).toFixed(1)} key events per 100 sessions, against a site average that is lower. Google shows it ${n0(g.impressions)} times at position ${g.position.toFixed(1)}; reaching position 3 would be worth about ${n0(g.gain)} clicks.`, how: 'This page attracts the right audience, so push it: add internal links to it from related pages, strengthen it where the top results are deeper, and earn a few links to it.', impact: g.gain, confidence: 'medium', effort: 'medium', blocking: false, href: `${base}/analytics`, evidence: [pathOf(g.page)] });
 		}
 		const qSum = sum(h.questions.map((x) => x.gain));
 		if (h.questions.length && qSum >= 3) {

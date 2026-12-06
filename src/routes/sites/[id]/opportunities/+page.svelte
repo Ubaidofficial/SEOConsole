@@ -12,7 +12,7 @@
 	import { fmtInt, fmtPct } from '$lib/format';
 	import FindingButtons from '$lib/components/FindingButtons.svelte';
 	import { page } from '$app/state';
-	import { HIDDEN_GROUPS, HIDDEN_INTRO, HIDDEN_SOURCE_HINT } from '$lib/explain';
+	import { HIDDEN_GROUPS, HIDDEN_INTRO, HIDDEN_SOURCE_HINT, HIDDEN_SOURCE_STATE_HINT } from '$lib/explain';
 	let { data, form } = $props();
 	const sCols = $derived([
 		{ key: 'query', label: 'Query', type: 'text' as const },
@@ -189,9 +189,14 @@
 		{/if}
 		{#each ['previousPeriod', 'bing', 'ga4', 'clarity'] as const as k}
 			{@const ts = needs.filter((t) => t.src === k)}
+			{@const st = h.sources[k]}
 			{#if ts.length}
-				<svelte:element this={k === 'previousPeriod' ? 'span' : 'a'} href={k === 'previousPeriod' ? undefined : '/connect'} class="inline-flex items-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1.5 text-muted-foreground {k === 'previousPeriod' ? '' : 'hover:border-solid hover:bg-accent hover:text-foreground'}" title={HIDDEN_SOURCE_HINT[k]}>
-					<Lock class="size-3.5" aria-hidden="true" /><b class="font-medium text-foreground">Needs {SRC_LABEL[k]}</b> for {ts.map((t) => t.title).join(', ')}
+				<!-- Only a source that is not connected sends you to Connect; a connected one with nothing for this window says why instead. -->
+				{@const href = st === 'not-connected' ? '/connect' : st === 'not-for-period' ? '?days=28' : undefined}
+				{@const label = st === 'not-connected' || st === 'no-previous-period' ? `Needs ${SRC_LABEL[k]}` : st === 'beyond-retention' ? 'The previous period is older than Google keeps' : st === 'not-for-period' ? 'GA4 is read for 7, 28, 90, 180 and 480 days' : `No ${SRC_LABEL[k]} data for this window yet`}
+				{@const hint = st === 'no-data' || st === 'beyond-retention' || st === 'not-for-period' ? HIDDEN_SOURCE_STATE_HINT[st] : HIDDEN_SOURCE_HINT[k]}
+				<svelte:element this={href ? 'a' : 'span'} {href} class="inline-flex items-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1.5 text-muted-foreground {href ? 'hover:border-solid hover:bg-accent hover:text-foreground' : ''}" title={hint}>
+					<Lock class="size-3.5" aria-hidden="true" /><b class="font-medium text-foreground">{label}</b> for {ts.map((t) => t.title).join(', ')}
 				</svelte:element>
 			{/if}
 		{/each}

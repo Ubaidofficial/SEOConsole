@@ -20,6 +20,8 @@ export interface QuickWinGroup {
 	how: string;
 	/** the tab where the whole list lives */
 	tab: string;
+	/** extra parameters for the "All of them" link, so the tab opens on the same list (e.g. qf=questions) */
+	tabQuery?: string;
 	/** how many items are left to do (rows is the top few of them, then a few already marked done or snoozed) */
 	total: number;
 	/** how many items are marked done or snoozed */
@@ -83,7 +85,7 @@ export function quickWins(site: SiteRow, days = 28, hidden: Map<string, 'done' |
 	const asked = computeStriking(queries.filter((r) => isQuestionQuery(r.query)), curve, { minImpressions: Math.max(10, Math.round(minImpr / 2)), minPos: 3, maxPos: 20 });
 	if (asked.length) {
 		groups.push({
-			key: 'questions', title: 'Answer the questions people already find you for', total: asked.length, hidden: 0, tab: 'queries',
+			key: 'questions', title: 'Answer the questions people already find you for', total: asked.length, hidden: 0, tab: 'queries', tabQuery: 'qf=questions',
 			why: 'These are searches phrased as questions, where you already show up on page 1 or 2. A direct answer near the top of the page is the usual way to win them, and they are the kind of query AI assistants also draw on.',
 			how: 'Add the question as a heading with a two or three sentence answer straight under it, then the detail. Add FAQ markup only if the page really has the questions and answers on it.',
 			rows: asked.slice(0, TOP).map((s) => ({ query: s.query, label: s.query, detail: `position ${r1(s.position)} · ${s.impressions.toLocaleString('en-US')} impressions${s.topPage ? ` · ${pathOf(s.topPage)}` : ''}`, gain: Math.round(s.expectedGain), href: s.topPage }))

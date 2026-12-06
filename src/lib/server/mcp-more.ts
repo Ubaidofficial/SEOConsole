@@ -94,8 +94,12 @@ export const MORE_WRITE_TOOLS: Tool[] = [
 		run: (a, sites, ctx) => {
 			const ids = (Array.isArray(a.ids) ? a.ids : [a.ids]).map(Number).filter((n) => n > 0).slice(0, 100);
 			if (!ids.length) throw new Error('Give the alert `ids` from get_alerts.');
-			const n = closeAlerts(ids, a.status === 'dismissed' ? 'dismissed' : 'resolved', `agent: ${ctx.keyName}`, sites.map((s) => s.id));
-			return { ok: true, closed: n };
+			// The same sites get_alerts lists: an unscoped key also sees (and so may close) "Search Console access lost" alerts, whose site
+			// is no longer in `sites`.
+			const scope = [...sites.map((s) => s.id), ...(ctx.scoped ? [] : sitesWithoutAccess())];
+			const n = closeAlerts(ids, a.status === 'dismissed' ? 'dismissed' : 'resolved', `agent: ${ctx.keyName}`, scope);
+			if (!n) throw new Error('No open alert with those ids on the sites this key can see: they may be closed already. Call get_alerts for the open ones.');
+			return { ok: true, closed: n, ...(n < ids.length ? { notClosed: ids.length - n, note: 'Some ids were not open alerts on the sites this key can see.' } : {}) };
 		}
 	}
 ];

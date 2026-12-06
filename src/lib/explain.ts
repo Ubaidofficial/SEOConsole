@@ -197,6 +197,12 @@ export const HIDDEN_SOURCE_HINT: Record<'previousPeriod' | 'bing' | 'ga4' | 'cla
 	ga4: 'GA4 has no landing-page data for this window. Connect GA4 on the Connect page (it is pulled with the next sync).',
 	clarity: 'Clarity has no snapshot for this site yet. Add a Clarity token on the Connect page; it refreshes the daily snapshot three times a day (every 8½ hours) and keeps one per day.'
 };
+/** The same chips when the source is connected but has nothing for this window, keyed by the report's SourceNote. */
+export const HIDDEN_SOURCE_STATE_HINT: Record<'no-data' | 'beyond-retention' | 'not-for-period', string> = {
+	'no-data': 'Connected, but nothing is stored for this window yet. It appears after the next sync.',
+	'beyond-retention': 'The period before this one starts earlier than Search Console keeps data (16 months), so lost and rising searches cannot be worked out for it. Pick a shorter period.',
+	'not-for-period': 'GA4 landing pages are read for 7, 28, 90, 180 and 480 days only. Pick one of those lengths to see the GA4 findings.'
+};
 export const HIDDEN_GROUPS: { id: string; title: string; blurb: string }[] = [
 	{ id: 'lost', title: 'Lost searches', blurb: 'Searches that earned clicks in the previous period and have nearly stopped. Some may be seasonal, or may have dropped out of the data Google shares.' },
 	{ id: 'rising', title: 'Rising searches', blurb: 'Impressions at least doubled and you rank below the top five: demand is arriving and you have not captured it.' },

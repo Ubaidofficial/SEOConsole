@@ -168,8 +168,10 @@
 {#if gRows.length}
 	{#if rising + falling}
 		<Verdict tone={falling > rising ? 'warn' : 'info'}>{rising} page{rising === 1 ? '' : 's'} gained Google clicks and {falling} lost some{#if worst}; the biggest loss is <span class="pii">{worst.path}</span> <Delta value={worst.delta} />{/if}.</Verdict>
-	{:else if data.sources.google.comparable}
+	{:else if data.sources.google.comparable && moves[1].value}
 		<Verdict tone="good" text="No page gained or lost Google clicks against the period before." />
+	{:else if data.sources.google.comparable}
+		<Verdict tone="info" text="No page had enough Google clicks in the period before to call a change, so none is called rising or falling." />
 	{/if}
 	<div class="stagger snap-row mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 		<section class="card flex items-center gap-4 p-4 sm:col-span-2 lg:col-span-1" aria-label="Clicks">
@@ -203,7 +205,7 @@
 	<div class="min-w-0 sm:ml-auto [&>div]:mb-0"><SavedViews views={data.views} canSave={page.data.user?.role !== 'viewer'} /></div>
 </div>
 {#if view === 'google' || view === 'overview' || view === ''}<AnonNote share={data.anonShare} />{/if}
-{#key view}<DataTable rows={data.rows} {cols} sortKey={sortFor} onRowClick={toggle} pageSize={20} name="pages" empty="No page data yet." />{/key}
+{#key view}<DataTable rows={data.rows} {cols} sortKey={sortFor} onRowClick={toggle} pageSize={20} name="pages" empty="No page data yet." initialFilter={page.url.searchParams.get('q') ?? ''} />{/key}
 {#if open}
 	<div class="card mt-3 p-4">
 		<div class="mb-2 flex flex-wrap items-center gap-2">

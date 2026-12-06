@@ -1,4 +1,6 @@
 import { db } from './db';
+import { pacificToday, retentionHorizon } from './dates';
+import { PERIODS } from '../periods';
 import type { SiteRow } from './clients';
 import { comparability } from './insights';
 import { brandTerms, fittedCurve, pageTotals, periodFor, queryPageRows, topQueries } from './queries';
@@ -15,7 +17,16 @@ import type { QRow } from '../analytics';
 type Site = Pick<SiteRow, 'id' | 'site_url' | 'synced_through' | 'backfill_done' | 'backfilled_to' | 'brand_terms'>;
 
 /** Why a detector that needs another source produced nothing, in words a person can act on. */
-export type SourceNote = 'ok' | 'not-connected' | 'no-data' | 'no-previous-period';
+export type SourceNote =
+	| 'ok'
+	| 'not-connected'
+	| 'no-data'
+	/** history that covers the previous period is not downloaded yet */
+	| 'no-previous-period'
+	/** the previous period starts before Google's 16-month retention, so it can never be fetched */
+	| 'beyond-retention'
+	/** GA4 landing pages are pulled for the standard period lengths only */
+	| 'not-for-period';
 
 export interface HiddenReport {
 	period: { start: string; end: string; prevStart: string; prevEnd: string; days: number };
@@ -87,9 +98,9 @@ export function hiddenReport(site: Site, days: number): HiddenReport {
 		period: { ...p, days },
 		curveSource: curve.source,
 		sources: {
-			previousPeriod: comparable ? 'ok' : 'no-previous-period',
+			previousPeriod: comparable ? 'ok' : p.prevStart < retentionHorizon(pacificToday()) ? 'beyond-retention' : 'no-previous-period',
 			bing: !links.bing ? 'not-connected' : bingQ.length || bingP.length ? 'ok' : 'no-data',
-			ga4: !links.ga4 ? 'not-connected' : ga.length ? 'ok' : 'no-data',
+			ga4: !links.ga4 ? 'not-connected' : !(PERIODS as readonly number[]).includes(days) ? 'not-for-period' : ga.length ? 'ok' : 'no-data',
 			clarity: !links.clarity ? 'not-connected' : clarity.length ? 'ok' : 'no-data'
 		},
 		lost: comparable ? lostQueries(now, prev, terms, { minPrevClicks: n(8, 4) }) : [],

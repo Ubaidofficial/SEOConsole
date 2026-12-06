@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { periodQuery } from '$lib/periodlink';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
@@ -54,7 +55,11 @@
 			? ([
 					['Queries', data.movers.queries],
 					['Pages', data.movers.pages]
-				] as const).map(([label, m]) => ({ label, winners: m.winners.length, losers: m.losers.length, gained: sum(m.winners), lost: -sum(m.losers) }))
+				] as const).map(([label, m]) => {
+					// Counts and sums over every mover, not just the rows sent to the page.
+					const t = data.totals && (label === 'Queries' ? { w: data.totals.queryWinners, l: data.totals.queryLosers } : { w: data.totals.pageWinners, l: data.totals.pageLosers });
+					return { label, winners: t ? t.w.n : m.winners.length, losers: t ? t.l.n : m.losers.length, gained: t ? t.w.clicks : sum(m.winners), lost: t ? -t.l.clicks : -sum(m.losers) };
+				})
 			: []
 	);
 	const biggest = (rows: Mover[], pick: (a: Mover, b: Mover) => boolean) => rows.reduce<Mover | null>((b, r) => (!b || pick(r, b) ? r : b), null);
@@ -80,13 +85,15 @@
 			return u;
 		}
 	};
-	const pageLoss = $derived(data.movers ? { n: data.movers.pages.losers.length, lost: -sum(data.movers.pages.losers), worst: biggest(data.movers.pages.losers, (a, b) => a.change < b.change) } : null);
-	const queryLoss = $derived(data.movers ? { n: data.movers.queries.losers.length, lost: -sum(data.movers.queries.losers), worst: biggest(data.movers.queries.losers, (a, b) => a.change < b.change) } : null);
-	const winners = $derived(data.movers ? data.movers.queries.winners.length + data.movers.pages.winners.length : 0);
+	const pageLoss = $derived(data.movers ? { n: data.totals?.pageLosers.n ?? data.movers.pages.losers.length, lost: -(data.totals?.pageLosers.clicks ?? sum(data.movers.pages.losers)), worst: biggest(data.movers.pages.losers, (a, b) => a.change < b.change) } : null);
+	const queryLoss = $derived(data.movers ? { n: data.totals?.queryLosers.n ?? data.movers.queries.losers.length, lost: -(data.totals?.queryLosers.clicks ?? sum(data.movers.queries.losers)), worst: biggest(data.movers.queries.losers, (a, b) => a.change < b.change) } : null);
+	const winners = $derived(data.totals ? data.totals.queryWinners.n + data.totals.pageWinners.n : 0);
 	const pageOne = $derived(bandRows.length > 1 ? { now: bandRows[0].queries + bandRows[1].queries, diff: bandRows[0].qDelta == null || bandRows[1].qDelta == null ? null : bandRows[0].qDelta + bandRows[1].qDelta } : null);
 	const trajN = (k: string) => (data.trajectories ?? []).filter((t) => t.direction === k).length;
-	const addedClicks = $derived((data.added ?? []).reduce((a, r) => a + r.clicks, 0));
-	const lostClicks = $derived((data.lost ?? []).reduce((a, r) => a + r.clicks, 0));
+	const addedN = $derived(data.totals?.added.n ?? data.added?.length ?? 0);
+	const lostN = $derived(data.totals?.lost.n ?? data.lost?.length ?? 0);
+	const addedClicks = $derived(data.totals?.added.clicks ?? (data.added ?? []).reduce((a, r) => a + r.clicks, 0));
+	const lostClicks = $derived(data.totals?.lost.clicks ?? (data.lost ?? []).reduce((a, r) => a + r.clicks, 0));
 </script>
 
 {#snippet head(title: string, G: Icon, tone: string, n: number | null = null)}
@@ -110,7 +117,7 @@
 	<EmptyState icon={ChartLine} tone="amber" title="No comparison yet" text={data.reason ?? ''} />
 {:else if data.view === 'movers' && data.movers}
 	{#if pageLoss && pageLoss.n && pageLoss.worst}
-		<Verdict tone={siteTrend === 'declining' ? 'bad' : 'warn'} detail={siteLine}>{pageLoss.n} page{pageLoss.n === 1 ? '' : 's'} lost {fmtInt(pageLoss.lost)} clicks; start with <a class="pii underline" href="/sites/{page.params.id}/decay?days={data.days}">{pathOf(pageLoss.worst.key)}</a>.</Verdict>
+		<Verdict tone={siteTrend === 'declining' ? 'bad' : 'warn'} detail={siteLine}>{pageLoss.n} page{pageLoss.n === 1 ? '' : 's'} lost {fmtInt(pageLoss.lost)} clicks; start with <a class="pii underline" href="/sites/{page.params.id}/pages?{periodQuery(page.url, data.days)}&q={encodeURIComponent(pathOf(pageLoss.worst.key))}">{pathOf(pageLoss.worst.key)}</a>.</Verdict>
 	{:else if queryLoss && queryLoss.n && queryLoss.worst}
 		<Verdict tone="warn" detail={siteLine}>{queryLoss.n} quer{queryLoss.n === 1 ? 'y' : 'ies'} lost {fmtInt(queryLoss.lost)} clicks, the most on “<span class={brand(queryLoss.worst.key) ? 'pii' : ''}>{queryLoss.worst.key}</span>”; no page lost beyond noise.</Verdict>
 	{:else if winners}
@@ -145,14 +152,14 @@
 	</div>
 	<p class="mb-3 inline-flex items-center gap-1 text-xs text-muted-foreground">vs the previous {data.days} days · real changes only <InfoTip label="Which rows appear" text="A row appears only if clicks changed by at least 10 and by more than normal day-to-day noise (a Poisson test, the same one the Decay tab uses), so a handful of clicks either way never shows." /></p>
 	{@const blocks = [
-		{ title: 'Query winners', icon: TrendingUp, tone: 'green', rows: data.movers.queries.winners, kind: 'query' as const, asc: false, empty: 'No query moved by more than noise.' },
-		{ title: 'Query losers', icon: TrendingDown, tone: 'red', rows: data.movers.queries.losers, kind: 'query' as const, asc: true, empty: 'No query moved by more than noise.' },
-		{ title: 'Page winners', icon: TrendingUp, tone: 'green', rows: data.movers.pages.winners, kind: 'page' as const, asc: false, empty: 'No page moved by more than noise.' },
-		{ title: 'Page losers', icon: TrendingDown, tone: 'red', rows: data.movers.pages.losers, kind: 'page' as const, asc: true, empty: 'No page moved by more than noise.' }
+		{ title: 'Query winners', n: data.totals?.queryWinners.n, icon: TrendingUp, tone: 'green', rows: data.movers.queries.winners, kind: 'query' as const, asc: false, empty: 'No query moved by more than noise.' },
+		{ title: 'Query losers', n: data.totals?.queryLosers.n, icon: TrendingDown, tone: 'red', rows: data.movers.queries.losers, kind: 'query' as const, asc: true, empty: 'No query moved by more than noise.' },
+		{ title: 'Page winners', n: data.totals?.pageWinners.n, icon: TrendingUp, tone: 'green', rows: data.movers.pages.winners, kind: 'page' as const, asc: false, empty: 'No page moved by more than noise.' },
+		{ title: 'Page losers', n: data.totals?.pageLosers.n, icon: TrendingDown, tone: 'red', rows: data.movers.pages.losers, kind: 'page' as const, asc: true, empty: 'No page moved by more than noise.' }
 	]}
 	<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
 		{#each blocks.filter((b) => b.rows.length) as b (b.title)}
-			<section class="min-w-0 {b.kind === 'page' ? 'xl:col-span-2 2xl:col-span-1' : ''}">{@render head(b.title, b.icon, b.tone, b.rows.length)}<DataTable rows={shape(b.rows, b.kind)} cols={moverCols(b.kind)} sortKey="change" sortDir={b.asc ? 'asc' : 'desc'} filterable={false} pageSize={8} empty={b.empty} /></section>
+			<section class="min-w-0 {b.kind === 'page' ? 'xl:col-span-2 2xl:col-span-1' : ''}">{@render head(b.title, b.icon, b.tone, b.n ?? b.rows.length)}<DataTable rows={shape(b.rows, b.kind)} cols={moverCols(b.kind)} sortKey="change" sortDir={b.asc ? 'asc' : 'desc'} filterable={false} pageSize={8} empty={b.empty} /></section>
 		{/each}
 	</div>
 	{#if blocks.some((b) => !b.rows.length)}
@@ -161,10 +168,10 @@
 		</div>
 	{/if}
 {:else if data.view === 'new' && data.added}
-	{#if data.added.length || data.lost.length}<Verdict tone={addedClicks >= lostClicks ? 'info' : 'warn'} text="{fmtInt(data.added.length)} new and {fmtInt(data.lost.length)} lost queries: the new ones bring {fmtInt(addedClicks)} clicks, the lost ones brought {fmtInt(lostClicks)}." /><div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+	{#if data.added.length || data.lost.length}<Verdict tone={addedClicks >= lostClicks ? 'info' : 'warn'} text="{fmtInt(addedN)} new and {fmtInt(lostN)} lost queries: the new ones bring {fmtInt(addedClicks)} clicks, the lost ones brought {fmtInt(lostClicks)}." /><div class="stagger snap-row mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
 		<section class="card p-4" aria-label="New and lost queries">
-			<div class="flex items-baseline gap-2"><h2 class="text-sm font-medium">Queries</h2><span class="tnum ml-auto text-xs text-muted-foreground"><b class="text-good">{data.added.length}</b> new · <b class="text-foreground">{data.lost.length}</b> lost</span></div>
-			<div class="mt-2"><SegBar tall={false} title="New and lost queries" format={(v) => `${fmtInt(v)} queries`} parts={[{ label: 'New', value: data.added.length, color: 'var(--good)' }, { label: 'Lost', value: data.lost.length, color: 'var(--muted-foreground)' }]} legend={false} /></div>
+			<div class="flex items-baseline gap-2"><h2 class="text-sm font-medium">Queries</h2><span class="tnum ml-auto text-xs text-muted-foreground"><b class="text-good">{fmtInt(addedN)}</b> new · <b class="text-foreground">{fmtInt(lostN)}</b> lost</span></div>
+			<div class="mt-2"><SegBar tall={false} title="New and lost queries" format={(v) => `${fmtInt(v)} queries`} parts={[{ label: 'New', value: addedN, color: 'var(--good)' }, { label: 'Lost', value: lostN, color: 'var(--muted-foreground)' }]} legend={false} /></div>
 		</section>
 		<section class="card p-4" aria-label="Clicks on new and lost queries">
 			<div class="flex items-baseline gap-2"><h2 class="text-sm font-medium">Clicks on them</h2><span class="tnum ml-auto text-xs text-muted-foreground"><b class="text-good">{fmtInt(addedClicks)}</b> now · <b class="text-foreground">{fmtInt(lostClicks)}</b> before</span></div>
@@ -174,10 +181,10 @@
 	<p class="mb-3 text-xs text-muted-foreground">Queries with at least 10 impressions in one period and none at all in the other. Google hides some queries entirely, so a query can appear here without being truly new.</p>
 	<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
 		{#if data.added.length}
-			<section class="min-w-0">{@render head('New queries', Sparkle, 'green', data.added.length)}<DataTable rows={data.added.map((r) => ({ query: r.key, clicks: r.clicks, impressions: r.impressions, position: r.position }))} cols={[{ key: 'query', label: 'Query', type: 'text', pii: (r: { query: string }) => brand(r.query) }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'position', label: 'Position', type: 'pos' }]} sortKey="clicks" filterable={false} pageSize={10} empty="No new queries this period." /></section>
+			<section class="min-w-0">{@render head('New queries', Sparkle, 'green', addedN)}<DataTable rows={data.added.map((r) => ({ query: r.key, clicks: r.clicks, impressions: r.impressions, position: r.position }))} cols={[{ key: 'query', label: 'Query', type: 'text', pii: (r: { query: string }) => brand(r.query) }, { key: 'clicks', label: 'Clicks', type: 'int', bar: true }, { key: 'impressions', label: 'Impressions', type: 'int' }, { key: 'position', label: 'Position', type: 'pos' }]} sortKey="clicks" filterable={false} pageSize={10} empty="No new queries this period." /></section>
 		{:else}{@render quiet('New queries', Sparkle, 'No new queries this period.')}{/if}
 		{#if data.lost.length}
-			<section class="min-w-0">{@render head('Lost queries', Ghost, 'gray', data.lost.length)}<DataTable rows={data.lost.map((r) => ({ query: r.key, clicks: r.clicks, impressions: r.impressions, position: r.position }))} cols={[{ key: 'query', label: 'Query', type: 'text', pii: (r: { query: string }) => brand(r.query) }, { key: 'clicks', label: 'Clicks before', type: 'int', bar: true }, { key: 'impressions', label: 'Impressions before', type: 'int' }, { key: 'position', label: 'Position before', type: 'pos' }]} sortKey="clicks" filterable={false} pageSize={10} empty="No queries disappeared." /></section>
+			<section class="min-w-0">{@render head('Lost queries', Ghost, 'gray', lostN)}<DataTable rows={data.lost.map((r) => ({ query: r.key, clicks: r.clicks, impressions: r.impressions, position: r.position }))} cols={[{ key: 'query', label: 'Query', type: 'text', pii: (r: { query: string }) => brand(r.query) }, { key: 'clicks', label: 'Clicks before', type: 'int', bar: true }, { key: 'impressions', label: 'Impressions before', type: 'int' }, { key: 'position', label: 'Position before', type: 'pos' }]} sortKey="clicks" filterable={false} pageSize={10} empty="No queries disappeared." /></section>
 		{:else}{@render quiet('Lost queries', Ghost, 'No queries disappeared.')}{/if}
 	</div>
 {:else if data.view === 'bands'}

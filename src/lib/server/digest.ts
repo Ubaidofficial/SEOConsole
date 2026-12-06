@@ -16,9 +16,13 @@ import { mailConfig, parseRecipients, sendMail } from './mail';
 import { coverageMap } from '../property';
 
 const visibleSites = () => allSites().filter((s) => !['siteUnverifiedUser', 'none'].includes(s.permission));
-/** The sites a digest adds up: a URL-prefix property inside a Domain property is the same traffic again, so it is left out. */
-const digestSites = () => {
-	const v = visibleSites();
+/**
+ * The sites a digest adds up: a URL-prefix property inside a Domain property is the same traffic again, so it is left out. `only` limits
+ * it to some site ids (an API key's sites), with coverage worked out among those, so a property is never dropped for one the caller cannot see.
+ */
+export const digestSites = (only: Iterable<number> | null = null) => {
+	const scope = only == null ? null : new Set(only);
+	const v = visibleSites().filter((s) => !scope || scope.has(s.id));
 	const covered = coverageMap(v);
 	return v.filter((s) => !covered.has(s.id));
 };

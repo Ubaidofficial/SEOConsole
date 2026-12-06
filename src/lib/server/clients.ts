@@ -38,6 +38,7 @@ export interface SiteRow {
 	types_synced_at: number | null;
 	appearance_pulled_on: string | null;
 	ga4_periods_on: string | null;
+	ga4_periods_end?: string | null;
 	crux_pulled_on: string | null;
 	index_monitor: number;
 	index_checked_on: string | null;

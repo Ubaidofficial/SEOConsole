@@ -121,7 +121,9 @@ export function conversionLeaks(pages: Ga4Page[], o: { minSessions?: number; min
 }
 
 // ── pages that convert and sit just below the top ────────────────────────────
-export interface HiddenGem { page: string; sessions: number; engagementRate: number; keyEventRate: number; position: number; impressions: number; gain: number }
+export interface HiddenGem { page: string;
+	/** the Google URL behind the path (the variant with the most clicks): what the finding's key and its outcome are matched on */
+	url: string; sessions: number; engagementRate: number; keyEventRate: number; position: number; impressions: number; gain: number }
 
 /**
  * Pages whose visitors engage and convert better than the site average and that Google ranks at positions 4 to 20: the audience
@@ -143,7 +145,7 @@ export function hiddenGems(ga: Ga4Page[], google: Vol[], curve: CtrCurve, o: { m
 		// Where the site measures conversions, the page must convert clearly better too; where it measures none, engagement alone has to do.
 		const convertsBetter = site.keyEventRate > 0 ? key >= site.keyEventRate * 1.5 && p.keyEvents > 0 : true;
 		if (!engagesBetter || !convertsBetter) continue;
-		out.push({ page: pathKey(p.page), sessions: p.sessions, engagementRate: eng, keyEventRate: key, position: v.position, impressions: v.impressions, gain: gainBetween(curve, v.impressions, v.position, 3) });
+		out.push({ page: pathKey(p.page), url: v.url, sessions: p.sessions, engagementRate: eng, keyEventRate: key, position: v.position, impressions: v.impressions, gain: gainBetween(curve, v.impressions, v.position, 3) });
 	}
 	return out.sort((a, b) => b.gain - a.gain || a.page.localeCompare(b.page)).slice(0, limit);
 }

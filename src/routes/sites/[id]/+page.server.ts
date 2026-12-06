@@ -15,6 +15,8 @@ import { createTest, evaluateTestCached, mainResult, suggestControlMatched, test
 import { queueFor } from '$lib/server/actions';
 import { planFrom, positionBuckets } from '$lib/plan';
 import { hourlyReport } from '$lib/server/hourly';
+import { aiTrafficReport } from '$lib/server/insights';
+import { PERIODS } from '$lib/periods';
 import { aiVisits, brandByDay, bucketPanel, countries, devices, movers, newAndLost, periodQueries, periodSplit, weeklyQueryTotals, type QueryTotal } from '$lib/server/overview';
 import { ga4 as ga4Summary } from '$lib/server/dashboard';
 
@@ -134,7 +136,13 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 				if (!linksFor(site.id).ga4) return { linked: false as const };
 				const g = ga4Summary(site as never, days);
 				if (!g.synced) return { linked: true as const, synced: false as const };
-				return { linked: true as const, synced: true as const, window: g.window, sessions: g.sessions, channels: g.channels.slice(0, 6), keyEvents: g.keyEventsByName, ai: aiVisits(site, days) };
+				// Day by day where the AI sessions are stored per day (sites with an AI test); otherwise the whole-window totals GA4 is
+				// asked for on every sync. Neither: the panel says the numbers are not loaded for this period, not that there were none.
+				const daily = aiVisits(site, days);
+				// GA4 is asked for the AI totals only for the standard lengths (7, 28, 90, 180, 480 days); other lengths have none stored.
+				const win = daily || !(PERIODS as readonly number[]).includes(days) ? null : aiTrafficReport(site, days);
+				const aiTotals = win && win.linked && win.status === 'ok' ? { start: win.window.start, end: win.window.end, total: win.sessions, assistants: win.assistants.map((a) => ({ name: a.assistant, total: a.sessions })), pages: groupAiPages(win.pages) } : null;
+				return { linked: true as const, synced: true as const, window: g.window, sessions: g.sessions, channels: g.channels.slice(0, 6), keyEvents: g.keyEventsByName, ai: daily, aiTotals };
 			})(),
 			brandTerms: brandTerms(site)
 		}
@@ -183,3 +191,15 @@ export const actions: Actions = {
 		db().prepare('DELETE FROM annotations WHERE id = ? AND site_id = ?').run(id, Number(params.id));
 	}
 };
+
+/** The AI report's rows are per page and assistant: one line per page, busiest first, naming its assistants. */
+function groupAiPages(rows: { page: string; assistant: string; sessions: number }[]) {
+	const by = new Map<string, { page: string; sessions: number; assistants: string[] }>();
+	for (const r of rows) {
+		const o = by.get(r.page) ?? { page: r.page, sessions: 0, assistants: [] };
+		o.sessions += r.sessions;
+		if (!o.assistants.includes(r.assistant)) o.assistants.push(r.assistant);
+		by.set(r.page, o);
+	}
+	return [...by.values()].sort((a, b) => b.sessions - a.sessions).slice(0, 6);
+}

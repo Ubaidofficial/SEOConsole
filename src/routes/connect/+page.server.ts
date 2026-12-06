@@ -267,8 +267,10 @@ export const actions: Actions = {
 	resync: async ({ request }) => {
 		const f = await request.formData();
 		const kind = String(f.get('kind')) as 'bing' | 'ga4' | 'gtm' | 'clarity';
-		enqueueLinkSync(intParam(f.get('siteId')), kind);
-		return { ok: 'Sync queued.' };
+		if (!['bing', 'ga4', 'gtm', 'clarity'].includes(kind)) return fail(400, { error: 'Unsupported link type' });
+		// false: the same sync is already queued or running, so nothing new was started; say so instead of "queued".
+		const started = enqueueLinkSync(intParam(f.get('siteId')), kind);
+		return { ok: started ? 'Sync queued.' : 'A sync for this is already running. Its results appear when it finishes.' };
 	},
 	openseo: async ({ request }) => {
 		const f = await request.formData();

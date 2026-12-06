@@ -51,7 +51,7 @@ import { hiddenReport } from './hidden';
 import { EXTRA_READ_TOOLS, WRITE_TOOLS } from './mcp-extra';
 import { MORE_READ_TOOLS, MORE_WRITE_TOOLS } from './mcp-more';
 import { GA4_READ_TOOLS } from './mcp-ga4';
-import { buildDigest } from './digest';
+import { buildDigest, digestSites } from './digest';
 import { decayReport } from './decay';
 import { quickWins } from './quickwins';
 import { createKey as createIndexNowKey, getKey as getIndexNowKey, hostStatuses, indexNowStatus, setAuto as setIndexNowAuto, verifyHost } from './indexnow';
@@ -281,10 +281,10 @@ const TOOLS: Tool[] = [
 				const tp = typePagesFor(site.id, days(a));
 				const one = tp.types[t];
 				if (!tp.pulledOn) return { type: t, note: 'Pages per search type are read once a day for types with traffic; they appear after the next sync.' };
-				if (!one) return { type: t, endingOn: tp.pulledOn, pages: [], note: `No ${t} traffic stored for this window.` };
+				if (!one) return { type: t, endingOn: tp.endsOn, pages: [], note: `No ${t} traffic stored for this window.` };
 				return {
 					type: t,
-					window: { days: days(a), endingOn: tp.pulledOn },
+					window: { days: days(a), endingOn: tp.endsOn },
 					note: one.hasPrev ? 'change is against the equally long window before; null for a page with no clicks then.' : 'Google no longer keeps the whole previous window, so there are no change figures.',
 					pages: one.rows.slice(0, limit(a, 50)).map((r) => ({ page: r.page, clicks: r.clicks, previousClicks: r.prevClicks, change: r.clicksDelta == null ? null : r2(r.clicksDelta * 100) + '%', impressions: r.impressions, ctr: r2(r.ctr * 100) + '%', ...(t === 'discover' ? {} : { position: r2(r.position) }) }))
 				};
@@ -298,7 +298,7 @@ const TOOLS: Tool[] = [
 				period: { start: p.start, end: p.end },
 				note: 'Types fetched from Search Console; a type with no traffic is omitted. Web is the default report.',
 				types: ALL_TYPES.filter((t) => now[t] && (now[t]!.clicks > 0 || now[t]!.impressions > 0)).map((t) => ({ type: t, clicks: now[t]!.clicks, impressions: now[t]!.impressions, ctr: r2(ctrOf(now[t]!) * 100) + '%', position: r2(now[t]!.position), clicksChange: prev[t] ? pctChange(now[t]!.clicks, prev[t]!.clicks) : null })),
-				searchAppearance: { endingOn: app.pulledOn, rows: app.rows.map((r) => ({ appearance: r.appearance, clicks: r.clicks, impressions: r.impressions, position: r2(r.position) })) }
+				searchAppearance: { endingOn: app.endsOn, rows: app.rows.map((r) => ({ appearance: r.appearance, clicks: r.clicks, impressions: r.impressions, position: r2(r.position) })) }
 			};
 		}
 	},
@@ -401,7 +401,7 @@ const TOOLS: Tool[] = [
 			if (String(a.type).match(/^(hidden_overview|lost_queries|rising_queries|pages_on_the_edge|question_gaps|bing_gaps|not_in_bing|hidden_gems|engagement_leaks|conversion_leaks|friction|mobile_gaps)$/)) {
 				const h = hiddenReport(site, n);
 				const L = limit(a);
-				const why: Record<string, string> = { 'no-previous-period': 'The previous period is not downloaded yet, so changes cannot be claimed. Run a full history sync.', 'not-connected': 'Not connected: add it on the Connect page.', 'no-data': 'Connected but no data stored for this window yet.' };
+				const why: Record<string, string> = { 'no-previous-period': 'The previous period is not downloaded yet, so changes cannot be claimed. Run a full history sync.', 'not-connected': 'Not connected: add it on the Connect page.', 'no-data': 'Connected but no data stored for this window yet.', 'beyond-retention': 'The previous period starts before Search Console\'s 16-month retention, so it can never be fetched: use a shorter period.', 'not-for-period': 'GA4 landing pages are read for 7, 28, 90, 180 and 480 days only: use one of those.' };
 				const src = Object.fromEntries(Object.entries(h.sources).map(([k, v]) => [k, v === 'ok' ? 'ok' : why[v]]));
 				const pct1 = (x: number) => r2(x * 100) + '%';
 				switch (a.type) {
@@ -603,9 +603,9 @@ const TOOLS: Tool[] = [
 			if (!t.comparable && view !== 'bands' && view !== 'questions') return { comparable: false, note: t.reason };
 			switch (view) {
 				case 'movers':
-					return { period: t.period, queries: { winners: t.queryMovers.winners.map((m) => ({ query: m.key, clicks: m.clicks, previous: m.prevClicks, change: m.change })), losers: t.queryMovers.losers.map((m) => ({ query: m.key, clicks: m.clicks, previous: m.prevClicks, change: m.change })) }, pages: { winners: t.pageMovers.winners.map((m) => ({ page: m.key, clicks: m.clicks, previous: m.prevClicks, change: m.change })), losers: t.pageMovers.losers.map((m) => ({ page: m.key, clicks: m.clicks, previous: m.prevClicks, change: m.change })) } };
+					return { period: t.period, totals: { queryWinners: t.totals.queryWinners.n, queryLosers: t.totals.queryLosers.n, pageWinners: t.totals.pageWinners.n, pageLosers: t.totals.pageLosers.n }, queries: { winners: t.queryMovers.winners.map((m) => ({ query: m.key, clicks: m.clicks, previous: m.prevClicks, change: m.change })), losers: t.queryMovers.losers.map((m) => ({ query: m.key, clicks: m.clicks, previous: m.prevClicks, change: m.change })) }, pages: { winners: t.pageMovers.winners.map((m) => ({ page: m.key, clicks: m.clicks, previous: m.prevClicks, change: m.change })), losers: t.pageMovers.losers.map((m) => ({ page: m.key, clicks: m.clicks, previous: m.prevClicks, change: m.change })) } };
 				case 'new_lost':
-					return { period: t.period, newQueries: t.newQueries.map((r) => ({ query: r.key, clicks: r.clicks, impressions: r.impressions, position: r2(r.position) })), lostQueries: t.lostQueries.map((r) => ({ query: r.key, previousClicks: r.clicks, previousImpressions: r.impressions })) };
+					return { period: t.period, totals: { newQueries: t.totals.added.n, newQueryClicks: t.totals.added.clicks, lostQueries: t.totals.lost.n, lostQueryClicksBefore: t.totals.lost.clicks }, newQueries: t.newQueries.map((r) => ({ query: r.key, clicks: r.clicks, impressions: r.impressions, position: r2(r.position) })), lostQueries: t.lostQueries.map((r) => ({ query: r.key, previousClicks: r.clicks, previousImpressions: r.impressions })) };
 				case 'bands':
 					return { period: t.period, note: 'Non-branded queries by average position.', now: t.bands.now, previous: t.bands.prev, ...(t.comparable ? {} : { comparisonUnavailable: t.reason }) };
 				case 'questions':
@@ -721,7 +721,8 @@ const TOOLS: Tool[] = [
 		description: `This week's digest for the sites this key can see, computed now: a headline (blocking issues, real changes in clicks, Google updates, de-indexed pages, decided tests), the top actions, and each site's week (last 7 days vs the 7 before, with the biggest movers). A change is called real only beyond normal wobble; a site whose previous week is not downloaded is not compared.`,
 		schema: {},
 		run: (_a, sites) => {
-			const d = buildDigest(sites as never);
+			// The same sites the emailed digest adds up (verified, a covered URL-prefix property counted once), limited to this key's sites.
+			const d = buildDigest(digestSites(sites.map((s) => s.id)));
 			return { weekEnding: d.weekEnd, headline: d.headline, doThisFirst: d.top.map((t) => ({ site: t.site, blocking: t.blocking, title: t.title, estimatedClicksPer28Days: t.impact == null ? null : Math.round(t.impact), confidence: t.confidence, openInApp: t.href })), sites: d.sites.map((s) => ({ site: s.name, compared: s.comparable, clicks: { thisWeek: s.clicks.now, previousWeek: s.clicks.prev, change: s.clicks.change == null ? null : r2(s.clicks.change * 100) + '%', beyondNormalWobble: s.clicks.significant }, queriesUp: s.queryWinners, queriesDown: s.queryLosers, pagesUp: s.pageWinners, pagesDown: s.pageLosers, indexingEvents: s.events, googleUpdates: s.updates, decidedTests: s.decidedTests, openActions: s.openActions, blockingActions: s.blockingActions })) };
 		}
 	},

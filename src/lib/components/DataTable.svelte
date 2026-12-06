@@ -47,7 +47,8 @@
 		filterable = true,
 		tools = true,
 		name = 'table',
-		rowActions
+		rowActions,
+		initialFilter = ''
 	}: {
 		rows: Row[];
 		cols: Col[];
@@ -63,6 +64,8 @@
 		name?: string;
 		/** Buttons at the end of each row (Done, Snooze, Brief…): an extra column that is never sorted or exported. */
 		rowActions?: import('svelte').Snippet<[Row]>;
+		/** Text the filter box starts with (a link that opens the table on one row, such as ?q= on the Pages tab). */
+		initialFilter?: string;
 	} = $props();
 
 	/**
@@ -107,7 +110,8 @@
 	const size = $derived(big ? Math.max(pageSize, 200) : pageSize);
 
 	let page = $state(0);
-	let filter = $state('');
+	// svelte-ignore state_referenced_locally
+	let filter = $state(initialFilter);
 
 	const numeric = (c: Col) => !!c.type && c.type !== 'text' && c.type !== 'link' && c.type !== 'spark';
 	const total = (v: unknown) => (Array.isArray(v) ? v.reduce((a: number, x) => a + (Number(x) || 0), 0) : v);
