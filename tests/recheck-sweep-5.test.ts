@@ -61,6 +61,20 @@ describe('pages that left the index', () => {
 		put.run(id, 'https://example.com/loop', Date.now(), JSON.stringify({ indexStatusResult: { verdict: 'FAIL', coverageState: 'Redirect error', pageFetchState: 'REDIRECT_ERROR' } }));
 		expect([...droppedAsTold(id, ['https://example.com/old', 'https://example.com/loop'])]).toEqual([['https://example.com/old', 'redirect']]);
 	});
+
+	it('a page Google has since forgotten keeps the reason it was dropped for', () => {
+		const id = site();
+		const unknown = JSON.stringify({ indexStatusResult: { verdict: 'NEUTRAL', coverageState: 'URL is unknown to Google' } });
+		const put = db().prepare('INSERT INTO url_inspections (site_id, url, fetched_at, result) VALUES (?,?,?,?)');
+		const ev = db().prepare("INSERT INTO index_events (site_id, url, at, kind, detail) VALUES (?, ?, ?, 'deindexed', ?)");
+		put.run(id, 'https://example.com/moved', Date.now(), unknown);
+		ev.run(id, 'https://example.com/moved', Date.now() - 86_400_000, 'Page with redirect');
+		put.run(id, 'https://example.com/thin', Date.now(), unknown);
+		ev.run(id, 'https://example.com/thin', Date.now() - 86_400_000, 'Crawled - currently not indexed');
+		put.run(id, 'https://example.com/soft', Date.now(), JSON.stringify({ indexStatusResult: { verdict: 'FAIL', coverageState: 'Soft 404' } }));
+		ev.run(id, 'https://example.com/soft', Date.now() - 86_400_000, 'Page with redirect');
+		expect([...droppedAsTold(id, ['https://example.com/moved', 'https://example.com/thin', 'https://example.com/soft'])]).toEqual([['https://example.com/moved', 'redirect']]);
+	});
 });
 
 describe('the findings cache', () => {

@@ -45,10 +45,17 @@ export function backInIndex(siteId: number, urls: string[]): Set<string> {
  */
 export function droppedAsTold(siteId: number, urls: string[]): Map<string, '404' | 'noindex' | 'redirect'> {
 	const get = db().prepare('SELECT result FROM url_inspections WHERE site_id = ? AND url = ?');
+	const drop = db().prepare("SELECT detail FROM index_events WHERE site_id = ? AND url = ? AND kind = 'deindexed' ORDER BY at DESC LIMIT 1");
 	const out = new Map<string, '404' | 'noindex' | 'redirect'>();
 	for (const u of urls) {
 		const row = get.get(siteId, u) as { result: string } | undefined;
-		const f = row ? flatten(JSON.parse(row.result)) : null;
+		let f = row ? flatten(JSON.parse(row.result)) : null;
+		// Weeks after a redirect, a 404 or a noindex, Google forgets the address altogether and answers "URL is unknown to Google". That
+		// says nothing about why the page left, so the reason Google gave when it dropped the page (kept on the event) is used instead.
+		if (!f || /^url is unknown to google/i.test(f.coverageState ?? '')) {
+			const why = (drop.get(siteId, u) as { detail: string | null } | undefined)?.detail;
+			if (why) f = { coverageState: why };
+		}
 		if (!f) continue;
 		// A soft 404 is Google's judgement of a page that answers 200, not the page asking to go, so it stays an unexplained loss.
 		if (f.pageFetchState === 'NOT_FOUND' || /not found \(404\)/i.test(f.coverageState ?? '')) out.set(u, '404');
