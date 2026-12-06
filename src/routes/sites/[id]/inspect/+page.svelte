@@ -75,7 +75,7 @@
 			</div>
 		</form>
 		{#if form?.error}<p class="mt-2 text-sm text-bad">{form.error}</p>{/if}
-		{#if form && 'live' in form}<p class="mt-2 text-xs text-muted-foreground">{form.live} fetched from Google, {form.cached} from cache{form.failed ? `, ${form.failed} failed` : ''}{form.skipped ? `, ${form.skipped} not sent` : ''}.{form.truncated ? ' Only the first 20 URLs were used.' : ''}</p>{#if form.stopped}<p class="mt-1 text-xs text-warn">{form.stopped}</p>{/if}{/if}
+		{#if form && 'live' in form}<p class="mt-2 text-xs text-muted-foreground">{form.live} fetched from Google, {form.cached} from cache{form.failed ? `, ${form.failed} failed` : ''}{form.skipped ? `, ${form.skipped} not sent` : ''}{form.outside ? `, ${form.outside} outside the property (Google only inspects URLs inside it)` : ''}.{form.truncated ? ' Only the first 20 URLs were used.' : ''}</p>{#if form.stopped}<p class="mt-1 text-xs text-warn">{form.stopped}</p>{/if}{/if}
 	</section>
 	{#if data.results.length}
 		<section class="card flex items-center gap-4 p-4" aria-labelledby="verdict-h">

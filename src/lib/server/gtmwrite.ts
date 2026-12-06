@@ -511,14 +511,18 @@ export async function pauseDuplicateTagsViaGtm(siteId: number, mode: 'publish' |
 			container: plan.container!.path,
 			publicId: plan.container!.publicId,
 			apply: async (ws) => {
+				const done: string[] = [];
 				try {
 					for (const t of targets) {
 						const tag = await editor.getTag(ws.path, t.tagId);
-						if (tag.paused) throw new Error(`"${t.name}" is already paused in Tag Manager, so it was changed after it was checked. Nothing was edited.`);
+						if (tag.paused) throw new Error(`"${t.name}" is already paused in Tag Manager, so it was changed after it was checked.`);
 						await editor.updateTag(ws.path, t.tagId, { ...tag, paused: true });
+						done.push(t.name);
 					}
 				} catch (e) {
-					throw new Error(`${e instanceof Error ? e.message : String(e)} (SEOConsole had already created the workspace "${workspaceName}"; delete it in Tag Manager if you do not need it)`);
+					// Nothing was published, but the tags paused before the error are paused in that workspace: say so, not "nothing was edited".
+					const sofar = done.length ? `${done.map((n) => `"${n}"`).join(', ')} ${done.length === 1 ? 'was' : 'were'} already paused in it` : 'nothing was changed in it';
+					throw new Error(`${e instanceof Error ? e.message : String(e)} Nothing was published. SEOConsole had created the workspace "${workspaceName}" and ${sofar}; delete the workspace in Tag Manager if you do not need it.`);
 				}
 			},
 			audit: 'gtm.duplicate',

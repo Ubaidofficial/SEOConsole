@@ -19,7 +19,9 @@ export const actions: Actions = {
 		const r = await buildQueue(getSite(Number(params.id))!);
 		if (r.limitReached) return fail(409, { error: `You have used today's allowance. The next slot frees ${r.nextSlotAt ? fmtWhen(r.nextSlotAt, 'time') : 'within a day'}.` });
 		if (!r.candidates) return fail(400, { error: 'No candidates yet: read the sitemaps first (Indexing tab → Read sitemaps now) or submit some URLs.' });
-		return { ok: `Asked Google about ${r.asked} page${r.asked === 1 ? '' : 's'}: ${r.listed} worth requesting${r.alreadyIndexed ? `, ${r.alreadyIndexed} already indexed` : ''}${r.problems ? `, ${r.problems} to fix first` : ''}.` };
+		const summary = `${r.listed} worth requesting${r.alreadyIndexed ? `, ${r.alreadyIndexed} already indexed` : ''}${r.problems ? `, ${r.problems} to fix first` : ''}`;
+		if (r.stopped) return fail(503, { error: `Google stopped answering part-way: ${r.stopped} ${r.unknown ? `${r.unknown} page${r.unknown === 1 ? ' was' : 's were'} left out because Google could not be asked about ${r.unknown === 1 ? 'it' : 'them'}. ` : ''}So far: ${summary}.` });
+		return { ok: `Asked Google about ${r.asked} page${r.asked === 1 ? '' : 's'}: ${summary}.` };
 	},
 	/** You pressed Request indexing in Search Console for these: record it, so the re-checks and the results table follow it. */
 	requested: async ({ params, request }) => {

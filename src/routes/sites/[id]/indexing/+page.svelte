@@ -41,10 +41,10 @@
 		if (!data.summary.checked) return null;
 		const lost = evCount('bad');
 		const detail = lost ? `${lost} of the last ${data.events.length} recorded changes were losses: see What changed.` : '';
-		if (!c.not_indexed && !c.unknown) return { tone: 'good' as const, text: `All ${data.summary.checked} inspected pages are indexed.`, detail };
+		if (!c.not_indexed && !c.unknown) return { tone: 'good' as const, text: `All ${data.summary.checked} pages checked in the last 30 days are indexed.`, detail };
 		if (!c.not_indexed) return { tone: 'info' as const, text: `No inspected page is known to be missing; Google gave no answer for ${c.unknown}.`, detail };
 		const why = data.summary.reasons[0]?.reason;
-		return { tone: 'warn' as const, text: `${c.not_indexed} of ${data.summary.checked} inspected pages are not on Google${why ? `; most often “${why}”` : ''}.`, detail };
+		return { tone: 'warn' as const, text: `${c.not_indexed} of ${data.summary.checked} pages checked in the last 30 days are not on Google${why ? `; most often “${why}”` : ''}.`, detail };
 	});
 	const problemCount = $derived(Object.entries(data.classes.counts).filter(([k]) => k !== 'healthy').reduce((a, [, n]) => a + n, 0));
 </script>

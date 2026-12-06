@@ -1,4 +1,5 @@
 import { clientForSite } from './clients';
+import { inProperty } from '../property';
 import { db } from './db';
 import { GoogleApiError, type InspectionResult } from './google';
 import { diffInspection, indexState, type Inspected } from '../indexing';
@@ -44,7 +45,7 @@ export interface StoredInspection { url: string; at: number; r: InspectionResult
  * never reused as an answer. When Google says the daily quota is used up (429) or refuses the account (401/403), the rest of the
  * list is not sent: each further call would fail the same way, and a 20-URL list would wait on all of them.
  */
-export async function inspectUrls(siteId: number, urls: string[], force: boolean): Promise<{ live: number; cached: number; failed: number; skipped: number; stopped: string | null; outcomes: InspectOutcome[] }> {
+export async function inspectUrls(siteId: number, urls: string[], force: boolean): Promise<{ live: number; cached: number; failed: number; skipped: number; outside: number; stopped: string | null; outcomes: InspectOutcome[] }> {
 	const { client, site } = clientForSite(siteId);
 	const d = db();
 	const get = d.prepare('SELECT fetched_at, result FROM url_inspections WHERE site_id = ? AND url = ?');
@@ -54,7 +55,10 @@ export async function inspectUrls(siteId: number, urls: string[], force: boolean
 	let failed = 0;
 	let stopped: string | null = null;
 	const outcomes: InspectOutcome[] = [];
-	const queue = [...new Set(urls)].slice(0, MAX_INSPECT_URLS);
+	// Google answers a URL outside the property with a 403 that reads like lost access and would stop the whole list: never send one.
+	const unique = [...new Set(urls)].slice(0, MAX_INSPECT_URLS);
+	const queue = unique.filter((u) => inProperty(u, site.site_url));
+	const outside = unique.length - queue.length;
 	const worker = async () => {
 		// Check before taking the next URL, so one left after a stop is counted as not sent.
 		for (let u = stopped ? undefined : queue.shift(); u; u = stopped ? undefined : queue.shift()) {
@@ -80,7 +84,7 @@ export async function inspectUrls(siteId: number, urls: string[], force: boolean
 		}
 	};
 	await Promise.all([worker(), worker(), worker()]);
-	return { live, cached, failed, skipped: queue.length, stopped, outcomes };
+	return { live, cached, failed, skipped: queue.length, outside, stopped, outcomes };
 }
 
 export function storedInspection(siteId: number, url: string): StoredInspection | null {

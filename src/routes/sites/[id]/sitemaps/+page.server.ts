@@ -45,7 +45,9 @@ export const actions: Actions = {
 		if (!site) return fail(404, { error: 'Unknown site.' });
 		const hosts = await runRobotsCheck(site.id);
 		audit('robots.checked', { siteId: site.id, detail: hosts.map((h) => `${h.origin} ${h.state}`).join(', ') });
-		return { ok: `Read robots.txt on ${hosts.length} host${hosts.length === 1 ? '' : 's'}.` };
+		const failed = hosts.filter((h) => h.state === 'error');
+		if (hosts.length && failed.length === hosts.length) return fail(502, { error: `Could not read robots.txt on ${hosts.length === 1 ? 'the host' : `any of the ${hosts.length} hosts`}: ${failed[0].error ?? `HTTP ${failed[0].status}`}.` });
+		return { ok: `Read robots.txt on ${hosts.length - failed.length} host${hosts.length - failed.length === 1 ? '' : 's'}${failed.length ? `; ${failed.length} could not be read (${failed[0].error ?? `HTTP ${failed[0].status}`})` : ''}.` };
 	},
 	/** Fetch the sitemap like a crawler and compare it with what Google last reported. Read-only, so allowed in READ_ONLY mode. */
 	check: async ({ params, request }) => {

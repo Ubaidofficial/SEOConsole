@@ -3,6 +3,7 @@ import { env } from './config';
 import { displayName, type SiteRow } from './clients';
 import { inspectUrls, storedInspection } from './inspect';
 import { neverShownUrls } from './sitemapcov';
+import { normalizeUrl } from '../analytics';
 import { cleanUrls, recordManualRequests, submissionStatus, type SubmissionRow } from './submission';
 import { flatten } from './indexmon';
 import { indexState } from '../indexing';
@@ -105,6 +106,9 @@ export function judge(c: Candidate, stored: ReturnType<typeof storedInspection>,
 	else if (ix.indexingState && /^BLOCKED/.test(ix.indexingState)) problem = 'It carries a noindex (meta tag or header). Remove that first.';
 	else if (ix.pageFetchState && !['SUCCESSFUL', 'PAGE_FETCH_STATE_UNSPECIFIED'].includes(ix.pageFetchState)) problem = `Google cannot fetch it (${ix.pageFetchState.toLowerCase().replace(/_/g, ' ')}). Fix the page or its status first.`;
 	else if (ix.googleCanonical && ix.userCanonical && ix.googleCanonical.replace(/\/+$/, '') !== ix.userCanonical.replace(/\/+$/, '')) problem = `Google chose another page as the canonical (${ix.googleCanonical}), so asking for this address will not index it.`;
+	// "Alternate page with proper canonical tag": the page itself names another URL as the canonical, and Google agrees. It will
+	// never be indexed under this address, by design.
+	else if ((ix.googleCanonical ?? ix.userCanonical) && normalizeUrl((ix.googleCanonical ?? ix.userCanonical)!) !== normalizeUrl(c.url)) problem = `It names another page as its canonical (${ix.googleCanonical ?? ix.userCanonical}), so Google indexes that one instead. Request that address if it needs it.`;
 	if (problem) return { ...base, keep: false, problem, reason: problem };
 	if (state === 'indexed') {
 		const crawl = ix.lastCrawlTime?.slice(0, 10);
@@ -131,6 +135,10 @@ export interface BuildResult {
 	listed: number;
 	alreadyIndexed: number;
 	problems: number;
+	/** Google stopped answering (quota used up, access refused): the rest was not asked about, and nothing unknown was listed */
+	stopped?: string | null;
+	/** pages left out because Google could not be asked about them */
+	unknown?: number;
 }
 
 /**
@@ -173,14 +181,22 @@ export async function buildQueue(site: SiteRow, o: { now?: number; inspectCap?: 
 		const chunk = cands.slice(i, i + Math.min(10, Math.max(2, b.left - kept.length), cap - res.asked));
 		i += chunk.length;
 		try {
-			res.liveInspections += (await inspectUrls(site.id, chunk.map((c) => c.url), false)).live;
+			const ins = await inspectUrls(site.id, chunk.map((c) => c.url), false);
+			res.liveInspections += ins.live;
+			if (ins.stopped) res.stopped = ins.stopped;
 		} catch {
 			/* what is stored is still used below */
 		}
 		res.asked += chunk.length;
 		for (const c of chunk) {
 			if (kept.length >= b.left) break;
-			let v = judge(c, storedInspection(site.id, c.url), now);
+			const stored = storedInspection(site.id, c.url);
+			// Once Google stops answering, a page it was never asked about is not listed as "worth requesting": it may well be indexed.
+			if (res.stopped && (!stored || stored.r.error)) {
+				res.unknown = (res.unknown ?? 0) + 1;
+				continue;
+			}
+			let v = judge(c, stored, now);
 			if (v.keep && liveFetch) {
 				const lp = await liveProblem(site, c.url, liveFetch);
 				if (lp) {
@@ -192,6 +208,7 @@ export async function buildQueue(site: SiteRow, o: { now?: number; inspectCap?: 
 			else if (v.problem) problems.push({ c, v });
 			else res.alreadyIndexed++;
 		}
+		if (res.stopped) break; // every further chunk would fail the same way
 	}
 	const d = db();
 	const ins = d.prepare('INSERT OR REPLACE INTO index_requests (site_id, url, status, tier, reason, state, coverage, link, built_at, acted_at) VALUES (?,?,?,?,?,?,?,?,?,NULL)');

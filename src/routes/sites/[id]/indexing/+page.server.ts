@@ -5,8 +5,8 @@ import type { Actions, PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
 import { db } from '$lib/server/db';
 import { config } from '$lib/server/config';
-import { addWatch, indexHistory, indexSummary, monitorDue, recentEvents, removeWatch, watchList } from '$lib/server/indexmon';
-import { hostAllowed } from '$lib/server/onpage';
+import { addWatch, indexHistory, indexSummary, monitorDue, recentEvents, removeWatch, watchList, WATCH_MAX } from '$lib/server/indexmon';
+import { inProperty } from '$lib/property';
 import { sitemapCoverage, syncSitemapUrls } from '$lib/server/sitemapcov';
 import { linksFor } from '$lib/server/links';
 import { urlClassesReport } from '$lib/server/insights';
@@ -47,10 +47,12 @@ export const actions: Actions = {
 	watchAdd: async ({ params, request }) => {
 		const site = getSite(Number(params.id))!;
 		const all = String((await request.formData()).get('urls') ?? '').split(/\s+/).filter((u) => /^https?:\/\/\S+$/.test(u));
-		const urls = all.filter((u) => hostAllowed(u, site.site_url));
-		if (!urls.length) return fail(400, { error: 'Paste full URLs that belong to this site, one per line.' });
-		addWatch(site.id, urls);
-		return { ok: `Watching ${urls.length} URL${urls.length === 1 ? '' : 's'}; they are checked before anything else.${urls.length < all.length ? ` ${all.length - urls.length} skipped: not on this site.` : ''}` };
+		// Inside the property exactly (its scheme, host and path for a URL-prefix property): Google refuses to inspect anything else.
+		const urls = all.filter((u) => inProperty(u, site.site_url));
+		if (!urls.length) return fail(400, { error: `Paste full URLs inside the property ${site.site_url}, one per line.` });
+		const n = addWatch(site.id, urls);
+		const notes = [urls.length < all.length && `${all.length - urls.length} skipped: outside the property ${site.site_url}`, n < urls.length && `${urls.length - n} more not added: at most ${WATCH_MAX} at a time`].filter(Boolean);
+		return { ok: `Watching ${n} URL${n === 1 ? '' : 's'}; they are checked before anything else.${notes.length ? ' ' + notes.join('; ') + '.' : ''}` };
 	},
 	watchRemove: async ({ params, request }) => {
 		removeWatch(Number(params.id), String((await request.formData()).get('url') ?? ''));
