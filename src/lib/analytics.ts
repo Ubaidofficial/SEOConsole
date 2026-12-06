@@ -133,8 +133,13 @@ export function isOperatorQuery(q: string): boolean {
  * Search Console has started reporting such strings; a click-through rate judged against the site's curve means nothing for them.
  */
 export const PROMPT_WORDS = 10;
+/**
+ * Characters no keyboard or phone autocorrect produces but AI writing tools emit: the non-breaking hyphen (U+2011) and the narrow
+ * no-break space (U+202F). A query carrying one was written by a model (an AI assistant's own search), however short it is.
+ */
+const MACHINE_TYPED = /[\u2011\u202F]/;
 export function isPromptLike(q: string): boolean {
-	return q.trim().split(/\s+/).length >= PROMPT_WORDS;
+	return MACHINE_TYPED.test(q) || q.trim().split(/\s+/).length >= PROMPT_WORDS;
 }
 
 /**
