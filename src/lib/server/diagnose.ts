@@ -1,4 +1,5 @@
 import { db } from './db';
+import { splitDrops } from './inspect';
 import type { SiteRow } from './clients';
 import { addDays, addMonths } from './dates';
 import { brandTerms, pageTotals, periodFor, summary, topQueries } from './queries';
@@ -18,13 +19,18 @@ const join = <K extends 'query' | 'page'>(now: ({ clicks: number; impressions: n
 /** The oldest day of daily totals held for the site. */
 const firstDay = (siteId: number) => (db().prepare('SELECT MIN(date) d FROM site_daily WHERE site_id = ?').get(siteId) as { d: string | null }).d;
 
-/** Pages seen dropping out of Google's index between two days (null when the indexing monitor has never run for the site). */
-function deindexedBetween(siteId: number, start: string, end: string): number | null {
+/**
+ * Pages seen dropping out of Google's index between two days, split into those still out for no reason the page gave and those that
+ * left as asked (a 404, noindex or redirect), the way the to-do list and alerts judge them. Null when the monitor has never run.
+ */
+function deindexedBetween(siteId: number, start: string, end: string): { lost: number; asTold: number } | null {
 	const any = db().prepare('SELECT 1 FROM index_history WHERE site_id = ? LIMIT 1').get(siteId);
 	if (!any) return null;
 	const from = Date.parse(start + 'T00:00:00Z');
 	const to = Date.parse(end + 'T23:59:59Z');
-	return (db().prepare("SELECT COUNT(DISTINCT url) n FROM index_events WHERE site_id = ? AND kind = 'deindexed' AND at BETWEEN ? AND ?").get(siteId, from, to) as { n: number }).n;
+	const urls = (db().prepare("SELECT DISTINCT url FROM index_events WHERE site_id = ? AND kind = 'deindexed' AND at BETWEEN ? AND ?").all(siteId, from, to) as { url: string }[]).map((r) => r.url);
+	const d = splitDrops(siteId, urls);
+	return { lost: d.lost.length, asTold: d.asTold.length };
 }
 
 export interface SiteDiagnosis extends Diagnosis { site: number; days: number; period: { start: string; end: string; prevStart: string; prevEnd: string }; note: string | null }
@@ -32,6 +38,7 @@ export interface SiteDiagnosis extends Diagnosis { site: number; days: number; p
 /** The drop diagnosis for one site over `days` against the equally long period before it, from stored data only (no calls to Google). */
 export function diagnoseSite(site: SiteRow, days = 28): SiteDiagnosis {
 	const p = periodFor(site, days);
+	const drops = deindexedBetween(site.id, p.start, p.end);
 	const cmp = comparability(site, p);
 	const terms = brandTerms(site);
 	const totals = { now: summary(site.id, p.start, p.end), prev: summary(site.id, p.prevStart, p.prevEnd) };
@@ -45,7 +52,8 @@ export function diagnoseSite(site: SiteRow, days = 28): SiteDiagnosis {
 		totals, queries, pages, yearAgo,
 		updates: updates.map((u) => ({ name: u.name, begin: u.begin, end: u.end })),
 		windowEnd: p.end, comparable: cmp.comparable,
-		deindexed: deindexedBetween(site.id, p.start, p.end),
+		deindexed: drops?.lost ?? null,
+		deindexedAsTold: drops?.asTold ?? 0,
 		isBrand: (q) => isBranded(q, terms)
 	});
 	return { ...d, site: site.id, days, period: { start: p.start, end: p.end, prevStart: p.prevStart, prevEnd: p.prevEnd }, note: cmp.reason };
