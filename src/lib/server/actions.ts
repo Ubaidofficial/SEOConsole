@@ -36,6 +36,8 @@ type Site = SiteRow;
 const r0 = (n: number) => Math.round(n);
 /** Whole number with thousands separators, for the sentences shown to people (chips already do this; the text must match). */
 const n0 = (n: number) => Math.round(n).toLocaleString('en-US');
+/** "1 click", "2 clicks": a count with its noun, singular for exactly one. */
+const nClicks = (n: number, noun = 'clicks') => `${n0(n)} ${Math.round(n) === 1 ? noun.replace(/s$/, '') : noun}`;
 const pathOf = (u: string) => {
 	try {
 		const x = new URL(u);
@@ -179,7 +181,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	for (const u of robotsBlocked) blocked.add(u); // still excluded from "dropped" and "not indexed" below
 	if (blockedWithClicks.length) {
 		const impact = blockedWithClicks.reduce((a, u) => a + clicksOf(u), 0);
-		add({ key: `blocked:${keyHash(blockedWithClicks)}`, type: 'blocked', title: `${blockedWithClicks.length} page${blockedWithClicks.length === 1 ? '' : 's'} that earn clicks are blocked from indexing`, why: `robots.txt, a noindex tag or an HTTP header tells Google not to index them, yet they earned up to ${n0(impact)} clicks in a recent ${days}-day period (the higher of the last two). Those clicks will go.`, how: 'If these pages should rank, remove the robots.txt rule or the noindex tag and request indexing. If the block is intentional, take them out of your sitemap and internal links.', impact, confidence: 'high', effort: 'low', blocking: true, href: `${base}/indexing`, evidence: blockedWithClicks.slice(0, 5).map((u) => `${pathOf(u)} (${n0(clicksOf(u))} clicks)`) });
+		add({ key: `blocked:${keyHash(blockedWithClicks)}`, type: 'blocked', title: `${blockedWithClicks.length} page${blockedWithClicks.length === 1 ? '' : 's'} that earn clicks are blocked from indexing`, why: `robots.txt, a noindex tag or an HTTP header tells Google not to index them, yet they earned up to ${n0(impact)} clicks in a recent ${days}-day period (the higher of the last two). Those clicks will go.`, how: 'If these pages should rank, remove the robots.txt rule or the noindex tag and request indexing. If the block is intentional, take them out of your sitemap and internal links.', impact, confidence: 'high', effort: 'low', blocking: true, href: `${base}/indexing`, evidence: blockedWithClicks.slice(0, 5).map((u) => `${pathOf(u)} (${nClicks(clicksOf(u))})`) });
 	}
 
 	// ── 3. pages Google dropped from its index ────────────────────────────────
@@ -192,7 +194,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	const dropped = droppedAll.filter((u) => clicksOf(u) > 0 && !blocked.has(u) && !cameBack.has(u) && !asTold.has(u)).sort((a, b) => clicksOf(b) - clicksOf(a));
 	if (dropped.length) {
 		const impact = dropped.reduce((a, u) => a + clicksOf(u), 0);
-		add({ key: `deindexed:${keyHash(dropped)}`, type: 'deindexed', title: `Google dropped ${dropped.length} page${dropped.length === 1 ? '' : 's'} from its index`, why: `The indexing monitor saw ${dropped.length === 1 ? 'it' : 'them'} go from indexed to not indexed in the last two weeks; ${dropped.length === 1 ? 'it' : 'they'} earned ${n0(impact)} clicks.`, how: 'Inspect each URL and read Google\'s reason (crawled but not indexed, duplicate, soft 404, blocked). Fix the cause (content, canonical, server errors), then request indexing.', impact, confidence: 'high', effort: 'medium', blocking: blocks(impact), href: `${base}/indexing`, evidence: dropped.slice(0, 5).map((u) => `${pathOf(u)} (${n0(clicksOf(u))} clicks)`) });
+		add({ key: `deindexed:${keyHash(dropped)}`, type: 'deindexed', title: `Google dropped ${dropped.length} page${dropped.length === 1 ? '' : 's'} from its index`, why: `The indexing monitor saw ${dropped.length === 1 ? 'it' : 'them'} go from indexed to not indexed in the last two weeks; ${dropped.length === 1 ? 'it' : 'they'} earned ${n0(impact)} clicks.`, how: 'Inspect each URL and read Google\'s reason (crawled but not indexed, duplicate, soft 404, blocked). Fix the cause (content, canonical, server errors), then request indexing.', impact, confidence: 'high', effort: 'medium', blocking: blocks(impact), href: `${base}/indexing`, evidence: dropped.slice(0, 5).map((u) => `${pathOf(u)} (${nClicks(clicksOf(u))})`) });
 	}
 
 	// ── 4. the site as a whole ────────────────────────────────────────────────
@@ -226,7 +228,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	const notIdx = u.rows.filter((x) => x.cls === 'not-indexed' && !blocked.has(x.page) && !dropped.includes(x.page) && x.clicks + x.prevClicks > 0).sort((a, b) => b.prevClicks + b.clicks - (a.prevClicks + a.clicks));
 	if (notIdx.length) {
 		const impact = notIdx.reduce((a, x) => a + Math.max(x.clicks, x.prevClicks), 0);
-		add({ key: `not-indexed:${keyHash(notIdx.map((x) => x.page))}`, type: 'not-indexed', title: `${notIdx.length} page${notIdx.length === 1 ? '' : 's'} with traffic ${notIdx.length === 1 ? 'is' : 'are'} not in Google's index`, why: 'Google reports them as not indexed, yet Search Console still shows them earning clicks, so they are at risk.', how: 'Read Google\'s stated reason on the Indexing tab and fix it (thin or duplicate content, canonical pointing elsewhere, server error); then request indexing.', impact, confidence: 'medium', effort: 'medium', blocking: blocks(impact), href: `${base}/indexing`, evidence: notIdx.slice(0, 5).map((x) => `${pathOf(x.page)} (${n0(Math.max(x.clicks, x.prevClicks))} clicks)`) });
+		add({ key: `not-indexed:${keyHash(notIdx.map((x) => x.page))}`, type: 'not-indexed', title: `${notIdx.length} page${notIdx.length === 1 ? '' : 's'} with traffic ${notIdx.length === 1 ? 'is' : 'are'} not in Google's index`, why: 'Google reports them as not indexed, yet Search Console still shows them earning clicks, so they are at risk.', how: 'Read Google\'s stated reason on the Indexing tab and fix it (thin or duplicate content, canonical pointing elsewhere, server error); then request indexing.', impact, confidence: 'medium', effort: 'medium', blocking: blocks(impact), href: `${base}/indexing`, evidence: notIdx.slice(0, 5).map((x) => `${pathOf(x.page)} (${nClicks(Math.max(x.clicks, x.prevClicks))})`) });
 	}
 
 	// ── 5b. pages that are down, noindex or "temporarily unavailable" right now ──
@@ -263,7 +265,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	const checks = new Map(storedChecks(id).map((c) => [c.url, c]));
 	// Only "pages close in position": where one page already dominates, the Cannibalization tab calls it settled, so it is no task here.
 	for (const g of computeCannibalization(nonBrandQp, curve, { minQueryImpressions: Math.max(20, r0(scale * 40)) }).filter((x) => x.severity === 'high').slice(0, 8)) {
-		add({ key: `cannibal:${g.query}`, type: 'cannibalization', title: `${g.pages.length} pages compete for “${g.query}”`, why: `They split ${n0(g.totalImpressions)} impressions between them (positions ${g.pages.map((x) => x.position.toFixed(1)).join(', ')}), and one page at the best position would earn about ${n0(g.potentialClicks)} more clicks.`, how: `Keep ${pathOf(g.winner)} as the winner. Merge or sharply differentiate the others, point internal links and the anchor text at the winner, and 301 or canonical the weakest.`, impact: g.potentialClicks, confidence: 'medium', effort: 'medium', blocking: false, href: `${base}/cannibalization`, evidence: g.pages.slice(0, 4).map((x) => `${pathOf(x.page)} (pos ${x.position.toFixed(1)}, ${n0(x.clicks)} clicks)`) });
+		add({ key: `cannibal:${g.query}`, type: 'cannibalization', title: `${g.pages.length} pages compete for “${g.query}”`, why: `They split ${n0(g.totalImpressions)} impressions between them (positions ${g.pages.map((x) => x.position.toFixed(1)).join(', ')}), and one page at the best position would earn about ${n0(g.potentialClicks)} more clicks.`, how: `Keep ${pathOf(g.winner)} as the winner. Merge or sharply differentiate the others, point internal links and the anchor text at the winner, and 301 or canonical the weakest.`, impact: g.potentialClicks, confidence: 'medium', effort: 'medium', blocking: false, href: `${base}/cannibalization`, evidence: g.pages.slice(0, 4).map((x) => `${pathOf(x.page)} (pos ${x.position.toFixed(1)}, ${nClicks(x.clicks)})`) });
 	}
 	for (const r of computeCtrGaps(nonBrandQp, curve, { minImpressions: Math.max(50, r0(scale * 90)), limit: 8 })) {
 		const c = checks.get(r.page);
@@ -312,7 +314,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 			add({ key: 'hidden:bing-gaps', type: 'bing', title: `${h.bingGaps.length} search${h.bingGaps.length === 1 ? '' : 'es'} where Bing ranks you in the top five and Google does not`, why: `Bing already judges the page relevant for ${h.bingGaps.length === 1 ? 'it' : 'them'}. Google ranks the same ${h.bingGaps.length === 1 ? 'search' : 'searches'} at position 11 or lower, or shows you nowhere${g > 0 ? `; reaching position 5 on the ones Google shows would be worth about ${n0(g)} clicks` : ''}.`, how: 'The content is probably right for the topic; what Google lacks is authority or a clearer match. Add internal and external links to the page, put the search in its headings, and check in URL Inspection that Google has indexed it.', impact: g > 0 ? g : null, confidence: 'low', effort: 'medium', blocking: false, href: `${base}/bing`, evidence: top(h.bingGaps, (x) => `${q(x.query)} (Bing ${x.bingPosition.toFixed(1)}, Google ${x.googlePosition == null ? 'not shown' : x.googlePosition.toFixed(1)})`) });
 		}
 		if (h.notInBing.length >= 3) {
-			add({ key: 'hidden:not-in-bing', type: 'bing', title: `${h.notInBing.length} pages that earn Google clicks show nothing in Bing`, why: `Bing lists no impressions for them, so they are probably not indexed there. Bing sends a smaller share of visits than Google, but it is free traffic and a second source of data.`, how: 'Send the URLs with IndexNow (the IndexNow tab) or submit them in Bing Webmaster Tools, and check your sitemap is submitted to Bing as well.', impact: null, confidence: 'low', effort: 'low', blocking: false, href: `${base}/indexnow`, evidence: top(h.notInBing, (x) => `${pathOf(x.page)} (${n0(x.clicks)} Google clicks)`) });
+			add({ key: 'hidden:not-in-bing', type: 'bing', title: `${h.notInBing.length} pages that earn Google clicks show nothing in Bing`, why: `Bing lists no impressions for them, so they are probably not indexed there. Bing sends a smaller share of visits than Google, but it is free traffic and a second source of data.`, how: 'Send the URLs with IndexNow (the IndexNow tab) or submit them in Bing Webmaster Tools, and check your sitemap is submitted to Bing as well.', impact: null, confidence: 'low', effort: 'low', blocking: false, href: `${base}/indexnow`, evidence: top(h.notInBing, (x) => `${pathOf(x.page)} (${nClicks(x.clicks, 'Google clicks')})`) });
 		}
 		const devSum = sum(h.device.map((x) => x.gain));
 		if (h.device.length && devSum >= 3) {
@@ -337,7 +339,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 		const lr = linkReport(site, days);
 		for (const g of groupByTarget(lr.suggestions).slice(0, 3)) {
 			const top = g.rows[0];
-			add({ key: `links:${normalizeUrl(g.target)}`, type: 'internal-link', title: `Link to ${pathOf(g.target)} from ${g.rows.length} page${g.rows.length === 1 ? '' : 's'} that already mention its searches`, why: `It ranks ${top.position.toFixed(1)} for “${top.query}”, and reaching position 3 would be worth about ${n0(g.prize)} more clicks on your own CTR curve. ${g.rows.length === 1 ? 'A crawled page mentions' : `${g.rows.length} crawled pages mention`} it in their text but do not link to it. A link is one push, not a guarantee of the prize.`, how: 'Turn the words shown into a link to the page, in the sentence where they already appear. The Internal links tab has each sentence and a copy button.', impact: g.prize, confidence: 'low', effort: 'low', blocking: false, href: `${base}/links`, evidence: g.rows.slice(0, 5).map((r) => `${pathOf(r.source)}: “${r.anchor}”`) });
+			add({ key: `links:${normalizeUrl(g.target)}`, type: 'internal-link', title: `Link to ${pathOf(g.target)} from ${g.rows.length} page${g.rows.length === 1 ? ' that already mentions' : 's that already mention'} its searches`, why: `It ranks ${top.position.toFixed(1)} for “${top.query}”, and reaching position 3 would be worth about ${n0(g.prize)} more clicks on your own CTR curve. ${g.rows.length === 1 ? 'A crawled page mentions it in its text but does not link to it.' : `${g.rows.length} crawled pages mention it in their text but do not link to it.`} A link is one push, not a guarantee of the prize.`, how: 'Turn the words shown into a link to the page, in the sentence where they already appear. The Internal links tab has each sentence and a copy button.', impact: g.prize, confidence: 'low', effort: 'low', blocking: false, href: `${base}/links`, evidence: g.rows.slice(0, 5).map((r) => `${pathOf(r.source)}: “${r.anchor}”`) });
 		}
 	} catch {
 		/* no crawl yet */
@@ -398,19 +400,19 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	}
 
 	// ── 7. hygiene found by the on-page check, sitemaps and field data ───────
-	const issueHow: Record<string, [string, string, 'low' | 'medium']> = {
-		'no-title': ['have no <title>', 'Add a unique, descriptive title that leads with the main query.', 'medium'],
-		'no-description': ['have no meta description', 'Write a description that sells the click; Google will write its own otherwise.', 'low'],
-		'no-h1': ['have no <h1>', 'Add one H1 stating the page topic in the words searchers use.', 'low'],
-		'top-query-missing': ['do not mention their top query in the title or H1', 'Work the query people already find the page with into the title and H1 naturally.', 'medium'],
-		'canonical-elsewhere': ['declare a different page as canonical', 'Check that is intended; if not, point the canonical at the page itself.', 'medium'],
-		'no-viewport': ['have no viewport meta tag', 'Add <meta name="viewport" content="width=device-width, initial-scale=1"> to the <head> of the template.', 'low'],
-		'bad-jsonld': ['have structured data that is not valid JSON', 'Fix the JSON syntax (a trailing comma or an unescaped quote is the usual cause) and check it with Google\'s Rich Results Test.', 'medium']
+	const issueHow: Record<string, [string, string, 'low' | 'medium', string]> = {
+		'no-title': ['have no <title>', 'Add a unique, descriptive title that leads with the main query.', 'medium', 'has no <title>'],
+		'no-description': ['have no meta description', 'Write a description that sells the click; Google will write its own otherwise.', 'low', 'has no meta description'],
+		'no-h1': ['have no <h1>', 'Add one H1 stating the page topic in the words searchers use.', 'low', 'has no <h1>'],
+		'top-query-missing': ['do not mention their top query in the title or H1', 'Work the query people already find the page with into the title and H1 naturally.', 'medium', 'does not mention its top query in the title or H1'],
+		'canonical-elsewhere': ['declare a different page as canonical', 'Check that is intended; if not, point the canonical at the page itself.', 'medium', 'declares a different page as canonical'],
+		'no-viewport': ['have no viewport meta tag', 'Add <meta name="viewport" content="width=device-width, initial-scale=1"> to the <head> of the template.', 'low', 'has no viewport meta tag'],
+		'bad-jsonld': ['have structured data that is not valid JSON', 'Fix the JSON syntax (a trailing comma or an unescaped quote is the usual cause) and check it with Google\'s Rich Results Test.', 'medium', 'has structured data that is not valid JSON']
 	};
-	for (const [issue, [phrase, how, conf]] of Object.entries(issueHow)) {
+	for (const [issue, [phrases, how, conf, phrase1]] of Object.entries(issueHow)) {
 		const pages = [...checks.values()].filter((c) => (c.issues ?? []).some((i) => i.id === issue)).sort((a, b) => clicksOf(b.url) - clicksOf(a.url));
 		if (!pages.length) continue;
-		add({ key: `onpage:${issue}`, type: 'onpage', title: `${pages.length} checked page${pages.length === 1 ? '' : 's'} ${phrase}`, why: `Found by the on-page check; biggest first by clicks.${pages.length >= 3 ? '' : ' Run the check on more pages to see the full picture.'}`, how, impact: null, confidence: conf, effort: 'low', blocking: false, href: `${base}/onpage`, evidence: pages.slice(0, 5).map((c) => `${pathOf(c.url)} (${n0(clicksOf(c.url))} clicks)`) });
+		add({ key: `onpage:${issue}`, type: 'onpage', title: `${pages.length} checked page${pages.length === 1 ? ` ${phrase1}` : `s ${phrases}`}`, why: `Found by the on-page check; biggest first by clicks.${pages.length >= 3 ? '' : ' Run the check on more pages to see the full picture.'}`, how, impact: null, confidence: conf, effort: 'low', blocking: false, href: `${base}/onpage`, evidence: pages.slice(0, 5).map((c) => `${pathOf(c.url)} (${nClicks(clicksOf(c.url))})`) });
 	}
 	try {
 		const cov = sitemapCoverage(site);
@@ -418,7 +420,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 			add({ key: 'sitemap:never-shown', type: 'sitemap', title: `${cov.neverShown.count} sitemap URLs have never been shown in Search`, why: `No impression in ${cov.window.days} days in the stored query data (${cov.shown} of ${cov.totalUrls} sitemap URLs were shown${cov.neverShown.tooNew ? `; ${cov.neverShown.tooNew} more not shown yet are too new to judge` : ''}). That data leaves out anonymised queries and very rare ones, so a page that is only ever shown for those can appear here wrongly. Either Google has not indexed them or it indexed them and found nothing worth showing.`, how: 'The indexing monitor checks these first. Fix the not-indexed ones (noindex, canonical, thin or duplicate content), link to the rest from strong pages, and remove from the sitemap anything that should not rank.', impact: null, confidence: 'low', effort: 'medium', blocking: false, href: `${base}/indexing`, evidence: cov.neverShown.sample.slice(0, 5).map((s) => `${pathOf(s.url)} (${s.index})`) });
 		}
 		if (cov.synced && cov.notInSitemap.count >= 3) {
-			add({ key: 'sitemap:missing', type: 'sitemap', title: `${cov.notInSitemap.count} pages that earn clicks are missing from your sitemaps`, why: `They earned ${n0(cov.notInSitemap.clicks)} clicks but no submitted sitemap lists them (some may be parameter variants).`, how: 'Add the real pages to the sitemap so Google keeps rediscovering them; ignore parameter or duplicate variants.', impact: null, confidence: 'low', effort: 'low', blocking: false, href: `${base}/indexing`, evidence: cov.notInSitemap.sample.slice(0, 5).map((s) => `${pathOf(s.url)} (${n0(s.clicks)} clicks)`) });
+			add({ key: 'sitemap:missing', type: 'sitemap', title: `${cov.notInSitemap.count} pages that earn clicks are missing from your sitemaps`, why: `They earned ${n0(cov.notInSitemap.clicks)} clicks but no submitted sitemap lists them (some may be parameter variants).`, how: 'Add the real pages to the sitemap so Google keeps rediscovering them; ignore parameter or duplicate variants.', impact: null, confidence: 'low', effort: 'low', blocking: false, href: `${base}/indexing`, evidence: cov.notInSitemap.sample.slice(0, 5).map((s) => `${pathOf(s.url)} (${nClicks(s.clicks)})`) });
 		}
 	} catch {
 		/* no sitemap data */
@@ -430,7 +432,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 			const clicksByPage = new Map<string, number>();
 			for (const u of new Set([...nowPages.keys(), ...prevPages.keys()])) clicksByPage.set(normalizeUrl(u), clicksOf(u));
 			for (const f of auditFindings(snap, clicksByPage).slice(0, 6)) {
-				add({ key: `audit:${f.issueType}:${keyHash(f.pages.map((p) => p.url))}`, type: 'audit', title: `OpenSEO audit: ${f.title} on ${f.pages.length} page${f.pages.length === 1 ? ' that earns' : 's that earn'} clicks`, why: `OpenSEO's latest site audit rates it ${f.severity}${f.total > f.pages.length ? ` (${n0(f.total)} pages in all)` : ''}; these pages earned up to ${n0(f.clicks)} clicks in a recent ${days}-day period, so they are the ones to fix first.`, how: f.howToFix ?? 'Open the audit in OpenSEO for the details of each page.', impact: null, confidence: f.severity === 'critical' ? 'high' : 'medium', effort: 'low', blocking: false, href: `${base}/onpage#openseo`, evidence: f.pages.slice(0, 5).map((p) => `${pathOf(p.url)} (${n0(p.clicks)} clicks)`) });
+				add({ key: `audit:${f.issueType}:${keyHash(f.pages.map((p) => p.url))}`, type: 'audit', title: `OpenSEO audit: ${f.title} on ${f.pages.length} page${f.pages.length === 1 ? ' that earns' : 's that earn'} clicks`, why: `OpenSEO's latest site audit rates it ${f.severity}${f.total > f.pages.length ? ` (${n0(f.total)} pages in all)` : ''}; these pages earned up to ${n0(f.clicks)} clicks in a recent ${days}-day period, so they are the ones to fix first.`, how: f.howToFix ?? 'Open the audit in OpenSEO for the details of each page.', impact: null, confidence: f.severity === 'critical' ? 'high' : 'medium', effort: 'low', blocking: false, href: `${base}/onpage#openseo`, evidence: f.pages.slice(0, 5).map((p) => `${pathOf(p.url)} (${nClicks(p.clicks)})`) });
 			}
 		}
 	} catch {
