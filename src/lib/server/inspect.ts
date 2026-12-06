@@ -39,13 +39,13 @@ export function backInIndex(siteId: number, urls: string[]): Set<string> {
 }
 
 /**
- * Of these URLs, the ones whose newest stored answer says Google dropped them because the page itself told it to: a 404 or 410, or a
- * noindex tag or header. Leaving the index is then what was asked for (a deleted or retired page), not an unexplained loss; whether
+ * Of these URLs, the ones whose newest stored answer says Google dropped them because the page itself told it to: a 404 or 410, a
+ * noindex tag or header, or a redirect to another page. Leaving the index is then what was asked for (a deleted or retired page), not an unexplained loss; whether
  * the page should still earn clicks is the "returns a 404" and "blocked from indexing" findings' business. Maps each to its reason.
  */
-export function droppedAsTold(siteId: number, urls: string[]): Map<string, '404' | 'noindex'> {
+export function droppedAsTold(siteId: number, urls: string[]): Map<string, '404' | 'noindex' | 'redirect'> {
 	const get = db().prepare('SELECT result FROM url_inspections WHERE site_id = ? AND url = ?');
-	const out = new Map<string, '404' | 'noindex'>();
+	const out = new Map<string, '404' | 'noindex' | 'redirect'>();
 	for (const u of urls) {
 		const row = get.get(siteId, u) as { result: string } | undefined;
 		const f = row ? flatten(JSON.parse(row.result)) : null;
@@ -53,6 +53,9 @@ export function droppedAsTold(siteId: number, urls: string[]): Map<string, '404'
 		// A soft 404 is Google's judgement of a page that answers 200, not the page asking to go, so it stays an unexplained loss.
 		if (f.pageFetchState === 'NOT_FOUND' || /not found \(404\)/i.test(f.coverageState ?? '')) out.set(u, '404');
 		else if (f.indexingState === 'BLOCKED_BY_META_TAG' || f.indexingState === 'BLOCKED_BY_HTTP_HEADER' || /noindex/i.test(f.coverageState ?? '')) out.set(u, 'noindex');
+		// "Page with redirect": the address now sends visitors and Google on to another page, which is indexed in its place (a move, not a
+		// loss). A redirect that fails is a fetch error (REDIRECT_ERROR), not this, and stays a problem.
+		else if (/^page with redirect/i.test(f.coverageState ?? '') && f.pageFetchState !== 'REDIRECT_ERROR') out.set(u, 'redirect');
 	}
 	return out;
 }
