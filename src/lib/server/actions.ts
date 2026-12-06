@@ -45,7 +45,13 @@ const pathOf = (u: string) => {
 	}
 };
 const pct = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(0)}%`;
-const VERSION = 'b1';
+/**
+ * Part of every cache key: a new server start (each deploy) recomputes the findings, so a fixed rule never keeps serving what the old code
+ * found until the next sync or the next day.
+ */
+const VERSION = `b2:${Date.now()}`;
+/** A traffic finding is "blocking" only above this many clicks at stake, whatever share of a small site's clicks it is. */
+export const MIN_BLOCKING_CLICKS = 5;
 
 /** A URL Inspection or on-page check older than this no longer raises a "blocked" alarm on its own. */
 export const BLOCK_EVIDENCE_MAX_AGE_MS = 14 * 86_400_000;
@@ -83,6 +89,9 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	const prevPages = new Map(cmp.comparable ? pageTotals(id, p.prevStart, p.prevEnd).map((r) => [r.page, r]) : []);
 	const clicksOf = (u: string) => Math.max(nowPages.get(u)?.clicks ?? 0, prevPages.get(u)?.clicks ?? 0);
 	const share = (c: number) => (total > 0 ? c / total : 0);
+	// Listed before everything else only when it is a real share of the site's clicks AND more than a click or two: on a small site one click
+	// is already 2%, and a single job ad that earned 1 click is not what should top the list.
+	const blocks = (c: number) => c >= MIN_BLOCKING_CLICKS && share(c) >= 0.02;
 	const upd = updatesBetween(addDays(p.start, -7), p.end).filter((u) => u.kind === 'core' || u.kind === 'spam');
 
 	// ── 0. the data itself: if it has stopped arriving, everything below is old ──────────────────────────────
@@ -150,8 +159,17 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 			add({ key: `robots-error:${h.origin}`, type: 'robots', title: `robots.txt on ${h.origin.replace(/^https?:\/\//, '')} has failed ${h.failStreak} daily reads in a row`, why: `It answered ${h.status ? `HTTP ${h.status}` : 'nothing'} (${h.error ?? 'error'}). Google's documentation says a server error on robots.txt can make it stop crawling the whole host until the file answers again (verify the details there).`, how: 'Make /robots.txt answer 200 with the file, or 404 if you want no rules at all; never a 5xx or 429. Check the server, CDN and firewall rules for that path.', impact: null, confidence: 'medium', effort: 'low', blocking: true, href: `${base}/sitemaps#robots`, evidence: [] });
 		}
 		const since = Date.now() - CHANGE_REVIEW_DAYS * 86_400_000;
-		for (const c of robotsChanges(id, 5).filter((x) => x.at >= since)) {
-			add({ key: `robots-changed:${c.id}`, type: 'robots', title: `robots.txt changed on ${new Date(c.at).toISOString().slice(0, 10)} (${c.origin.replace(/^https?:\/\//, '')})`, why: c.afterState === 'missing' ? 'The file now answers “not found”, so every rule it had is gone and Googlebot may crawl everything.' : c.beforeState === 'missing' ? 'A robots.txt appeared where there was none.' : `${c.added.length} rule line${c.added.length === 1 ? '' : 's'} added and ${c.removed.length} removed. Nothing that earns clicks is blocked by it now (that would be a separate, blocking item), but check it was intended.`, how: 'Read the change on the Sitemaps tab. If it was not intended, restore the previous file (kept there) and find out what rewrote it (a deploy, a CMS plugin, a staging config).', impact: null, confidence: 'high', effort: 'low', blocking: false, href: `${base}/sitemaps#robots`, evidence: [...c.removed.map((l) => `− ${l}`), ...c.added.map((l) => `+ ${l}`)].slice(0, 6) });
+		// The same edit on the same day on several hosts (example.com and www.example.com usually serve one file) is one item naming them all.
+		const sameEdit = new Map<string, { c: ReturnType<typeof robotsChanges>[number]; hosts: string[] }>();
+		for (const c of robotsChanges(id, 10).filter((x) => x.at >= since).sort((a, b) => a.id - b.id)) {
+			const k = JSON.stringify([new Date(c.at).toISOString().slice(0, 10), c.beforeState, c.afterState, c.added, c.removed]);
+			const host = c.origin.replace(/^https?:\/\//, '');
+			const have = sameEdit.get(k);
+			if (have) have.hosts.push(host);
+			else sameEdit.set(k, { c, hosts: [host] });
+		}
+		for (const { c, hosts } of sameEdit.values()) {
+			add({ key: `robots-changed:${c.id}`, type: 'robots', title: `robots.txt changed on ${new Date(c.at).toISOString().slice(0, 10)} (${hosts.join(', ')})`, why: c.afterState === 'missing' ? 'The file now answers “not found”, so every rule it had is gone and Googlebot may crawl everything.' : c.beforeState === 'missing' ? 'A robots.txt appeared where there was none.' : `${c.added.length} rule line${c.added.length === 1 ? '' : 's'} added and ${c.removed.length} removed. Nothing that earns clicks is blocked by it now (that would be a separate, blocking item), but check it was intended.`, how: 'Read the change on the Sitemaps tab. If it was not intended, restore the previous file (kept there) and find out what rewrote it (a deploy, a CMS plugin, a staging config).', impact: null, confidence: 'high', effort: 'low', blocking: false, href: `${base}/sitemaps#robots`, evidence: [...c.removed.map((l) => `− ${l}`), ...c.added.map((l) => `+ ${l}`)].slice(0, 6) });
 		}
 	} catch {
 		/* a missing source must not stop the queue */
@@ -168,13 +186,13 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	const cutoff = Date.now() - 14 * 86_400_000;
 	const droppedAll = [...new Set(recentEvents(id, 300).filter((e) => e.kind === 'deindexed' && e.at >= cutoff).map((e) => e.url))];
 	const cameBack = backInIndex(id, droppedAll);
-	// A page that now returns a 404 or carries noindex left because it asked to: the "returns a 404" and "blocked" items name it if it
-	// still earns clicks, so it is not listed again here as a loss with no known cause.
+	// A page that now redirects, returns a 404 or carries noindex left because it asked to (a redirect's target is indexed in its place; the
+	// "returns a 404" and "blocked" items name the others if they still earn clicks), so it is not listed here as a loss with no known cause.
 	const asTold = droppedAsTold(id, droppedAll);
 	const dropped = droppedAll.filter((u) => clicksOf(u) > 0 && !blocked.has(u) && !cameBack.has(u) && !asTold.has(u)).sort((a, b) => clicksOf(b) - clicksOf(a));
 	if (dropped.length) {
 		const impact = dropped.reduce((a, u) => a + clicksOf(u), 0);
-		add({ key: `deindexed:${keyHash(dropped)}`, type: 'deindexed', title: `Google dropped ${dropped.length} page${dropped.length === 1 ? '' : 's'} from its index`, why: `The indexing monitor saw ${dropped.length === 1 ? 'it' : 'them'} go from indexed to not indexed in the last two weeks; ${dropped.length === 1 ? 'it' : 'they'} earned ${n0(impact)} clicks.`, how: 'Inspect each URL and read Google\'s reason (crawled but not indexed, duplicate, soft 404, blocked). Fix the cause (content, canonical, server errors), then request indexing.', impact, confidence: 'high', effort: 'medium', blocking: share(impact) >= 0.02, href: `${base}/indexing`, evidence: dropped.slice(0, 5).map((u) => `${pathOf(u)} (${n0(clicksOf(u))} clicks)`) });
+		add({ key: `deindexed:${keyHash(dropped)}`, type: 'deindexed', title: `Google dropped ${dropped.length} page${dropped.length === 1 ? '' : 's'} from its index`, why: `The indexing monitor saw ${dropped.length === 1 ? 'it' : 'them'} go from indexed to not indexed in the last two weeks; ${dropped.length === 1 ? 'it' : 'they'} earned ${n0(impact)} clicks.`, how: 'Inspect each URL and read Google\'s reason (crawled but not indexed, duplicate, soft 404, blocked). Fix the cause (content, canonical, server errors), then request indexing.', impact, confidence: 'high', effort: 'medium', blocking: blocks(impact), href: `${base}/indexing`, evidence: dropped.slice(0, 5).map((u) => `${pathOf(u)} (${n0(clicksOf(u))} clicks)`) });
 	}
 
 	// ── 4. the site as a whole ────────────────────────────────────────────────
@@ -208,7 +226,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	const notIdx = u.rows.filter((x) => x.cls === 'not-indexed' && !blocked.has(x.page) && !dropped.includes(x.page) && x.clicks + x.prevClicks > 0).sort((a, b) => b.prevClicks + b.clicks - (a.prevClicks + a.clicks));
 	if (notIdx.length) {
 		const impact = notIdx.reduce((a, x) => a + Math.max(x.clicks, x.prevClicks), 0);
-		add({ key: `not-indexed:${keyHash(notIdx.map((x) => x.page))}`, type: 'not-indexed', title: `${notIdx.length} page${notIdx.length === 1 ? '' : 's'} with traffic ${notIdx.length === 1 ? 'is' : 'are'} not in Google's index`, why: 'Google reports them as not indexed, yet Search Console still shows them earning clicks, so they are at risk.', how: 'Read Google\'s stated reason on the Indexing tab and fix it (thin or duplicate content, canonical pointing elsewhere, server error); then request indexing.', impact, confidence: 'medium', effort: 'medium', blocking: share(impact) >= 0.02, href: `${base}/indexing`, evidence: notIdx.slice(0, 5).map((x) => `${pathOf(x.page)} (${n0(Math.max(x.clicks, x.prevClicks))} clicks)`) });
+		add({ key: `not-indexed:${keyHash(notIdx.map((x) => x.page))}`, type: 'not-indexed', title: `${notIdx.length} page${notIdx.length === 1 ? '' : 's'} with traffic ${notIdx.length === 1 ? 'is' : 'are'} not in Google's index`, why: 'Google reports them as not indexed, yet Search Console still shows them earning clicks, so they are at risk.', how: 'Read Google\'s stated reason on the Indexing tab and fix it (thin or duplicate content, canonical pointing elsewhere, server error); then request indexing.', impact, confidence: 'medium', effort: 'medium', blocking: blocks(impact), href: `${base}/indexing`, evidence: notIdx.slice(0, 5).map((x) => `${pathOf(x.page)} (${n0(Math.max(x.clicks, x.prevClicks))} clicks)`) });
 	}
 
 	// ── 5b. pages that are down, noindex or "temporarily unavailable" right now ──

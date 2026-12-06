@@ -300,7 +300,7 @@ export function evaluateRule(rd: Reader, r: AlertRule, nowMs = Date.now()): Verd
 		// Pages back in the index since are not a loss any more; pages that now return a 404 or carry noindex went because they asked to.
 		const told = droppedAsTold(site.id, all.filter((u) => !back.has(u)));
 		const uniq = all.filter((u) => !back.has(u) && !told.has(u));
-		const asked = told.size ? ` (${told.size} more now return a 404 or carry noindex, so Google dropped them as told)` : '';
+		const asked = told.size ? ` (${told.size} more now redirect, return a 404 or carry noindex, so Google dropped them as told)` : '';
 		return uniq.length >= r.threshold ? { fire: true, title, detail: `${uniq.length} page${uniq.length === 1 ? '' : 's'} dropped out of Google’s index in the last ${r.windowDays} days: ${list(uniq.slice(0, 3), 'page')}${uniq.length > 3 ? '…' : ''}${asked}` } : no();
 	}
 
