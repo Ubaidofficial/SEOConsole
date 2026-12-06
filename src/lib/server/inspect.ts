@@ -67,6 +67,18 @@ export function droppedAsTold(siteId: number, urls: string[]): Map<string, '404'
 	return out;
 }
 
+/**
+ * Pages that left the index, split the way the to-do list and the alerts judge them: `lost` (still out, for no reason the page gave)
+ * and `asTold` (now a 404, noindex or redirect, so Google did what the page asked). Pages back in the index since count as neither.
+ */
+export function splitDrops(siteId: number, urls: Iterable<string>): { lost: string[]; asTold: string[] } {
+	const all = [...new Set(urls)];
+	const back = backInIndex(siteId, all);
+	const out = all.filter((u) => !back.has(u));
+	const told = droppedAsTold(siteId, out);
+	return { lost: out.filter((u) => !told.has(u)), asTold: out.filter((u) => told.has(u)) };
+}
+
 export interface StoredInspection { url: string; at: number; r: InspectionResult & { error?: string } }
 
 /**

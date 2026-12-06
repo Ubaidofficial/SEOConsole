@@ -1,3 +1,4 @@
+import { fmtCount } from '../format';
 import type { SiteRow } from './clients';
 import { brandTerms, fittedCurve, periodFor, queryPageRows, strikingQueries } from './queries';
 import { computeCtrGaps, computeStriking, isBranded, normalizeUrl } from '../analytics';
@@ -99,7 +100,7 @@ export function quickWins(site: SiteRow, days = 28, hidden: Map<string, 'done' |
 				key: 'sitemap', title: 'Add the pages that earn clicks to your sitemap', total: cov.notInSitemap.count, hidden: 0, tab: 'sitemaps',
 				why: 'These pages already get clicks but no submitted sitemap lists them. Some are parameter variants; the real pages should be listed so Google keeps rediscovering them.',
 				how: 'Add the real pages to the sitemap (most CMSs do it from a setting), with an honest <lastmod>, then read the sitemaps again.',
-				rows: cov.notInSitemap.sample.slice(0, TOP).map((x) => ({ label: pathOf(x.url), detail: `${x.clicks.toLocaleString('en-US')} clicks · ${x.impressions.toLocaleString('en-US')} impressions`, gain: null, href: x.url }))
+				rows: cov.notInSitemap.sample.slice(0, TOP).map((x) => ({ label: pathOf(x.url), detail: `${fmtCount(x.clicks, 'click')} · ${x.impressions.toLocaleString('en-US')} impressions`, gain: null, href: x.url }))
 			});
 		}
 	} catch {

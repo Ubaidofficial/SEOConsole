@@ -35,7 +35,7 @@ import { discoverSiteEvents } from './keyevents';
 import { parseScope } from '../experiments';
 import { isRealDate } from '../performance';
 import { parseTerms, pctChange, ctrOf } from '../analytics';
-import { days, daysArg, limit, r2, resolveSite, siteArg, type Site, type Tool } from './mcp-core';
+import { days, daysArg, limit, pctOut, r2, resolveSite, siteArg, type Site, type Tool } from './mcp-core';
 import { aiVisReport } from './aivis';
 import { diagnoseSite } from './diagnose';
 import { publishingFor } from './publishing';
@@ -90,8 +90,8 @@ const readTools: Tool[] = [
 					const cards = siteCards(n, { only: ids });
 					const t = portfolioTotals(cards);
 					return {
-						totals: { sites: t.sites, duplicatePropertiesCountedOnce: t.duplicates, clicks: t.now.clicks, impressions: t.now.impressions, clicksChange: t.comparable ? pctChange(t.now.clicks, t.prev.clicks) : null, previousPeriodStillDownloading: t.loading },
-						sites: cards.map((c) => ({ id: c.site.id, name: displayName(c.site.site_url), clicks: c.now.clicks, impressions: c.now.impressions, ctr: r2(ctrOf(c.now) * 100) + '%', position: r2(c.now.position), clicksChange: c.comparable ? pctChange(c.now.clicks, c.prev.clicks) : null, coveredByPropertyId: c.coveredBy }))
+						totals: { sites: t.sites, duplicatePropertiesCountedOnce: t.duplicates, clicks: t.now.clicks, impressions: t.now.impressions, clicksChange: pctOut(t.comparable ? pctChange(t.now.clicks, t.prev.clicks) : null), previousPeriodStillDownloading: t.loading },
+						sites: cards.map((c) => ({ id: c.site.id, name: displayName(c.site.site_url), clicks: c.now.clicks, impressions: c.now.impressions, ctr: r2(ctrOf(c.now) * 100) + '%', position: r2(c.now.position), clicksChange: pctOut(c.comparable ? pctChange(c.now.clicks, c.prev.clicks) : null), coveredByPropertyId: c.coveredBy }))
 					};
 				}
 				case 'striking':

@@ -1,3 +1,4 @@
+import { fmtCount } from './format';
 /**
  * The digest: what changed this week and what to do first, as data and as text. Pure functions, unit-tested.
  * The first screen of it is the point: a director should be able to read the headline and the top actions and stop.
@@ -19,8 +20,10 @@ export interface SiteDigest {
 	pageWinners: MoverLite[];
 	pageLosers: MoverLite[];
 	events: { kind: string; url: string; detail: string | null }[];
-	/** pages dropped from Google's index this week, counted before `events` is cut to 10 (absent in digests stored earlier) */
+	/** pages dropped from Google's index this week and still out for no reason the page gave, counted before `events` is cut to 10 (absent in digests stored earlier) */
 	droppedPages?: number;
+	/** pages that left as the page asked (now a 404, noindex or redirect); absent in digests stored earlier */
+	droppedAsTold?: number;
 	updates: { name: string; kind: string; begin: string; end: string | null; startedThisWeek: boolean; endedThisWeek: boolean }[];
 	decidedTests: { name: string; verdict: 'positive' | 'negative'; lift: number | null }[];
 	openActions: number;
@@ -52,6 +55,16 @@ export const chatSafe = (s: string) =>
 const pct = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(0)}%`;
 const n0 = (x: number) => Math.round(x).toLocaleString('en-US');
 
+/**
+ * The digest line about pages leaving the index. Pages that left because they now return a 404, carry noindex or redirect did what
+ * they asked, so they are named apart rather than added to the loss.
+ */
+export function droppedLine(gone: number, told: number, when: string): string {
+	const asked = (more: string) => `${told}${more} page${told === 1 ? '' : 's'} left as ${told === 1 ? 'it' : 'they'} asked (a 404, noindex or redirect)`;
+	if (!gone) return `No page was lost from Google's index ${when}; ${asked('')}.`;
+	return `${gone} page${gone === 1 ? ' was' : 's were'} dropped from Google's index ${when}${told ? `; ${asked(' more')}` : ''}.`;
+}
+
 /** Poisson-style test on the difference of two counts, as used elsewhere: small wobbles are not "news". */
 export function clicksSignificant(now: number, prev: number): boolean {
 	if (now + prev === 0) return false;
@@ -73,8 +86,8 @@ export function headlineOf(sites: SiteDigest[], top: Digest['top']): string[] {
 		const moved = cmp.filter((s) => s.clicks.significant && s.clicks.change != null);
 		const up = [...moved].filter((s) => s.clicks.change! > 0).sort((a, b) => b.clicks.now - b.clicks.prev - (a.clicks.now - a.clicks.prev))[0];
 		const down = [...moved].filter((s) => s.clicks.change! < 0).sort((a, b) => a.clicks.now - a.clicks.prev - (b.clicks.now - b.clicks.prev))[0];
-		if (down) out.push(`Biggest real decline: ${down.name} ${pct(down.clicks.change!)} (${n0(down.clicks.prev)} → ${n0(down.clicks.now)} clicks).`);
-		if (up) out.push(`Biggest real gain: ${up.name} ${pct(up.clicks.change!)} (${n0(up.clicks.prev)} → ${n0(up.clicks.now)} clicks).`);
+		if (down) out.push(`Biggest real decline: ${down.name} ${pct(down.clicks.change!)} (${n0(down.clicks.prev)} → ${fmtCount(down.clicks.now, 'click')}).`);
+		if (up) out.push(`Biggest real gain: ${up.name} ${pct(up.clicks.change!)} (${n0(up.clicks.prev)} → ${fmtCount(up.clicks.now, 'click')}).`);
 	}
 	const waiting = sites.filter((s) => !s.comparable).length;
 	if (waiting) out.push(`${waiting} site${waiting === 1 ? ' is' : 's are'} not compared yet: the previous week is still downloading or has no data.`);
@@ -84,7 +97,8 @@ export function headlineOf(sites: SiteDigest[], top: Digest['top']): string[] {
 	const decided = sites.flatMap((s) => s.decidedTests.map((t) => ({ ...t, site: s.name })));
 	for (const t of decided.slice(0, 3)) out.push(`Test “${t.name}” (${t.site}) likely ${t.verdict === 'positive' ? 'worked' : 'hurt'}${t.lift != null ? ` (${pct(t.lift)} vs control)` : ''}.`);
 	const gone = sites.reduce((a, s) => a + (s.droppedPages ?? s.events.filter((e) => e.kind === 'deindexed').length), 0);
-	if (gone) out.push(`${gone} page${gone === 1 ? ' was' : 's were'} dropped from Google's index this week.`);
+	const told = sites.reduce((a, s) => a + (s.droppedAsTold ?? 0), 0);
+	if (gone || told) out.push(droppedLine(gone, told, 'this week'));
 	return out;
 }
 
@@ -96,7 +110,7 @@ export function renderText(d: Digest, base = ''): string {
 	for (const h of d.headline) lines.push(`• ${chatSafe(h)}`);
 	if (d.top.length) {
 		lines.push('', '*Do this first*');
-		d.top.slice(0, 8).forEach((t, i) => lines.push(`${i + 1}. ${t.blocking ? '🛑 ' : ''}${chatSafe(t.site)}: ${chatSafe(t.title)}${t.impact != null ? ` (≈${n0(t.impact)} clicks / 28d, ${t.confidence} confidence)` : ''}${base ? `\n    ${base}${t.href}` : ''}`));
+		d.top.slice(0, 8).forEach((t, i) => lines.push(`${i + 1}. ${t.blocking ? '🛑 ' : ''}${chatSafe(t.site)}: ${chatSafe(t.title)}${t.impact != null ? ` (≈${fmtCount(t.impact, 'click')} / 28d, ${t.confidence} confidence)` : ''}${base ? `\n    ${base}${t.href}` : ''}`));
 	}
 	lines.push('', `Estimates come from each site's own data; they are not promises and not additive.${base ? ` Full list: ${base}/actions` : ''}`);
 	return lines.join('\n');
@@ -137,6 +151,8 @@ export interface MonthSite {
 	queryWinners: MoverLite[];
 	queryLosers: MoverLite[];
 	droppedPages: number;
+	/** pages that left as the page asked (now a 404, noindex or redirect); absent in digests stored earlier */
+	droppedAsTold?: number;
 	decidedTests: { name: string; verdict: 'positive' | 'negative'; lift: number | null }[];
 	updates: { name: string; begin: string; end: string | null }[];
 	openActions: number;
@@ -167,8 +183,8 @@ export function perDayChange(now: number, nowDays: number, prev: number, prevDay
 /** One sentence per site, in plain words. */
 export function monthSentence(s: MonthSite, ym: string): string {
 	const name = monthName(ym), before = monthName(prevMonthOf(ym));
-	if (!s.complete) return `${s.name}: ${n0(s.clicks)} clicks so far; Search Console data does not reach the end of ${name} yet, so no comparison is made.`;
-	let out = `${s.name}: ${n0(s.clicks)} clicks from Google in ${name}`;
+	if (!s.complete) return `${s.name}: ${fmtCount(s.clicks, 'click')} so far; Search Console data does not reach the end of ${name} yet, so no comparison is made.`;
+	let out = `${s.name}: ${fmtCount(s.clicks, 'click')} from Google in ${name}`;
 	if (s.prev) {
 		const c = perDayChange(s.clicks, s.days, s.prev.clicks, s.prev.days);
 		out += c.change == null ? '' : c.significant ? `, ${c.change > 0 ? 'up' : 'down'} ${Math.abs(Math.round(c.change * 100))}% a day on ${before}` : `, about the same as ${before} (within normal variation)`;
@@ -180,8 +196,8 @@ export function monthSentence(s: MonthSite, ym: string): string {
 	out += '.';
 	if (s.prev && s.prev.position > 0 && s.position > 0 && Math.abs(s.position - s.prev.position) >= 0.5) out += ` Average position ${s.position < s.prev.position ? 'improved' : 'slipped'} from ${s.prev.position.toFixed(1)} to ${s.position.toFixed(1)}.`;
 	const up = s.pageWinners[0], down = s.pageLosers[0];
-	if (up) out += ` Biggest gain: ${up.key} (+${n0(up.change)} clicks).`;
-	if (down) out += ` Biggest loss: ${down.key} (${n0(down.change)} clicks).`;
+	if (up) out += ` Biggest gain: ${up.key} (+${fmtCount(up.change, 'click')}).`;
+	if (down) out += ` Biggest loss: ${down.key} (${fmtCount(down.change, 'click')}).`;
 	return out;
 }
 
@@ -193,12 +209,13 @@ export function monthlyHeadline(sites: MonthSite[], top: Digest['top'], ym: stri
 	if (cmp.length) {
 		const now = cmp.reduce((a, s) => a + s.clicks, 0);
 		const c = perDayChange(now, cmp[0].days, cmp.reduce((a, s) => a + s.prev!.clicks, 0), cmp[0].prev!.days);
-		out.push(`Across ${cmp.length} site${cmp.length === 1 ? '' : 's'}, Google sent ${n0(now)} clicks in ${name}${c.change == null ? '' : c.significant ? `, ${Math.abs(Math.round(c.change * 100))}% ${c.change > 0 ? 'more' : 'fewer'} a day than in ${before}` : `, about the same a day as in ${before}`}.`);
+		out.push(`Across ${cmp.length} site${cmp.length === 1 ? '' : 's'}, Google sent ${fmtCount(now, 'click')} in ${name}${c.change == null ? '' : c.significant ? `, ${Math.abs(Math.round(c.change * 100))}% ${c.change > 0 ? 'more' : 'fewer'} a day than in ${before}` : `, about the same a day as in ${before}`}.`);
 	}
 	const blocking = sites.reduce((a, s) => a + s.blockingActions, 0);
 	if (blocking) out.push(`${blocking} blocking issue${blocking === 1 ? ' needs' : 's need'} fixing first${top.filter((t) => t.blocking).length ? `: ${top.filter((t) => t.blocking).slice(0, 2).map((t) => `${t.site}: ${t.title}`).join('; ')}` : ''}.`);
 	const gone = sites.reduce((a, s) => a + s.droppedPages, 0);
-	if (gone) out.push(`${gone} page${gone === 1 ? ' was' : 's were'} dropped from Google's index during ${name}.`);
+	const told = sites.reduce((a, s) => a + (s.droppedAsTold ?? 0), 0);
+	if (gone || told) out.push(droppedLine(gone, told, `during ${name}`));
 	const tests = sites.flatMap((s) => s.decidedTests.map((t) => ({ ...t, site: s.name })));
 	for (const t of tests.slice(0, 3)) out.push(`Test “${t.name}” (${t.site}) likely ${t.verdict === 'positive' ? 'worked' : 'hurt'}${t.lift != null ? ` (${pct(t.lift)} against its control pages)` : ''}.`);
 	const upd = new Map<string, MonthSite['updates'][number]>();

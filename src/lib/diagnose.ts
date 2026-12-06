@@ -1,3 +1,4 @@
+import { fmtCount } from './format';
 /**
  * Drop diagnosis: "why did clicks change?", answered in the order a careful person would check, before anything on the site is touched.
  * Pure functions, no I/O (the server module gathers the numbers).
@@ -178,7 +179,7 @@ export function diagnose(i: DiagnoseInput): Diagnosis {
 		const dominant = Math.abs(split.demand) >= Math.abs(split.clickRate) ? 'demand' : 'clickRate';
 		steps.push({
 			n: 3, question: 'Fewer impressions, or fewer clicks per impression?', status: 'info',
-			detail: `Impressions ${fmtPct(split.impressionsPct)}, click rate ${fmtPct(split.ctrPct)}, average position ${r1(split.positionPrev)} to ${r1(split.positionNow)}. Of the change of ${Math.round(change)} clicks, ${Math.round(split.demand)} comes from impressions and ${Math.round(split.clickRate)} from click rate: mostly ${dominant === 'demand' ? 'how often you were shown' : 'how often shown results were clicked'}.`
+			detail: `Impressions ${fmtPct(split.impressionsPct)}, click rate ${fmtPct(split.ctrPct)}, average position ${r1(split.positionPrev)} to ${r1(split.positionNow)}. Of the change of ${fmtCount(change, 'click')}, ${Math.round(split.demand)} comes from impressions and ${Math.round(split.clickRate)} from click rate: mostly ${dominant === 'demand' ? 'how often you were shown' : 'how often shown results were clicked'}.`
 		});
 	}
 	if (causes.length) {

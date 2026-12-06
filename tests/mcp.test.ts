@@ -127,3 +127,21 @@ describe('MCP server', () => {
 		expect((await call(k.key, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
 	});
 });
+
+describe('changes are reported as percentages', () => {
+	it('get_overview and get_portfolio say "+12.5%" style, never a bare ratio like 11.35 that reads as 11%', async () => {
+		const pctOrNull = (x: unknown) => expect(x === null || (typeof x === 'string' && /^-?[\d.]+%$/.test(x))).toBe(true);
+		// The demo sync stores only the latest weeks: give the window before some clicks so there is a change to report.
+		const first = (await tool(key, 'get_overview', { site: '1' })).data;
+		const put = db().prepare('INSERT INTO site_daily (site_id, date, clicks, impressions, position) VALUES (1, ?, 3, 100, 8) ON CONFLICT (site_id, date) DO UPDATE SET clicks = 3, impressions = 100');
+		for (let d = new Date(first.period.previous.start + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= first.period.previous.end; d.setUTCDate(d.getUTCDate() + 1)) put.run(d.toISOString().slice(0, 10));
+		const o = (await tool(key, 'get_overview', { site: '1' })).data;
+		pctOrNull(o.google.clicksChange);
+		pctOrNull(o.google.impressionsChange);
+		const p = (await tool(key, 'get_portfolio', {})).data;
+		pctOrNull(p.totals.clicksChange);
+		for (const s of p.sites) pctOrNull(s.clicksChange);
+		// at least one of them is a real comparison, so the check above is not passed by nulls alone
+		expect([o.google.clicksChange, o.google.impressionsChange, p.totals.clicksChange, ...p.sites.map((s: { clicksChange: unknown }) => s.clicksChange)].some((x) => typeof x === 'string')).toBe(true);
+	});
+});

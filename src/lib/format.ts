@@ -1,4 +1,6 @@
 export const fmtInt = (n: number | null | undefined) => (n == null ? '–' : Math.round(n).toLocaleString('en-US'));
+/** "1 click", "12 clicks", "-1 click": a whole count with its noun, singular when it rounds to one. */
+export const fmtCount = (n: number, one: string, many = `${one}s`) => `${fmtInt(n)} ${Math.abs(Math.round(n)) === 1 ? one : many}`;
 export const fmtCompact = (n: number) => Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 export const fmtPct = (n: number | null | undefined, digits = 1) => (n == null || !Number.isFinite(n) ? '–' : `${(n * 100).toFixed(digits)}%`);
 export const fmtPos = (n: number | null | undefined) => (n ? n.toFixed(1) : '–');
