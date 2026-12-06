@@ -74,10 +74,10 @@
 				: (b[sort] ?? -Infinity) - (a[sort] ?? -Infinity))
 			)
 	);
-	/** The totals of the group (tag) picked, for its own line above the cards. Overlapping URL-prefix properties are counted once. */
+	/** The totals of the group (tag) picked, for its own line above the cards: from the pool before the Growing / Steady / Declining switch, so the group total does not change with it. Overlapping URL-prefix properties are counted once. */
 	const groupTotals = $derived.by(() => {
 		if (!group) return null;
-		const xs = cards.filter((c) => !c.hidden && !c.removed && !c.coveredBy);
+		const xs = pool.filter((c) => !c.hidden && !c.removed && !c.coveredBy);
 		const clicks = xs.reduce((a, c) => a + c.clicks, 0);
 		const impressions = xs.reduce((a, c) => a + c.impressions, 0);
 		return { sites: xs.length, clicks, impressions, look: xs.filter((c) => c.attention === 'look').length };

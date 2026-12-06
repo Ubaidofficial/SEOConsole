@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fmtWhen } from '$lib/format';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { ago } from '$lib/format';
@@ -45,7 +46,7 @@
 				{#each data.rows as r (r.email)}
 					<tr class="border-t">
 						<td class="p-3"><span class="pii">{r.email}</span></td>
-						<td class="p-3 whitespace-nowrap" title={new Date(r.createdAt).toLocaleString()}>{ago(r.createdAt)}</td>
+						<td class="p-3 whitespace-nowrap" title={fmtWhen(r.createdAt)}>{ago(r.createdAt)}</td>
 						<td class="p-3 text-muted-foreground">{r.source ?? '—'}</td>
 					</tr>
 				{/each}

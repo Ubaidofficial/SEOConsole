@@ -560,7 +560,10 @@ export const actionStates = (siteId: number) => new Map((db().prepare('SELECT ke
  * `label`: the finding's title as the page that marked it shows it, used for the outcome and the change log when the
  * finding is not in the current Actions list (a findings page can list more than the queue keeps), instead of the raw key.
  */
-export function setActionState(siteId: number, key: string, state: 'done' | 'snoozed' | 'open', label?: string | null) {
+/** What a bulk change reads once for all its items, instead of once per item: the sites, and each site's queue. */
+export interface StateContext { sites?: Map<number, Site>; items?: Map<number, ActionItem[]> }
+
+export function setActionState(siteId: number, key: string, state: 'done' | 'snoozed' | 'open', label?: string | null, ctx?: StateContext) {
 	if (state !== 'done') forgetPending(siteId, key);
 	if (state === 'open') return void db().prepare('DELETE FROM action_state WHERE site_id = ? AND key = ?').run(siteId, key);
 	const until = Date.now() + (state === 'done' ? DONE_DAYS : SNOOZE_DAYS) * 86_400_000;
@@ -568,8 +571,13 @@ export function setActionState(siteId: number, key: string, state: 'done' | 'sno
 	// Done: keep the baseline, so the outcome can be measured 28 days on (src/lib/server/outcomes.ts). A failure must not stop the mark.
 	if (state === 'done') {
 		try {
-			const site = allSites({ includeHidden: true }).find((s) => s.id === siteId);
-			const found = site ? actionsFor(site).find((a) => a.key === key) : undefined;
+			const site = ctx?.sites ? ctx.sites.get(siteId) : allSites({ includeHidden: true }).find((s) => s.id === siteId);
+			let list = site ? ctx?.items?.get(site.id) : undefined;
+			if (site && !list) {
+				list = actionsFor(site);
+				ctx?.items?.set(site.id, list);
+			}
+			const found = list?.find((a) => a.key === key);
 			const name = label?.trim().slice(0, 300) || null;
 			const item = found ?? (name ? { type: typeOfKey(key) as ActionItem['type'], title: name, impact: null, confidence: null } : undefined);
 			if (site) recordDone(site, key, item, Date.now(), !!found);
@@ -648,11 +656,12 @@ export function parsePicked(values: unknown[]): { siteId: number; key: string }[
  * a site that does not exist or is outside `siteIds` (a person limited to some sites) are skipped. Returns how many were set.
  */
 export function setActionStates(items: { siteId: number; key: string }[], state: 'done' | 'snoozed' | 'open', siteIds: number[] | null = null): number {
-	const known = new Set(allSites({ includeHidden: true }).map((s) => s.id));
+	const sites = new Map(allSites({ includeHidden: true }).map((s) => [s.id, s as Site]));
+	const ctx: StateContext = { sites, items: new Map() };
 	let n = 0;
 	for (const it of items.slice(0, BULK_MAX)) {
-		if (!known.has(it.siteId) || (siteIds && !siteIds.includes(it.siteId))) continue;
-		setActionState(it.siteId, it.key, state);
+		if (!sites.has(it.siteId) || (siteIds && !siteIds.includes(it.siteId))) continue;
+		setActionState(it.siteId, it.key, state, null, ctx);
 		n++;
 	}
 	return n;

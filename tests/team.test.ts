@@ -188,7 +188,7 @@ describe('invites', () => {
 		const inv = createInvite({ email: 'h@example.com', role: 'editor' });
 		const set: { name: string; value: string; opts: Record<string, unknown> }[] = [];
 		const cookies = { get: () => undefined, set: (name: string, value: string, opts: Record<string, unknown>) => set.push({ name, value, opts }), delete: () => {} };
-		const request = new Request('https://s.example/invite/x', { method: 'POST', body: new URLSearchParams({ name: 'Hana', password: 'long-enough-pw' }) });
+		const request = new Request('https://s.example/invite/x', { method: 'POST', body: new URLSearchParams({ name: 'Hana', password: 'long-enough-pw', confirm: 'long-enough-pw' }) });
 		let location = '';
 		try {
 			await invitePage.actions.default({ params: { token: inv.token }, request, cookies, getClientAddress: () => '198.51.100.1', url: new URL('https://s.example/invite/x') } as never);
@@ -314,10 +314,10 @@ describe('roles, enforced in the request gate for every form action and endpoint
 		};
 	});
 
-	const EDITOR_WORK = ['/sites/1?/addNote', '/sites/1/actions?/state', '/sites/1/tests?/create', '/sites/1/submit?/submit', '/sites/1/indexnow?/submit', '/sites/1/sitemaps?/delete', '/sites/1/sync', '/?/syncAll', '/digest?/generate', '/updates?/add', '/sitemaps?/resubmitAll', '/connect?/resync', '/accounts?/refresh'];
+	const EDITOR_WORK = ['/sites/1?/addNote', '/sites/1/actions?/state', '/sites/1/tests?/create', '/sites/1/submit?/submit', '/sites/1/indexnow?/submit', '/sites/1/sitemaps?/submit', '/sites/1/sync', '/?/syncAll', '/digest?/generate', '/updates?/add', '/sitemaps?/resubmitAll', '/connect?/resync', '/accounts?/refresh'];
 	const ADMIN_WORK = [
 		'/agents?/create', '/agents?/remove', '/agents?/permission', '/team?/invite', '/team?/role', '/team?/disable', '/team?/revoke', '/connect?/bingKey', '/connect?/unlink', '/connect?/cruxRemove',
-		'/accounts?/remove', '/accounts?/addSite', '/accounts?/verifyNow', '/sites/1/settings?/save', '/sites/1/settings?/removeProperty', '/sites/1/clarity?/install', '/oauth/authorize?/allow', '/?/purgeRemoved'
+		'/accounts?/remove', '/accounts?/addSite', '/accounts?/verifyNow', '/sites/1/settings?/save', '/sites/1/settings?/removeProperty', '/sites/1/clarity?/install', '/sites/1/sitemaps?/delete', '/sites/1/indexnow?/regenerate', '/oauth/authorize?/allow', '/?/purgeRemoved'
 	];
 
 	it('a viewer can open every page but every change is refused', async () => {

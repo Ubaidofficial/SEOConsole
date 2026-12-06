@@ -1,4 +1,5 @@
 <script lang="ts">
+	import When from '$lib/components/When.svelte';
 	import { ConfirmButton } from '$lib/components/ui/confirm';
 	import { enhance } from '$app/forms';
 	import { ago } from '$lib/format';
@@ -56,7 +57,7 @@
 			<code class="block min-w-0 flex-1 break-all rounded bg-black/5 p-2 text-sm dark:bg-white/10">{form.resetLink}</code>
 			<button type="button" class="btn" onclick={() => copy(form!.resetLink!)}><Copy class="size-3.5" />{copied ? 'Copied' : 'Copy link'}</button>
 		</div>
-		<p class="mt-2 text-xs text-muted-foreground">SEOConsole does not send email: send this link to them yourself, by a channel you trust. It works once and expires {new Date(form.resetExpires!).toLocaleString()}. Using it signs them out everywhere else.</p>
+		<p class="mt-2 text-xs text-muted-foreground">SEOConsole does not send email: send this link to them yourself, by a channel you trust. It works once and expires <When ms={form.resetExpires!} />. Using it signs them out everywhere else.</p>
 	</div>
 {/if}
 

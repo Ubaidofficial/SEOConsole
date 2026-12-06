@@ -22,6 +22,10 @@
 				<span class="mb-1 block text-xs text-muted-foreground">Password (at least {data.minLength} characters)</span>
 				<input class="input w-full" type="password" name="password" minlength={data.minLength} maxlength="256" autocomplete="new-password" required />
 			</label>
+			<label class="block text-sm">
+				<span class="mb-1 block text-xs text-muted-foreground">The same password again</span>
+				<input class="input w-full" type="password" name="confirm" minlength={data.minLength} maxlength="256" autocomplete="new-password" required />
+			</label>
 			{#if form?.error}<p class="text-sm text-bad" role="alert">{form.error}</p>{/if}
 			<button class="btn btn-primary w-full">Create account and sign in</button>
 		</form>

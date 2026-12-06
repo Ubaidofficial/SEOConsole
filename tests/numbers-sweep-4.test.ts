@@ -166,7 +166,9 @@ describe('page wiring', () => {
 		expect(src('src/routes/sites/[id]/bing/+page.server.ts')).toMatch(/click_pos \* clicks/);
 	});
 	it("Overview's plan is the Actions tab's queue", () => {
-		expect(src('src/routes/sites/[id]/+page.server.ts')).toMatch(/plan: planFrom\(queueFor\(site\)\)/);
+		const o = src('src/routes/sites/[id]/+page.server.ts');
+		expect(o).toMatch(/const queue = queueFor\(site\);/);
+		expect(o).toMatch(/plan: planFrom\(queue\)/);
 	});
 	it('headline counts leave out done rows', () => {
 		expect(src('src/routes/sites/[id]/links/+page.server.ts')).toMatch(/suggestions: groups\.reduce/);

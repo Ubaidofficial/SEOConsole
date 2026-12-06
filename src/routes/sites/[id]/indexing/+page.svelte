@@ -1,4 +1,5 @@
 <script lang="ts">
+	import When from '$lib/components/When.svelte';
 	import BarList from '$lib/components/viz/BarList.svelte';
 	import Explainer from '$lib/components/Explainer.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
@@ -60,7 +61,7 @@
 </PageHeader>
 {#if verdict}<Verdict tone={verdict.tone} text={verdict.text} detail={verdict.detail} />{/if}
 
-{#if data.message}<p class="mb-3 rounded-md border border-[color:var(--warn)] p-2 text-xs text-warn">{data.message}{#if data.nextAt && data.nextAt > Date.now()} Next attempt {new Date(data.nextAt).toLocaleTimeString()}.{/if}</p>{/if}
+{#if data.message}<p class="mb-3 rounded-md border border-[color:var(--warn)] p-2 text-xs text-warn">{data.message}{#if data.nextAt && data.nextAt > Date.now()} Next attempt <When ms={data.nextAt} what="time" />.{/if}</p>{/if}
 {#if form?.ok}<p class="mb-3 text-sm text-good">{form.ok}</p>{/if}{#if form?.error}<p class="mb-3 text-sm text-bad">{form.error}</p>{/if}
 
 {#if data.summary.checked}

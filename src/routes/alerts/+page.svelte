@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fmtWhen } from '$lib/format';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -11,7 +12,7 @@
 	const href = (o: Record<string, string>) => `?${new URLSearchParams({ show: data.show, ...(data.site ? { site: String(data.site) } : {}), ...o })}`;
 	const tabs = [['open', 'Open'], ['resolved', 'Resolved'], ['dismissed', 'Dismissed'], ['cleared', 'Ended by itself']] as const;
 	const EMPTY = { open: 'No open alerts.', resolved: 'No resolved alerts yet.', dismissed: 'No dismissed alerts.', cleared: 'No alerts have ended by themselves yet.' };
-	const when = (ms: number) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+	const when = (ms: number) => fmtWhen(ms);
 	const confirmations = $derived((data.inbound?.messages ?? []).filter((m) => m.kind === 'forwarding'));
 	const openIds = $derived(data.alerts.filter((a) => a.status === 'open').map((a) => a.id));
 </script>

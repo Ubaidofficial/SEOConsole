@@ -44,6 +44,9 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const minImp = Math.max(5, Math.round((days / 28) * 10));
 	// Anomaly baseline needs weeks of history before the period, so look further back.
 	const long = dailySeries(site.id, addDays(period.end, -(days + 90)), period.end);
+	// Read once and shared: the chart, the all-traffic chart, the plan and the health score used to read these twice each.
+	const series = dailySeries(site.id, period.start, period.end);
+	const queue = queueFor(site);
 	const anomalies = detectAnomalies(long.map((d) => ({ date: d.date, value: d.clicks })))
 		.filter((a) => a.date >= period.start)
 		.reverse();
@@ -79,8 +82,8 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		hourly: hourlyReport(site.id),
 		changelogAuto: !!site.changelog_auto,
 		// The same 28-day queue as the Actions tab and its badge, whatever the period: a plan item is always a row there.
-		plan: planFrom(queueFor(site)),
-		health: healthScore(queueFor(site).open),
+		plan: planFrom(queue),
+		health: healthScore(queue.open),
 		brand: brandSplit(site, pq),
 		// where the site's searches rank now, and in the period before (only when that period is really stored)
 		positions: {
@@ -94,7 +97,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 			}).filter((w) => w.counts.some((c) => c > 0))
 		},
 		annotationTests,
-		series: dailySeries(site.id, period.start, period.end),
+		series,
 		// the period before, day by day, for the dashed line under this one (only when that period is really stored)
 		// or, with ?cmp=year, the same weekdays one year earlier (364 days back), when the stored history reaches that far
 		compare: (() => {
@@ -110,7 +113,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		allTraffic: (() => {
 			const links = linksFor(site.id);
 			if (!links.ga4 && !links.bing) return null;
-			const t = cardTraffic(site, { end: period.end, daily: dailySeries(site.id, period.start, period.end).map((r) => ({ date: r.date, clicks: r.clicks })) }, days, { ga4: links.ga4, bing: links.bing });
+			const t = cardTraffic(site, { end: period.end, daily: series.map((r) => ({ date: r.date, clicks: r.clicks })) }, days, { ga4: links.ga4, bing: links.bing });
 			return t.chart.ga4 || t.chart.bing ? t : null;
 		})(),
 		anomalies,

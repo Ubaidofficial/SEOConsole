@@ -1,3 +1,4 @@
+import { fmtWhen } from '$lib/format';
 import { fail } from '@sveltejs/kit';
 import { hubStatus } from '$lib/server/indexhub';
 import type { Actions, PageServerLoad } from './$types';
@@ -77,7 +78,7 @@ export const actions: Actions = {
 		// Pages checked in the last 20 hours are skipped (the daily quota is scarce), so say when there is nothing to check rather than
 		// promise results that never come.
 		const due = monitorDue(Number(params.id));
-		if (!due.due) return { ok: `All ${due.total} pages in the rotation were checked in the last 20 hours, so there is nothing to check now.${due.nextAt ? ` The next ones are due ${new Date(due.nextAt).toISOString().slice(0, 16).replace('T', ' ')} UTC.` : ''}` };
+		if (!due.due) return { ok: `All ${due.total} pages in the rotation were checked in the last 20 hours, so there is nothing to check now.${due.nextAt ? ` The next ones are due ${fmtWhen(due.nextAt)}.` : ''}` };
 		if (!enqueueIndexMonitor(Number(params.id))) return fail(409, { error: 'A check is already running for this site.' });
 		const n = Math.min(due.due, config.indexMonitorUrls);
 		return { ok: `Checking ${n} page${n === 1 ? '' : 's'} in the background (three at a time). Reload in a minute or two to see the results.` };

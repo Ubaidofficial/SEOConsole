@@ -96,7 +96,8 @@ export const actions: Actions = {
 		const project = String(f.get('project') ?? '');
 		const mode = f.get('mode') === 'publish' ? 'publish' : 'workspace';
 		const siteId = Number(params.id);
-		const result = await installClarityViaGtm(siteId, project, mode);
+		// A Google sign-in that expired makes the token refresh throw: say so on the page instead of an error page.
+		const result = await installClarityViaGtm(siteId, project, mode).catch((e) => ({ ok: false as const, published: false, error: `Tag Manager could not be reached (${e instanceof Error ? e.message : String(e)}). If the Google sign-in expired, reconnect the Google account on the Accounts page, then try again.` }));
 		if (!result.ok) return fail(400, { result, project });
 		// Re-read the container (and then the pages) so the status above catches up.
 		enqueueLinkSync(siteId, 'gtm');

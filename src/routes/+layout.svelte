@@ -238,7 +238,7 @@
 {/if}
 {#if data.revoked}
 	<div class="border-b bg-destructive/10 px-4 py-2 text-sm text-destructive">
-		{data.revoked} Google account(s) lost access. <a class="font-medium underline" href="/accounts">Reconnect</a> to resume syncing.
+		{#if data.user && !['owner', 'admin'].includes(data.user.role)}{data.revoked} Google account(s) lost access, so syncing has stopped. Ask an admin of this workspace to reconnect it.{:else}{data.revoked} Google account(s) lost access. <a class="font-medium underline" href="/accounts">Reconnect</a> to resume syncing.{/if}
 	</div>
 {/if}
 <main class="mx-auto max-w-[1400px] px-4 py-6 transition-opacity duration-200 {slow ? 'opacity-60' : ''}" aria-busy={loading || undefined}>{#key page.url.pathname.split('/').slice(1, 3).join('/')}<div class="page-in">{@render children()}</div>{/key}</main>

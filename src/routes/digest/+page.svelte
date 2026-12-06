@@ -12,6 +12,7 @@
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
 	import { enhance } from '$app/forms';
+	import { busy } from '$lib/busy';
 	import { page } from '$app/state';
 	import { ago, fmtInt, fmtSigned } from '$lib/format';
 	import { NAMES_TARGETS, type ActionType } from '$lib/actions';
@@ -61,12 +62,12 @@
 	</p>
 	<p>{#if data.email}It is also emailed to {data.email} recipient{data.email === 1 ? '' : 's'} (<code>DIGEST_EMAIL_TO</code>, else <code>ALERT_EMAIL_TO</code>).{:else}To get it by email, set <code>SMTP_URL</code>, <code>ALERT_EMAIL_FROM</code> and <code>DIGEST_EMAIL_TO</code>; for Slack or Discord, set <code>DIGEST_WEBHOOK_URL</code>.{/if}</p>
 	{#snippet meta()}<StatusPill tone={data.webhook.configured ? 'good' : 'muted'} title={data.webhook.configured ? `Sent to your webhook (${data.webhook.format} format)` : 'Set DIGEST_WEBHOOK_URL in .env to send digests and alerts to Slack, Discord or any webhook'}>{data.webhook.configured ? 'webhook on' : 'no webhook'}</StatusPill>{/snippet}
-	{#snippet actions()}<form method="POST" action="?/generate" use:enhance><button class="btn btn-primary btn-sm"><Sparkles class="size-3.5" />Generate now</button></form>{/snippet}
+	{#snippet actions()}<form method="POST" action="?/generate" use:enhance={busy}><button class="btn btn-primary btn-sm"><Sparkles class="size-3.5" />Generate now</button></form>{/snippet}
 </PageHeader>
 
 {#if !d}
 	<EmptyState icon={Megaphone} tone="blue" title="No digest has been made yet." text="The first one appears on the next digest day, or make one now.">
-		<form method="POST" action="?/generate" use:enhance><button class="btn btn-primary btn-sm"><Sparkles class="size-3.5" />Generate now</button></form>
+		<form method="POST" action="?/generate" use:enhance={busy}><button class="btn btn-primary btn-sm"><Sparkles class="size-3.5" />Generate now</button></form>
 	</EmptyState>
 {:else}
 	{#if sites.length}
@@ -115,7 +116,7 @@
 
 	<section class="card mb-4 p-4">
 		<ul class="pii space-y-1.5 text-sm">{#each d.headline as h}<li>• {h}</li>{/each}</ul>
-		{#if data.webhook.configured}<form method="POST" action="?/send" use:enhance class="mt-3"><input type="hidden" name="id" value={data.shown!.id} /><button class="btn btn-sm"><Send class="size-3.5" />Send this digest to the webhook</button></form>{/if}
+		{#if data.webhook.configured}<form method="POST" action="?/send" use:enhance={busy} class="mt-3"><input type="hidden" name="id" value={data.shown!.id} /><button class="btn btn-sm"><Send class="size-3.5" />Send this digest to the webhook</button></form>{/if}
 	</section>
 
 	{#if d.top.length}
@@ -176,7 +177,7 @@
 <section id="monthly" class="min-w-0 scroll-mt-20 lg:col-span-2">
 	<div class="mb-1 flex flex-wrap items-center gap-3">
 		<h2 class="flex items-center gap-2 text-base font-semibold"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><Calendar class="size-3.5" /></span>Monthly report</h2>
-		<form method="POST" action="?/monthly" use:enhance class="ml-auto"><button class="btn btn-sm"><Sparkles class="size-3.5" />Make last month's report</button></form>
+		<form method="POST" action="?/monthly" use:enhance={busy} class="ml-auto"><button class="btn btn-sm"><Sparkles class="size-3.5" />Make last month's report</button></form>
 	</div>
 	<Explainer lead="Last calendar month in plain sentences, ready to forward.">
 		<p>Made on the 4th of each month (Search Console data lags by about two days), stored here and sent to the same webhook as the digest; <code>DIGEST_MONTHLY=0</code> turns it off. Months differ in length, so changes are compared per day, against the month before and the same month last year once that is stored, and are called real only when they are bigger than normal variation.</p>
@@ -187,7 +188,7 @@
 		<div class="card p-4 text-sm">
 			<ul class="pii space-y-1.5">{#each m.headline as h}<li>• {h}</li>{/each}</ul>
 			{#if m.sites.length}<details class="mt-3 border-t pt-2 text-xs" style="border-color:var(--border)"><summary class="cursor-pointer text-muted-foreground">Site by site ({m.sites.length})</summary><ul class="pii mt-2 space-y-1.5">{#each m.sites as s (s.siteId)}<li>{monthSentence(s, m.month)}</li>{/each}</ul></details>{/if}
-			{#if data.webhook.configured}<form method="POST" action="?/sendMonthly" use:enhance class="mt-3"><input type="hidden" name="id" value={data.monthly.shown.id} /><button class="btn btn-sm"><Send class="size-3.5" />Send this report to the webhook</button></form>{/if}
+			{#if data.webhook.configured}<form method="POST" action="?/sendMonthly" use:enhance={busy} class="mt-3"><input type="hidden" name="id" value={data.monthly.shown.id} /><button class="btn btn-sm"><Send class="size-3.5" />Send this report to the webhook</button></form>{/if}
 		</div>
 		{#if data.monthly.history.length > 1}
 			{@const latest = data.monthly.history[0]}
@@ -198,14 +199,14 @@
 		{/if}
 	{:else}
 		<EmptyState icon={Calendar} tone="violet" title="No monthly report yet." text="The first is made on the 4th of next month, or make last month's now.">
-			<form method="POST" action="?/monthly" use:enhance><button class="btn btn-sm"><Sparkles class="size-3.5" />Make last month's report</button></form>
+			<form method="POST" action="?/monthly" use:enhance={busy}><button class="btn btn-sm"><Sparkles class="size-3.5" />Make last month's report</button></form>
 		</EmptyState>
 	{/if}
 </section>
 
 <div class="min-w-0 space-y-4">
 	<section id="urgent" class="scroll-mt-20">
-		<div class="mb-1 flex items-center gap-2"><h2 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-red" aria-hidden="true"><Bell class="size-3.5" /></span>Urgent announcements</h2><form method="POST" action="?/check" use:enhance class="ml-auto"><button class="btn btn-sm"><RefreshCw class="size-3.5" />Check now</button></form></div>
+		<div class="mb-1 flex items-center gap-2"><h2 class="flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-red" aria-hidden="true"><Bell class="size-3.5" /></span>Urgent announcements</h2><form method="POST" action="?/check" use:enhance={busy} class="ml-auto"><button class="btn btn-sm"><RefreshCw class="size-3.5" />Check now</button></form></div>
 		<p class="mb-2 text-xs text-muted-foreground">Blocking problems, sent the moment they are found. The rules you set (traffic falling, pages leaving the index) are on <a class="underline" href="/alerts">Alerts</a>.</p>
 		<div class="card p-3 text-sm">
 			{#each data.urgent as a (a.id)}

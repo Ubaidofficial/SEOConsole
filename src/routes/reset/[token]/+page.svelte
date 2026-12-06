@@ -1,4 +1,5 @@
 <script lang="ts">
+	import When from '$lib/components/When.svelte';
 	let { data, form } = $props();
 </script>
 
@@ -24,7 +25,7 @@
 			{#if form?.error}<p class="text-sm text-bad" role="alert">{form.error}</p>{/if}
 			<button class="btn btn-primary w-full">Save password and sign in</button>
 		</form>
-		<p class="mt-4 text-xs text-muted-foreground">The link works once and expires {new Date(data.expiresAt).toLocaleString()}.</p>
+		<p class="mt-4 text-xs text-muted-foreground">The link works once and expires <When ms={data.expiresAt} />.</p>
 	{:else}
 		<p class="mb-6 text-sm text-muted-foreground" role="alert">{data.reason}</p>
 		<a class="btn" href="/login">Go to sign-in</a>

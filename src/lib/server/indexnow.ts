@@ -1,3 +1,4 @@
+import { fmtWhen } from '../format';
 import { randomBytes } from 'node:crypto';
 import { db } from './db';
 import { env } from './config';
@@ -96,7 +97,7 @@ export async function submitUrls(site: SiteRow, urls: string[], o: { source?: 'm
 	} catch {
 		return { ...res, error: 'INDEXNOW_ENDPOINT must be an https URL.' };
 	}
-	if (backoffUntil(site.id) > now) return { ...res, error: `The engines asked us to slow down; nothing is sent until ${new Date(backoffUntil(site.id)).toLocaleTimeString()}.` };
+	if (backoffUntil(site.id) > now) return { ...res, error: `The engines asked us to slow down; nothing is sent until ${fmtWhen(backoffUntil(site.id), 'time')}.` };
 	const { byHost, invalid } = groupByHost(urls);
 	skip('not a valid web address', invalid.length);
 	const verified = new Set((d.prepare('SELECT host FROM indexnow_hosts WHERE site_id = ? AND ok = 1').all(site.id) as { host: string }[]).map((r) => r.host));
