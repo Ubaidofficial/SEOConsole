@@ -10,10 +10,17 @@ import { URGENT_SHOWN, clicksSignificant, headlineOf, monthLabel, monthlyHeadlin
 import { comparability } from './insights';
 import { queueFor } from './actions';
 import { recentEvents } from './indexmon';
+import { splitDrops } from './inspect';
 import { updatesBetween } from './gupdates';
 import { evaluateTestCached, listTests, mainResult } from './seotests';
 import { mailConfig, parseRecipients, sendMail } from './mail';
 import { coverageMap } from '../property';
+
+/** Pages that left Google's index in the window, counted once each: lost for no reason the page gave, and gone as the page asked (404, noindex, redirect). */
+function dropCounts(siteId: number, urls: string[]): { droppedPages: number; droppedAsTold: number } {
+	const d = splitDrops(siteId, urls);
+	return { droppedPages: d.lost.length, droppedAsTold: d.asTold.length };
+}
 
 const visibleSites = () => allSites().filter((s) => !['siteUnverifiedUser', 'none'].includes(s.permission));
 /**
@@ -62,7 +69,7 @@ export function buildSiteDigest(site: SiteRow): SiteDigest {
 		impressions: { now: now.impressions, prev: prev.impressions, change: cmp.comparable ? pctChange(now.impressions, prev.impressions) : null },
 		position: { now: now.position, prev: prev.position },
 		queryWinners: lite(qm.winners), queryLosers: lite(qm.losers), pageWinners: lite(pm.winners), pageLosers: lite(pm.losers),
-		droppedPages: recentEvents(site.id, 200).filter((e) => e.at >= since && e.kind === 'deindexed').length,
+		...dropCounts(site.id, recentEvents(site.id, 2000).filter((e) => e.at >= since && e.kind === 'deindexed').map((e) => e.url)),
 		events: recentEvents(site.id, 200).filter((e) => e.at >= since).slice(0, 10).map((e) => ({ kind: e.kind, url: e.url, detail: e.detail })),
 		updates: updatesBetween(p.start, p.end).map((u) => ({ name: u.name, kind: u.kind, begin: u.begin, end: u.end, startedThisWeek: u.begin >= p.start && u.begin <= p.end, endedThisWeek: !!u.end && u.end >= p.start && u.end <= p.end })),
 		decidedTests: decidedTests.slice(0, 3),
@@ -306,7 +313,7 @@ export function buildMonthSite(site: SiteRow, ym: string): MonthSite {
 		yearAgo: yearAgo ? { days: ya.days, clicks: yearAgo.clicks } : null,
 		pageWinners: paths(pmv.winners), pageLosers: paths(pmv.losers),
 		queryWinners: lite(qm.winners), queryLosers: lite(qm.losers),
-		droppedPages: new Set(recentEvents(site.id, 2000).filter((e) => e.kind === 'deindexed' && e.at >= from && e.at <= to).map((e) => e.url)).size,
+		...dropCounts(site.id, recentEvents(site.id, 2000).filter((e) => e.kind === 'deindexed' && e.at >= from && e.at <= to).map((e) => e.url)),
 		decidedTests: decidedTests.slice(0, 3),
 		updates: updatesBetween(m.start, m.end).filter((u) => u.kind === 'core' || u.kind === 'spam').map((u) => ({ name: u.name, begin: u.begin, end: u.end })),
 		openActions: q.open.length,

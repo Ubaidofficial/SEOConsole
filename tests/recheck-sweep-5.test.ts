@@ -105,3 +105,41 @@ describe('one page, singular wording', () => {
 		expect(item!.evidence[0]).toBe('/vacuum/ (1 click)');
 	});
 });
+
+describe('the digest counts only pages that were really lost', () => {
+	it('pages now returning a 404, noindex or a redirect are named apart', async () => {
+		const { splitDrops } = await import('../src/lib/server/inspect');
+		const { droppedLine } = await import('../src/lib/digest');
+		const id = site();
+		const put = db().prepare('INSERT INTO url_inspections (site_id, url, fetched_at, result) VALUES (?,?,?,?)');
+		put.run(id, 'https://example.com/gone', Date.now(), JSON.stringify({ indexStatusResult: { verdict: 'FAIL', coverageState: 'Not found (404)', pageFetchState: 'NOT_FOUND' } }));
+		put.run(id, 'https://example.com/moved', Date.now(), JSON.stringify({ indexStatusResult: { verdict: 'NEUTRAL', coverageState: 'Page with redirect', pageFetchState: 'SUCCESSFUL' } }));
+		put.run(id, 'https://example.com/thin', Date.now(), JSON.stringify({ indexStatusResult: { verdict: 'NEUTRAL', coverageState: 'Crawled - currently not indexed' } }));
+		put.run(id, 'https://example.com/back', Date.now(), JSON.stringify({ indexStatusResult: { verdict: 'PASS', coverageState: 'Submitted and indexed' } }));
+		const d = splitDrops(id, ['https://example.com/gone', 'https://example.com/moved', 'https://example.com/thin', 'https://example.com/back', 'https://example.com/thin']);
+		expect(d).toEqual({ lost: ['https://example.com/thin'], asTold: ['https://example.com/gone', 'https://example.com/moved'] });
+		expect(droppedLine(1, 8, 'this week')).toBe("1 page was dropped from Google's index this week; 8 more pages left as they asked (a 404, noindex or redirect).");
+		expect(droppedLine(0, 1, 'this week')).toBe("No page was lost from Google's index this week; 1 page left as it asked (a 404, noindex or redirect).");
+	});
+});
+
+describe('phone rankings', () => {
+	it('a gap far down the results, or worth no click, is not an opportunity', async () => {
+		const { deviceGaps } = await import('../src/lib/hidden');
+		const curve = { curve: DEFAULT_CTR, fitted: DEFAULT_CTR.map(() => false), source: 'default' as const };
+		const q = (query: string, impressions: number, position: number) => ({ query, clicks: 0, impressions, position });
+		expect(deviceGaps([q('best fiction books', 64, 44.3)], [q('best fiction books', 60, 41.1)], curve, [])).toHaveLength(0);
+		expect(deviceGaps([q('fiction books', 40, 19)], [q('fiction books', 40, 15.5)], curve, [])).toHaveLength(0);
+		expect(deviceGaps([q('crime books', 300, 12)], [q('crime books', 100, 4)], curve, [])).toHaveLength(1);
+	});
+});
+
+describe('counts read naturally', () => {
+	it('"1 click", not "1 clicks"', async () => {
+		const { fmtCount } = await import('../src/lib/format');
+		expect(fmtCount(1, 'click')).toBe('1 click');
+		expect(fmtCount(1234, 'click')).toBe('1,234 clicks');
+		expect(fmtCount(-1, 'click')).toBe('-1 click');
+		expect(fmtCount(0, 'click')).toBe('0 clicks');
+	});
+});

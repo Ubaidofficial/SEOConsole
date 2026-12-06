@@ -74,7 +74,7 @@ import { EVENT_SEVERITY } from '../indexing';
  * No tool deletes your data, changes a site's settings or content, or touches accounts and credentials.
  */
 
-import { days, daysArg, limit, r2, resolveSite, siteArg, type Site, type Tool } from './mcp-core';
+import { days, daysArg, limit, pctOut, r2, resolveSite, siteArg, type Site, type Tool } from './mcp-core';
 
 /** Requests per key per minute. An agent never needs more; a leaked key must not be able to hammer the database or Google. */
 export const MCP_RATE_PER_MINUTE = 120;
@@ -238,9 +238,9 @@ const TOOLS: Tool[] = [
 			return {
 				site: displayName(site.site_url),
 				period: { start: p.start, end: p.end, previous: { start: p.prevStart, end: p.prevEnd } },
-				google: { clicks: g.clicks, impressions: g.impressions, ctr: r2(ctrOf(g) * 100) + '%', position: r2(g.position), clicksChange: pctChange(g.clicks, gp.clicks), impressionsChange: pctChange(g.impressions, gp.impressions), anonymisedClickShare: anonymisedShare(site.id, p.start, p.end) },
-				bing: l.bing ? { clicks: bn.c ?? 0, impressions: bn.i ?? 0, clicksChange: pctChange(bn.c ?? 0, bp.c ?? 0) } : null,
-				ga4OrganicSearch: l.ga4 ? { sessions: gn.s ?? 0, keyEvents: gn.k ?? 0, sessionsChange: pctChange(gn.s ?? 0, gpv.s ?? 0) } : null,
+				google: { clicks: g.clicks, impressions: g.impressions, ctr: r2(ctrOf(g) * 100) + '%', position: r2(g.position), clicksChange: pctOut(pctChange(g.clicks, gp.clicks)), impressionsChange: pctOut(pctChange(g.impressions, gp.impressions)), anonymisedClickShare: anonymisedShare(site.id, p.start, p.end) },
+				bing: l.bing ? { clicks: bn.c ?? 0, impressions: bn.i ?? 0, clicksChange: pctOut(pctChange(bn.c ?? 0, bp.c ?? 0))} : null,
+				ga4OrganicSearch: l.ga4 ? { sessions: gn.s ?? 0, keyEvents: gn.k ?? 0, sessionsChange: pctOut(pctChange(gn.s ?? 0, gpv.s ?? 0))} : null,
 				technicalHealth: (() => {
 					const h = healthScore(queueFor(site).open);
 					return { score: h.score, grade: h.grade, rule: '100 minus 20 per blocking technical finding and about 4 per other one (more when many clicks are at stake)', findings: h.findings.slice(0, 8).map((f) => ({ type: f.type, title: f.title, blocking: f.blocking, penalty: f.penalty })) };
@@ -264,7 +264,7 @@ const TOOLS: Tool[] = [
 				timezone: 'Hours are on Google\'s clock (Pacific time), as Google sends them.',
 				last24Hours: { clicks: h.last24.clicks, impressions: h.last24.impressions, position: h.last24.position == null ? null : r2(h.last24.position), hoursWithData: h.last24.hours },
 				previous24Hours: h.prev24 ? { clicks: h.prev24.clicks, impressions: h.prev24.impressions } : null,
-				clicksChange: h.prev24?.clicks ? pctChange(h.last24.clicks, h.prev24.clicks) : null,
+				clicksChange: pctOut(h.prev24?.clicks ? pctChange(h.last24.clicks, h.prev24.clicks) : null),
 				byHour: h.hours.filter((x) => x.recent).map((x) => ({ hour: x.hour || x.label, clicks: x.clicks, impressions: x.impressions })),
 				topPages: h.pages ?? 'Google did not return hourly data by page for this property.'
 			};
@@ -297,7 +297,7 @@ const TOOLS: Tool[] = [
 				site: displayName(site.site_url),
 				period: { start: p.start, end: p.end },
 				note: 'Types fetched from Search Console; a type with no traffic is omitted. Web is the default report.',
-				types: ALL_TYPES.filter((t) => now[t] && (now[t]!.clicks > 0 || now[t]!.impressions > 0)).map((t) => ({ type: t, clicks: now[t]!.clicks, impressions: now[t]!.impressions, ctr: r2(ctrOf(now[t]!) * 100) + '%', position: r2(now[t]!.position), clicksChange: prev[t] ? pctChange(now[t]!.clicks, prev[t]!.clicks) : null })),
+				types: ALL_TYPES.filter((t) => now[t] && (now[t]!.clicks > 0 || now[t]!.impressions > 0)).map((t) => ({ type: t, clicks: now[t]!.clicks, impressions: now[t]!.impressions, ctr: r2(ctrOf(now[t]!) * 100) + '%', position: r2(now[t]!.position), clicksChange: pctOut(prev[t] ? pctChange(now[t]!.clicks, prev[t]!.clicks) : null)})),
 				searchAppearance: { endingOn: app.endsOn, rows: app.rows.map((r) => ({ appearance: r.appearance, clicks: r.clicks, impressions: r.impressions, position: r2(r.position) })) }
 			};
 		}
@@ -335,7 +335,7 @@ const TOOLS: Tool[] = [
 				.filter((r) => (a.branded === 'only' ? isBranded(r.query, terms) : a.branded === 'exclude' ? !isBranded(r.query, terms) : true))
 				.filter((r) => (a.questions ? isQuestionQuery(r.query) : true))
 				.slice(0, limit(a))
-				.map((r) => ({ query: r.query, clicks: r.clicks, impressions: r.impressions, ctr: r2(ctrOf(r) * 100) + '%', position: r2(r.position), clicksChange: pctChange(r.clicks, prev.get(r.query)?.clicks ?? 0) }));
+				.map((r) => ({ query: r.query, clicks: r.clicks, impressions: r.impressions, ctr: r2(ctrOf(r) * 100) + '%', position: r2(r.position), clicksChange: pctOut(pctChange(r.clicks, prev.get(r.query)?.clicks ?? 0))}));
 		}
 	},
 	{
@@ -388,7 +388,7 @@ const TOOLS: Tool[] = [
 			const site = resolveSite(sites, a.site);
 			const p = periodFor(site, days(a));
 			const prev = new Map(topPages(site.id, p.prevStart, p.prevEnd, {}, 50000).map((r) => [r.page, r]));
-			return topPages(site.id, p.start, p.end, {}, 2000).slice(0, limit(a)).map((r) => ({ page: r.page, clicks: r.clicks, impressions: r.impressions, ctr: r2(ctrOf(r) * 100) + '%', position: r2(r.position), clicksChange: pctChange(r.clicks, prev.get(r.page)?.clicks ?? 0) }));
+			return topPages(site.id, p.start, p.end, {}, 2000).slice(0, limit(a)).map((r) => ({ page: r.page, clicks: r.clicks, impressions: r.impressions, ctr: r2(ctrOf(r) * 100) + '%', position: r2(r.position), clicksChange: pctOut(pctChange(r.clicks, prev.get(r.page)?.clicks ?? 0))}));
 		}
 	},
 	{
@@ -449,7 +449,7 @@ const TOOLS: Tool[] = [
 					const rep = decayReport(site, n, yoy ? 'yoy' : 'period');
 					if (yoy && !rep.hasYear) return { siteClicksChange: null, rows: [], note: 'The stored history does not reach back a year yet (it grows with each sync and backfill).' };
 					const delta = rep.siteDelta;
-					return { siteClicksChange: delta, compared: yoy ? 'same period one year earlier' : 'previous period', rows: rep.rows.slice(0, lim).map((r) => ({ page: r.page, lostClicks: r.lostClicks, change: r2(r.deltaPct * 100) + '%', scope: r.scope, positionBefore: r2(r.positionPrev), positionNow: r2(r.positionNow) })) };
+					return { siteClicksChange: pctOut(delta), compared: yoy ? 'same period one year earlier' : 'previous period', rows: rep.rows.slice(0, lim).map((r) => ({ page: r.page, lostClicks: r.lostClicks, change: r2(r.deltaPct * 100) + '%', scope: r.scope, positionBefore: r2(r.positionPrev), positionNow: r2(r.positionNow) })) };
 				}
 				case 'anomalies':
 					return detectAnomalies(dailySeries(site.id, addDays(p.end, -(n + 90)), p.end).map((d) => ({ date: d.date, value: d.clicks }))).filter((x) => x.date >= p.start).map((x) => ({ date: x.date, clicks: x.value, expected: Math.round(x.expected), change: r2(x.deltaPct * 100) + '%', direction: x.direction }));
@@ -909,7 +909,7 @@ const TOOLS: Tool[] = [
 				comparison,
 				filters: f,
 				notes,
-				totals: total && { clicks: total.clicks, impressions: total.impressions, ctr: r2(ctrOf(total) * 100) + '%', position: r2(total.position), ...(totalPrev ? { previous: { clicks: totalPrev.clicks, impressions: totalPrev.impressions, ctr: r2(ctrOf(totalPrev) * 100) + '%', position: r2(totalPrev.position) }, clicksChange: pct(pctChange(total.clicks, totalPrev.clicks)) } : {}) },
+				totals: total && { clicks: total.clicks, impressions: total.impressions, ctr: r2(ctrOf(total) * 100) + '%', position: r2(total.position), ...(totalPrev ? { previous: { clicks: totalPrev.clicks, impressions: totalPrev.impressions, ctr: r2(ctrOf(totalPrev) * 100) + '%', position: r2(totalPrev.position) }, clicksChange: pct(pctChange(total.clicks, totalPrev.clicks))} : {}) },
 				rowsInWindow: now.length,
 				rows: out.map((r) => ({
 					[dim]: r.key, clicks: r.clicks, impressions: r.impressions, ctr: r2(ctrOf(r) * 100) + '%', position: r.position ? r2(r.position) : null,

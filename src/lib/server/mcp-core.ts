@@ -40,3 +40,5 @@ export function resolveSite(sites: Site[], ref: unknown): Site {
 export const days = (a: Record<string, unknown>) => ([7, 28, 90, 180, 480].includes(Number(a.days)) ? Number(a.days) : 28);
 export const limit = (a: Record<string, unknown>, d = 25) => Math.min(200, Math.max(1, Number(a.limit) || d));
 export const r2 = (n: number) => Math.round(n * 100) / 100;
+/** A change as the other tools report it ("+12.5%" style, as "12.5%"), never a bare ratio a reader could take for a percentage. */
+export const pctOut = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? null : r2(x * 100) + '%');

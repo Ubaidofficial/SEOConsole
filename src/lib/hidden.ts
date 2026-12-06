@@ -170,7 +170,12 @@ export function clarityFriction(pages: ClarityPage[], googleClicks: Map<string, 
 // ── ranks worse on phones than on desktop ────────────────────────────────────
 export interface DeviceGap { query: string; mobilePosition: number; desktopPosition: number; mobileImpressions: number; gain: number }
 
-/** Searches where the site ranks at least `posGap` places worse on phones than on desktop, with enough phone impressions to matter. */
+/**
+ * Searches where the site ranks at least `posGap` places worse on phones than on desktop, with enough phone impressions to matter.
+ * Only where desktop ranks within the first two pages and closing the gap is worth at least one click: at positions 40 and 44 a few
+ * places are noise, and both are worth nothing.
+ */
+export const DEVICE_MAX_DESKTOP_POS = 20;
 export function deviceGaps(mobile: QRow[], desktop: QRow[], curve: CtrCurve, terms: string[], o: { minMobileImpressions?: number; minDesktopImpressions?: number; posGap?: number; limit?: number } = {}): DeviceGap[] {
 	const { minMobileImpressions = 40, minDesktopImpressions = 20, posGap = 3, limit = 25 } = o;
 	const d = new Map(desktop.map((r) => [normQuery(r.query), r]));
@@ -179,7 +184,10 @@ export function deviceGaps(mobile: QRow[], desktop: QRow[], curve: CtrCurve, ter
 		if (m.impressions < minMobileImpressions || isBranded(m.query, terms)) continue;
 		const dr = d.get(normQuery(m.query));
 		if (!dr || dr.impressions < minDesktopImpressions || m.position - dr.position < posGap) continue;
-		out.push({ query: m.query, mobilePosition: m.position, desktopPosition: dr.position, mobileImpressions: m.impressions, gain: gainBetween(curve, m.impressions, m.position, dr.position) });
+		if (dr.position > DEVICE_MAX_DESKTOP_POS) continue;
+		const gain = gainBetween(curve, m.impressions, m.position, dr.position);
+		if (gain < 1) continue;
+		out.push({ query: m.query, mobilePosition: m.position, desktopPosition: dr.position, mobileImpressions: m.impressions, gain });
 	}
 	return out.sort((a, b) => b.gain - a.gain || a.query.localeCompare(b.query)).slice(0, limit);
 }

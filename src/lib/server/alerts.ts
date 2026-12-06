@@ -1,3 +1,4 @@
+import { fmtCount } from '../format';
 import { backInIndex, droppedAsTold } from './inspect';
 import { db, audit } from './db';
 import { config, env } from './config';
@@ -317,7 +318,7 @@ export function evaluateRule(rd: Reader, r: AlertRule, nowMs = Date.now()): Verd
 		const days = unusualDays(site.id, p.start, p.end, r.threshold);
 		if (days == null) return no('not enough history for a weekday baseline yet');
 		if (!days.length) return no();
-		const each = days.slice(0, 3).map((a) => `${a.date}: ${fmt(a.value)} clicks against about ${fmt(a.expected)} usual (${Math.round(a.deltaPct * 100)}%)`).join('; ');
+		const each = days.slice(0, 3).map((a) => `${a.date}: ${fmtCount(a.value, 'click')} against about ${fmt(a.expected)} usual (${Math.round(a.deltaPct * 100)}%)`).join('; ');
 		return { fire: true, title, detail: `${days.length === 1 ? 'One day' : `${days.length} days`} in the last ${r.windowDays} came in far under what that weekday usually brings: ${each}${days.length > 3 ? '…' : ''}. Check for an outage, a tracking or robots change, or a release that day.` };
 	}
 
