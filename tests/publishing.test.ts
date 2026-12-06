@@ -86,3 +86,25 @@ describe('publishingReport', () => {
 		expect(r.totals.shownShare).toBe(0);
 	});
 });
+
+describe('a stalled section Google has not crawled yet', () => {
+	it('says to link and submit, not to remove, when most inspected pages are unknown to Google', () => {
+		const urls = many(40, (i) => u(`/robot-vacuums/r${i}`, {
+			impressions: i < 1 ? 5 : 0,
+			index: i < 10 ? 'indexed' : i < 31 ? 'not_indexed' : i < 35 ? 'not_indexed' : null,
+			reason: i >= 10 && i < 31 ? 'URL is unknown to Google' : i >= 31 && i < 35 ? 'Crawled - currently not indexed' : null
+		}));
+		const s = publishingReport(urls, TODAY).sections[0];
+		expect(s.verdict).toBe('stalled');
+		expect(s.advice).toMatch(/not crawled most of these pages yet \(21 of the 35 inspected/);
+		expect(s.advice).toMatch(/Do not remove them/);
+		expect(s.advice).not.toMatch(/fold or remove/);
+	});
+
+	it('keeps the "make them better or fold them" advice when Google has seen and indexed them', () => {
+		const urls = many(40, (i) => u(`/fitness/f${i}`, { index: i < 21 ? 'indexed' : 'not_indexed', reason: i < 21 ? null : i < 36 ? 'URL is unknown to Google' : 'Crawled - currently not indexed' }));
+		const s = publishingReport(urls, TODAY).sections[0];
+		expect(s.verdict).toBe('stalled');
+		expect(s.advice).toMatch(/fold or remove the rest/);
+	});
+});
