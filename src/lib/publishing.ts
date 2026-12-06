@@ -57,6 +57,8 @@ export const MIN_SECTION = 10;
 /** Shown share below this, over enough older URLs, is "stalled"; at or above WORKING it is "working". */
 export const STALLED = 0.2;
 export const WORKING = 0.5;
+/** Google's coverage states for a page it has not crawled yet: it has not judged these pages, so "make them better or remove them" is the wrong advice. */
+export const NOT_CRAWLED = /^(URL is unknown to Google|Discovered - currently not indexed)$/i;
 /** A section whose dated URLs are mostly younger than this many days is too new to judge. */
 export const YOUNG_DAYS = 30;
 const BUCKETS: [string, number][] = [['0-14 days', 14], ['15-30 days', 30], ['31-60 days', 60], ['61-90 days', 90], ['over 90 days', Infinity]];
@@ -106,8 +108,11 @@ export function publishingReport(urls: PubUrl[], today: string, days = 90, depth
 		const share = list.length ? shown / list.length : 0;
 		const verdict: SectionVerdict = list.length < MIN_SECTION ? 'small' : share >= WORKING ? 'working' : young ? 'too_new' : share < STALLED ? 'stalled' : 'slow';
 		const ageUnknown = dated.length < list.length * 0.5;
+		const notCrawled = list.filter((u) => u.index === 'not_indexed' && NOT_CRAWLED.test((u.reason ?? '').trim())).length;
+		const unfound = inspected.length >= 5 && notCrawled >= inspected.length / 2;
 		const advice =
-			verdict === 'stalled' ? `Google shows almost none of these pages. Publishing more of the same will not change that: make the best few clearly better than what already ranks (something only you have), link to them from your strongest pages, and fold or remove the rest.${ageUnknown ? ' The age of these pages could not be judged (the sitemap dates are missing or a build stamp), so some of them may simply be new: check when they were published before removing anything.' : ''}`
+			verdict === 'stalled' && unfound ? `Google has not crawled most of these pages yet (${notCrawled} of the ${inspected.length} inspected are unknown to it or found but not crawled), so it has not judged them. Link to them from your strongest pages and check the sitemap that lists them is submitted. Do not remove them on this evidence, and publishing more only lengthens the queue.`
+			: verdict === 'stalled' ? `Google shows almost none of these pages. Publishing more of the same will not change that: make the best few clearly better than what already ranks (something only you have), link to them from your strongest pages, and fold or remove the rest.${ageUnknown ? ' The age of these pages could not be judged (the sitemap dates are missing or a build stamp), so some of them may simply be new: check when they were published before removing anything.' : ''}`
 			: verdict === 'slow' ? 'Some of these are shown and many are not. Look at what the shown ones have that the rest lack before adding more.'
 			: verdict === 'too_new' ? 'Most of these pages are recent, so a low share is expected. Check again in a few weeks.'
 			: verdict === 'working' ? 'Most of these pages are being shown. This section is worth extending, carefully.'

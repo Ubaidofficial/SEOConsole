@@ -99,3 +99,24 @@ describe('diagnose', () => {
 		expect(diagnose(base({ deindexed: null })).steps.find((s) => s.n === 7)!.detail).toMatch(/not switched on/);
 	});
 });
+
+describe('the re-check after the fifth sweep', () => {
+	it('one page losing one click is "too little to tell", not "broad: the top 1 pages are only 100%"', () => {
+		const step = diagnose(base({ pages: [row('/job/a', m(0, 2, 6), m(1, 2, 6))] })).steps.find((s) => s.n === 5)!;
+		expect(step.detail).toMatch(/^Too little to tell: .* lost only 1 click /);
+		expect(step.detail).not.toMatch(/Broad|top 1 pages/);
+	});
+	it('the page split still says broad or concentrated when there is enough to judge', () => {
+		const many = Array.from({ length: 10 }, (_, k) => row(`/p${k}`, m(0, 100, 5), m(3, 100, 5)));
+		expect(diagnose(base({ pages: many })).steps.find((s) => s.n === 5)!.detail).toMatch(/^Broad: the top 5 pages are only 50%/);
+		expect(diagnose(base({ pages: [row('/one', m(0, 100, 5), m(30, 100, 5))] })).steps.find((s) => s.n === 5)!.detail).toMatch(/^A few pages: the top 1 page accounts for 100%/);
+	});
+	it('pages that left the index as they asked are not "fix that first"', () => {
+		const told = diagnose(base({ deindexed: 0, deindexedAsTold: 7 })).steps.find((s) => s.n === 7)!;
+		expect(told.status).toBe('ok');
+		expect(told.detail).toMatch(/7 left as they asked/);
+		const both = diagnose(base({ deindexed: 1, deindexedAsTold: 6 })).steps.find((s) => s.n === 7)!;
+		expect(both.status).toBe('check');
+		expect(both.detail).toMatch(/^Yes: 1 page was seen dropping out of the index \(and 6 more left as they asked/);
+	});
+});

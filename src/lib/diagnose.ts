@@ -50,6 +50,8 @@ export const CTR_DROP = 0.25;
 export const MIN_PREV_CLICKS = 3;
 /** A change smaller than this share of the earlier clicks is never called real: a Poisson test alone understates how much real traffic scatters from period to period. */
 export const MIN_CHANGE = 0.05;
+/** Below this many clicks lost across pages, the page split says nothing either way. */
+export const MIN_PAGE_LOSS = 5;
 /** Top pages' share of the lost clicks at or above which the loss is called concentrated. */
 export const CONCENTRATED = 0.7;
 
@@ -71,7 +73,10 @@ export interface DiagnoseInput {
 	/** false while the earlier window is still being downloaded */
 	comparable: boolean;
 	/** pages that dropped out of Google's index in the later window (from the indexing monitor); null when it is not switched on */
+	/** pages that left the index in the later period and are still out for no reason the page gave (null: monitor never ran) */
 	deindexed: number | null;
+	/** pages that left as they asked: now a 404, noindex or redirect */
+	deindexedAsTold?: number;
 	isBrand: (query: string) => boolean;
 }
 
@@ -145,7 +150,7 @@ export function diagnose(i: DiagnoseInput): Diagnosis {
 	const lostTotal = lostPages.reduce((a, r) => a + r.lost, 0);
 	const top = lostPages.slice(0, 5);
 	const topShare = lostTotal > 0 ? top.reduce((a, r) => a + r.lost, 0) / lostTotal : 0;
-	const concentrated = lostPages.length >= 1 && topShare >= CONCENTRATED && lostTotal >= 5;
+	const concentrated = lostPages.length >= 1 && topShare >= CONCENTRATED && lostTotal >= MIN_PAGE_LOSS;
 
 	// Brand: a drop in searches for your own name is demand for you, not a ranking problem.
 	const brandLost = losers.filter((r) => i.isBrand(r.key)).reduce((a, r) => a + (r.prev.clicks - r.now.clicks), 0);
@@ -187,17 +192,25 @@ export function diagnose(i: DiagnoseInput): Diagnosis {
 		steps.push({ n: 4, question: 'Which searches lost the most, and why?', status: 'info', detail: `${c.rows} search${c.rows === 1 ? '' : 'es'} (${c.clicks} clicks) match "${CAUSE_LABEL[c.cause]}": ${CAUSE_ADVICE[c.cause]}${causes[1] ? ` Next: ${causes[1].rows} search${causes[1].rows === 1 ? '' : 'es'} (${causes[1].clicks} clicks), "${CAUSE_LABEL[causes[1].cause]}".` : ''}`, link: { tab: '/queries', label: 'See the searches' } });
 	}
 	if (lostPages.length) {
-		steps.push({ n: 5, question: 'A few pages, or the whole site?', status: 'info', detail: concentrated ? `A few pages: the top ${top.length} account for ${Math.round(topShare * 100)}% of the lost clicks. Start with those.` : `Broad: the top ${top.length} pages are only ${Math.round(topShare * 100)}% of the lost clicks, so it is not one bad page. Look at what is shared (a section, a template) or at demand.`, link: { tab: '/decay', label: 'See the pages that lost clicks' } });
+		const pagesN = `${top.length} page${top.length === 1 ? '' : 's'}`;
+		const detail =
+			lostTotal < MIN_PAGE_LOSS
+				? `Too little to tell: the pages with stored data lost only ${fmtCount(lostTotal, 'click')} between them (most of the change is in searches Google does not tie to a page).`
+				: concentrated
+					? `A few pages: the top ${pagesN} account${top.length === 1 ? 's' : ''} for ${Math.round(topShare * 100)}% of the lost clicks. Start with those.`
+					: `Broad: the top ${pagesN} are only ${Math.round(topShare * 100)}% of the lost clicks, so it is not one bad page. Look at what is shared (a section, a template) or at demand.`;
+		steps.push({ n: 5, question: 'A few pages, or the whole site?', status: 'info', detail, link: { tab: '/decay', label: 'See the pages that lost clicks' } });
 	}
 	if (brand.share >= 0.3 && brand.lost >= 3) {
 		steps.push({ n: 6, question: 'Is it searches for your own name?', status: 'info', detail: `${Math.round(brand.share * 100)}% of the lost query clicks are brand searches (${brand.lost} clicks). These are searches for your own name: check brand demand, and that your site still ranks first for its name, before blaming rankings in general.` });
 	}
+	const told = i.deindexedAsTold ?? 0;
 	steps.push(
 		i.deindexed == null
 			? { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'info', detail: 'The indexing monitor is not switched on for this site, so this cannot be checked. Turn it on (Indexing tab).', link: { tab: '/indexing', label: 'Turn on the monitor' } }
 			: i.deindexed > 0
-				? { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'check', detail: `Yes: ${i.deindexed} pages were seen dropping out of the index. Fix that first (Indexing tab); ranking work is pointless on pages that are not indexed.`, link: { tab: '/indexing', label: 'See the pages' } }
-				: { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'ok', detail: 'No page was seen dropping out of the index in the later period.' }
+				? { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'check', detail: `Yes: ${i.deindexed} page${i.deindexed === 1 ? ' was' : 's were'} seen dropping out of the index${told ? ` (and ${told} more left as ${told === 1 ? 'it' : 'they'} asked: a 404, noindex or redirect)` : ''}. Fix that first (Indexing tab); ranking work is pointless on pages that are not indexed.`, link: { tab: '/indexing', label: 'See the pages' } }
+				: { n: 7, question: 'Did pages drop out of Google\'s index?', status: 'ok', detail: told ? `No page was lost from the index in the later period. ${told} left as ${told === 1 ? 'it' : 'they'} asked (now a 404, noindex or redirect), which only matters if ${told === 1 ? 'it' : 'they'} should still rank.` : 'No page was seen dropping out of the index in the later period.' }
 	);
 	if (updates.length) {
 		const names = updates.map((u) => `${u.name} (${u.begin}${u.end ? ' to ' + u.end : ', still rolling out'})`).join('; ');
