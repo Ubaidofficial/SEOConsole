@@ -115,7 +115,8 @@ describe('the report finds each planted pattern from the right source', () => {
 	it('Google over two periods: a lost search and a rising one', () => {
 		expect(h().lost.map((r) => r.query)).toEqual(['lost topic']);
 		expect(h().lost[0]).toMatchObject({ prevClicks: 40, clicks: 2, lostClicks: 38 });
-		expect(h().rising.map((r) => r.query)).toEqual(['rising topic', 'rising two']);
+		// Position 12 is measured (about 2.9%), so moving from 12 to 5 is worth less than moving from 20, where nothing is measured.
+		expect(h().rising.map((r) => r.query)).toEqual(['rising two', 'rising topic']);
 	});
 	it('Google on one page: many searches near the top, and a question', () => {
 		expect(h().pageEdge.map((r) => new URL(r.page).pathname)).toEqual(['/edge', '/edge-b', '/edge-c']); // biggest prize first
@@ -313,8 +314,8 @@ describe('Claude can ask for each of them in plain language through the existing
 	it('each type returns its rows with the names an assistant needs and no model jargon', async () => {
 		const t = async (type: string) => (await tool('get_opportunities', { site: '1', type })).data;
 		expect((await t('lost_queries')).rows[0]).toEqual({ query: 'lost topic', clicksBefore: 40, clicksNow: 2, lostClicks: 38, positionBefore: 3, positionNow: 14 });
-		expect((await t('rising_queries')).rows.map((r: { query: string }) => r.query)).toEqual(['rising topic', 'rising two']);
-		expect((await t('rising_queries')).rows[0]).toMatchObject({ query: 'rising topic', impressions: 120, impressionsBefore: 20, isNew: false });
+		expect((await t('rising_queries')).rows.map((r: { query: string }) => r.query)).toEqual(['rising two', 'rising topic']);
+		expect((await t('rising_queries')).rows[1]).toMatchObject({ query: 'rising topic', impressions: 120, impressionsBefore: 20, isNew: false });
 		expect((await t('pages_on_the_edge')).rows).toHaveLength(3);
 		expect((await t('pages_on_the_edge')).rows[0]).toMatchObject({ searchesNearTheTop: 5, impressions: 480 });
 		expect((await t('question_gaps')).rows[0]).toMatchObject({ query: 'how to fix plant topic', impressions: 200 });

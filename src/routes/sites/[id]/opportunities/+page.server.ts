@@ -31,7 +31,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		hasVolumes: vol.size > 0,
 		openseo: os ? { tracked: trackedCount(site.id), candidates: trackCandidates(site, 25).length, max: TRACK_MAX, project: os.projectName } : null,
 		ctrGaps: ctrGaps.map((r) => keyed(r, `ctr:${r.query}|${normalizeUrl(r.page)}`)),
-		curve: { values: curve.curve.slice(1, 11), fitted: curve.fitted.slice(1, 11), source: curve.source }
+		curve: { values: curve.curve.slice(1, 11), fitted: curve.fitted.slice(1, 11), source: curve.source, scale: curve.scale }
 	};
 };
 

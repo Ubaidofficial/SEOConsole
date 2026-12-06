@@ -84,10 +84,22 @@ export function normalizeUrl(u: string): string {
 export interface CtrCurve {
 	/** index 1..20 */
 	curve: number[];
-	/** which positions came from the site's data (rest fall back to DEFAULT_CTR) */
+	/** which positions came from the site's data (rest fall back to DEFAULT_CTR, scaled by `scale`) */
 	fitted: boolean[];
 	source: 'fitted' | 'mixed' | 'default';
+	/**
+	 * How the site's measured click rates compare with the built-in curve at the positions it has data for (1 = the same; never above
+	 * 1). Positions without enough data use DEFAULT_CTR times this, so a site whose results get few clicks is not promised the
+	 * industry's rate the moment it moves up a few places.
+	 */
+	scale: number;
 }
+
+/**
+ * Expected clicks the built-in curve would give, added to both sides of the site-vs-built-in ratio, so a few hundred impressions
+ * cannot swing it far from 1 (and zero clicks does not make it zero).
+ */
+export const CTR_SCALE_PRIOR = 10;
 
 export function fitCtrCurve(rows: Metrics[], minImpressionsPerBucket = 500): CtrCurve {
 	const imp = new Array(21).fill(0);
@@ -97,17 +109,23 @@ export function fitCtrCurve(rows: Metrics[], minImpressionsPerBucket = 500): Ctr
 		imp[b] += r.impressions;
 		clk[b] += r.clicks;
 	}
-	const curve = [0];
 	const fitted = [false];
+	let got = 0, expected = 0;
 	for (let p = 1; p <= 20; p++) {
 		const ok = imp[p] >= minImpressionsPerBucket;
-		curve.push(ok ? clk[p] / imp[p] : DEFAULT_CTR[p]);
 		fitted.push(ok);
+		if (ok) (got += clk[p], expected += imp[p] * DEFAULT_CTR[p]);
 	}
+	// Only ever scaled down: the defaults are a ceiling for an estimate of the prize, never raised by a site that does well.
+	const scale = Math.min(1, (got + CTR_SCALE_PRIOR) / (expected + CTR_SCALE_PRIOR));
+	const curve = [0];
+	for (let p = 1; p <= 20; p++) curve.push(fitted[p] ? clk[p] / imp[p] : DEFAULT_CTR[p] * scale);
+	// A position without data is at least as good as the measured one below it.
+	for (let p = 19; p >= 1; p--) if (!fitted[p]) curve[p] = Math.max(curve[p], curve[p + 1]);
 	// CTR cannot rise as position worsens; clamp so noisy buckets never invert the curve.
 	for (let p = 2; p <= 20; p++) curve[p] = Math.min(curve[p], curve[p - 1]);
 	const n = fitted.filter(Boolean).length;
-	return { curve, fitted, source: n === 0 ? 'default' : n === 20 ? 'fitted' : 'mixed' };
+	return { curve, fitted, source: n === 0 ? 'default' : n === 20 ? 'fitted' : 'mixed', scale };
 }
 
 export const ctrAtPosition = (c: CtrCurve, pos: number) => c.curve[Math.min(20, Math.max(1, Math.round(pos)))];

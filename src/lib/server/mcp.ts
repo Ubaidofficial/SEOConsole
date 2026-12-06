@@ -438,7 +438,7 @@ const TOOLS: Tool[] = [
 			const lim = limit(a);
 			switch (a.type) {
 				case 'striking':
-					return { ctrCurve: curve.source, rows: computeStriking(strikingQueries(site.id, p.start, p.end).filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: Math.max(10, Math.round((n / 28) * 30)), limit: lim }).map((r) => ({ query: r.query, position: r2(r.position), impressions: r.impressions, clicks: r.clicks, estimatedExtraClicksAtPos3: Math.round(r.expectedGain) })) };
+					return { ctrCurve: curve.source, ctrCurveScale: r2(curve.scale), rows: computeStriking(strikingQueries(site.id, p.start, p.end).filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: Math.max(10, Math.round((n / 28) * 30)), limit: lim }).map((r) => ({ query: r.query, position: r2(r.position), impressions: r.impressions, clicks: r.clicks, estimatedExtraClicksAtPos3: Math.round(r.expectedGain) })) };
 				case 'ctr_gaps':
 					return computeCtrGaps(qp.filter((r) => !isBranded(r.query, terms)), curve, { minImpressions: Math.max(50, Math.round((n / 28) * 90)), limit: lim }).map((r) => ({ query: r.query, page: r.page, position: r2(r.position), ctr: r2(r.ctr * 100) + '%', expectedCtr: r2(r.expectedCtr * 100) + '%', missedClicks: Math.round(r.missedClicks) }));
 				case 'cannibalization':
