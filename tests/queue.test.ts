@@ -150,12 +150,18 @@ describe('draining the queue', () => {
 		const b = bing({ daily: 1 });
 		await submitForIndexing(site(), many(4), { channels: ['bing'], source: 'mcp', keyId: 7, bingClient: b.c });
 		expect(queued()).toHaveLength(3);
+		// What did not fit waits three hours, not the next 15-minute tick (it is over the limit until the day turns).
+		expect(await drainQueue(site(), { bingClient: b.c })).toMatchObject({ sent: 0, remaining: 3 });
 		b.st.daily = 2;
-		const d1 = await drainQueue(site(), { bingClient: b.c });
+		const later = Date.now() + 3 * 3600_000 + 1000;
+		const d1 = await drainQueue(site(), { bingClient: b.c, now: later });
 		expect(d1).toMatchObject({ sent: 2, remaining: 1 });
 		b.st.daily = 10_000;
-		const d2 = await drainQueue(site(), { bingClient: b.c });
+		expect(await drainQueue(site(), { bingClient: b.c, now: later + 1000 })).toMatchObject({ sent: 0, remaining: 1 });
+		const d2 = await drainQueue(site(), { bingClient: b.c, now: later + 3 * 3600_000 + 2000 });
 		expect(d2).toMatchObject({ sent: 1, remaining: 0 });
+		// Missing the limit is not logged as a failed submission: only the three that went through are.
+		expect(db().prepare("SELECT COUNT(*) n FROM index_submissions WHERE ok = 0").get()).toEqual({ n: 0 });
 		expect(db().prepare("SELECT COUNT(*) n FROM index_submissions WHERE source = 'queue' AND ok = 1").get()).toEqual({ n: 3 });
 		expect(watchList(1)).toHaveLength(4);
 		expect(db().prepare("SELECT COUNT(*) n FROM index_rechecks WHERE site_id = 1").get()).toEqual({ n: 4 });
@@ -338,7 +344,7 @@ describe('the limits overview', () => {
 		db().prepare("INSERT OR REPLACE INTO url_inspections (site_id, url, fetched_at, result) VALUES (1,?,?,'{}')").run(U('/today'), Date.now());
 		expect(quotaOverview(site()).urlInspection.storedToday).toBe(before + 3);
 		await submitForIndexing(site(), many(3), { channels: ['bing'], source: 'app', bingClient: bing({ daily: 1 }).c });
-		expect(quotaOverview(site()).queue).toMatchObject({ total: 2, byChannel: { bing: 2 }, releasableNow: 2 });
+		expect(quotaOverview(site()).queue).toMatchObject({ total: 2, byChannel: { bing: 2 }, releasableNow: 0 }); // over today's limit: tried again in three hours
 	});
 
 	it('refreshing Bing needs Bing to be linked, and a Bing error is explained rather than thrown raw', async () => {

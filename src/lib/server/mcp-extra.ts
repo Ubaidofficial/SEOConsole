@@ -23,6 +23,7 @@ import { afterSitemapRead, enqueueGa4Pages, enqueueLinkSync, enqueueSiteAndLinks
 import { pauseDuplicateTagsViaGtm, planDuplicateFix } from './gtmwrite';
 import { syncSitemapUrls } from './sitemapcov';
 import { submitUrls } from './indexnow';
+import { inProperty } from '../property';
 import { addWatch } from './indexmon';
 import { checkUrls, hostAllowed, pagesToCheck } from './onpage';
 import { linksFor } from './links';
@@ -560,10 +561,12 @@ const writeTools: Tool[] = [
 		schema: { ...siteArg, urls: { type: 'array', items: { type: 'string' } } },
 		run: (a, sites) => {
 			const site = resolveSite(sites, a.site);
-			const { ok, skipped } = onSite(site, urlList(a.urls, 50));
-			if (!ok.length) throw new Error('Give full URLs that belong to this site.');
+			// Exactly inside the property (scheme, host and path prefix): Google refuses to inspect anything else.
+			const given = urlList(a.urls, 50);
+			const ok = given.filter((u) => /^https?:\/\/\S+$/.test(u) && inProperty(u, site.site_url));
+			if (!ok.length) throw new Error(`Give full URLs inside the property ${site.site_url}.`);
 			addWatch(site.id, ok);
-			return { ok: true, watching: ok.length, notOnThisSite: skipped };
+			return { ok: true, watching: ok.length, notOnThisSite: given.filter((u) => !ok.includes(u)) };
 		}
 	})
 ];

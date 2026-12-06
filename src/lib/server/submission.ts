@@ -238,7 +238,8 @@ export async function submitForIndexing(site: SiteRow, urlsIn: string[], o: Subm
 	for (const { r, per } of results) {
 		r.acceptedUrls = [...per].filter(([, v]) => v.ok).map(([u]) => u);
 		if (!r.available || !queueOn) continue;
-		const items = [...r.overflow.map((url) => ({ url, releaseAt: now })), ...deferred.map((url, i) => ({ url, releaseAt: now + (Math.floor(i / share) + 1) * DAY }))];
+		// What did not fit today's limit waits a few hours before it is tried again (it is over the limit until the day turns).
+		const items = [...r.overflow.map((url) => ({ url, releaseAt: now + CHANNEL_RETRY_MS })), ...deferred.map((url, i) => ({ url, releaseAt: now + (Math.floor(i / share) + 1) * DAY }))];
 		if (!items.length) continue;
 		const put = enqueueRows(site.id, r.channel, items, o.source, o.keyId, now, !!o.dryRun);
 		r.queued = put.queued;
@@ -249,7 +250,11 @@ export async function submitForIndexing(site: SiteRow, urlsIn: string[], o: Subm
 	if (!o.dryRun) {
 		const accepted = new Set<string>();
 		for (const { r, per } of results) {
+			// A URL that only missed today's limit and waits in the queue was not refused: logging it as a failed submission would make it
+			// the URL's newest submission and hide the one that worked.
+			const waits = new Set(r.available && (queueOn || o.source === 'queue') ? r.overflow : []);
 			for (const [url, v] of per) {
+				if (!v.ok && waits.has(url)) continue;
 				logRow(site.id, url, r.channel, now, v.ok, v.message, o.source, o.keyId);
 				if (v.ok) accepted.add(url);
 			}
@@ -457,7 +462,8 @@ export interface SubmissionRow {
 /** The most recently submitted URLs, each with its channels' answers and Google's latest known index state. */
 export function submissionStatus(siteId: number, limit = 50, now = Date.now()): SubmissionRow[] {
 	const d = db();
-	const urls = d.prepare('SELECT url, MAX(at) at FROM index_submissions WHERE site_id = ? GROUP BY url ORDER BY MAX(at) DESC LIMIT ?').all(siteId, Math.min(500, Math.max(1, limit))) as { url: string; at: number }[];
+	// The newest submission that went through counts (failed tries and "dropped from the queue" notes after it do not undo it).
+	const urls = d.prepare('SELECT url, COALESCE(MAX(CASE WHEN ok = 1 THEN at END), MAX(at)) at FROM index_submissions WHERE site_id = ? GROUP BY url ORDER BY MAX(at) DESC LIMIT ?').all(siteId, Math.min(500, Math.max(1, limit))) as { url: string; at: number }[];
 	const rows = d.prepare('SELECT channel, ok, message FROM index_submissions WHERE site_id = ? AND url = ? AND at = ? ORDER BY id');
 	const next = d.prepare('SELECT due_at FROM index_rechecks WHERE site_id = ? AND url = ?');
 	return urls.map((u) => {
@@ -563,6 +569,9 @@ export async function drainQueue(site: SiteRow, o: { now?: number; fetchImpl?: t
 		}
 		const stays = new Set(r.overflow);
 		drop(rows.filter((x) => !stays.has(x.url)));
+		// Still over the daily limit: try again in a few hours, not on every scheduler tick (each try would ask the engine again).
+		const later = rows.filter((x) => stays.has(x.url));
+		if (later.length) d.prepare(`UPDATE index_queue SET release_at = ? WHERE id IN (${later.map(() => '?').join(',')})`).run(now + CHANNEL_RETRY_MS, ...later.map((x) => x.id));
 		sent += r.accepted;
 	}
 	if (sent || old.length) audit('index.queue_drain', { siteId: site.id, detail: `${sent} sent${old.length ? `, ${old.length} expired` : ''}` });

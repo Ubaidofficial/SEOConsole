@@ -6,6 +6,7 @@ import { pacificToday } from './dates';
 import { periodFor, topPages } from './queries';
 import { comparability } from './insights';
 import { neverShownUrls } from './sitemapcov';
+import { inProperty } from '../property';
 import { flatten, saveInspection } from './inspect';
 import { indexState, type IndexState } from '../indexing';
 
@@ -22,9 +23,13 @@ export interface MonitorRun { checked: number; events: number; errors: number; s
 // ── watch list: URLs that must always be checked first ───────────────────────
 export const watchList = (siteId: number) => (db().prepare('SELECT url FROM index_watch WHERE site_id = ? ORDER BY added_at').all(siteId) as { url: string }[]).map((r) => r.url);
 /** `source` 'submit' marks URLs put here by a submission, so they can be taken off again; a URL the owner pinned stays pinned (INSERT OR IGNORE keeps its NULL source). */
-export const addWatch = (siteId: number, urls: string[], source: 'submit' | null = null) => {
+export const WATCH_MAX = 200;
+/** Returns how many were taken (at most WATCH_MAX a call). */
+export const addWatch = (siteId: number, urls: string[], source: 'submit' | null = null): number => {
 	const ins = db().prepare('INSERT OR IGNORE INTO index_watch (site_id, url, added_at, source) VALUES (?,?,?,?)');
-	for (const u of urls.slice(0, 200)) ins.run(siteId, u, Date.now(), source);
+	const take = urls.slice(0, WATCH_MAX);
+	for (const u of take) ins.run(siteId, u, Date.now(), source);
+	return take.length;
 };
 export const removeWatch = (siteId: number, url: string) => void db().prepare('DELETE FROM index_watch WHERE site_id = ? AND url = ?').run(siteId, url);
 
@@ -46,7 +51,9 @@ function monitorCandidates(site: SiteRow) {
 	const top = nowRows.slice(0, 500).filter((u) => !pinnedSet.has(u) && !freshSet.has(u) && !lostSet.has(u) && !gapSet.has(u));
 	const tiers: [string[], number][] = [[pinned, 0], [fresh, 1], [gap, 2], [lost, 3], [top, 4]];
 	const tierOf = new Map<string, number>();
-	for (const [urls, t] of tiers) for (const u of urls) if (!tierOf.has(u)) tierOf.set(u, t);
+	// Google's URL Inspection refuses a URL outside the property with a 403 that reads like lost access; such a URL (a pinned one on
+	// another host variant, say) would end every run with "reconnect the account". It is never sent.
+	for (const [urls, t] of tiers) for (const u of urls) if (!tierOf.has(u) && inProperty(u, site.site_url)) tierOf.set(u, t);
 	const seen = new Map((db().prepare('SELECT url, fetched_at, result FROM url_inspections WHERE site_id = ?').all(site.id) as { url: string; fetched_at: number; result: string }[]).map((r) => [r.url, r]));
 	return { tierOf, seen };
 }
@@ -132,8 +139,11 @@ function finishRun(siteId: number, run: MonitorRun, lastError: string) {
 	}
 }
 
-export function indexSummary(siteId: number) {
-	const rows = db().prepare('SELECT url, fetched_at, result FROM url_inspections WHERE site_id = ?').all(siteId) as { url: string; fetched_at: number; result: string }[];
+/** How long an inspection counts in the index summary: the monitor re-checks what it watches far more often than this, so an older one
+ * is a URL that left the rotation (a deleted page, a one-off check) and would otherwise sit in "not indexed" for ever. */
+export const SUMMARY_MAX_AGE_MS = 30 * 86_400_000;
+export function indexSummary(siteId: number, now = Date.now()) {
+	const rows = db().prepare('SELECT url, fetched_at, result FROM url_inspections WHERE site_id = ? AND fetched_at >= ?').all(siteId, now - SUMMARY_MAX_AGE_MS) as { url: string; fetched_at: number; result: string }[];
 	const counts: Record<IndexState, number> = { indexed: 0, not_indexed: 0, unknown: 0 };
 	const notIndexed: { url: string; coverage: string | null; at: number }[] = [];
 	const reasons = new Map<string, number>();
