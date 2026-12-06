@@ -122,7 +122,7 @@
 	</section>
 	<section class="card p-4 xl:col-span-2" aria-labelledby="curve-h">
 		<h3 id="curve-h" class="flex flex-wrap items-center gap-2 text-sm font-medium"><span class="ibadge ibadge-sm tone-amber" aria-hidden="true"><ChartSpline class="size-3.5" /></span>Is your click rate normal for the position? <span class="chip ml-1 font-normal">{data.curve.source === 'fitted' ? 'fitted to your data' : data.curve.source === 'mixed' ? 'partly fitted' : 'industry default'}</span></h3>
-		<p class="mb-2 text-xs text-muted-foreground">Non-branded searches only. Dots below the line are snippets that earn fewer clicks than your site normally does there.</p>
+		<p class="mb-2 text-xs text-muted-foreground">Non-branded searches only. Dots below the line are snippets that earn fewer clicks than your site normally does there.{#if data.curve.source === 'mixed' && data.curve.scale < 0.95} Positions without enough data use the industry rate scaled to your site ({Math.round(data.curve.scale * 100)}% of it).{/if}</p>
 		<CtrCurve values={data.curve.values} fitted={data.curve.fitted} points={data.ctrGaps.slice(0, 20).map((g) => ({ label: g.query, position: g.position, ctr: g.ctr }))} />
 	</section>
 </div>
