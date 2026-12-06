@@ -8,7 +8,8 @@ import { createApiKey } from '../src/lib/server/apikeys';
 import { handleMcp, resetRateLimits } from '../src/lib/server/mcp';
 import { queueDepth } from '../src/lib/server/jobs';
 import { DemoClient } from '../src/lib/server/demo';
-import { syncSitemapUrls } from '../src/lib/server/sitemapcov';
+import { syncSitemapUrls, sitemapCoverage } from '../src/lib/server/sitemapcov';
+import { recentSitemapUrls } from '../src/lib/server/indexnow';
 import { parseSitemapXml, readLastmod } from '../src/lib/sitemap';
 import { compareWithPages, lastLiveCompare, lastmodReport, spread, SAME_DATE_BAD } from '../src/lib/server/lastmod';
 import { REQUEST_COOLDOWN_DAYS, autoBuildDue, renderRequestReady, runAutoBuild, setAutoBuild, addPending, budget, buildQueue, candidates, dismissRequests, judge, markRequested, requestQueue, safeConsoleLink } from '../src/lib/server/requestindex';
@@ -671,5 +672,32 @@ describe('the Actions pages', () => {
 		const row = readFileSync('src/lib/components/ActionRow.svelte', 'utf8');
 		expect(row).toMatch(/aria-expanded=\{open\}/);
 		expect(row).toMatch(/\{#if open\}[\s\S]*a\.why[\s\S]*a\.evidence/);
+	});
+});
+
+describe('a sitemap date most URLs share is a build stamp, not an edit', () => {
+	// 20 pages carry yesterday's deploy date; two were really edited this week on their own dates
+	const stamped = () => setSitemap([
+		...Array.from({ length: 20 }, (_, i) => ({ url: U(`/stamped${i}`), lastmod: iso(-1) })),
+		{ url: U('/edited-a'), lastmod: iso(-2) },
+		{ url: U('/edited-b'), lastmod: iso(-3) }
+	]);
+	it('only really edited pages are "new or changed"; stamped ones carry no date', () => {
+		stamped();
+		const c = candidates(site());
+		expect(c.filter((x) => x.tier === 1).map((x) => x.url)).toEqual([U('/edited-a'), U('/edited-b')]);
+		expect(c.filter((x) => x.url.includes('/stamped')).every((x) => x.lastmod === null)).toBe(true);
+	});
+	it('an indexed page is not "changed since the last crawl" because of the stamp', () => {
+		stamped();
+		const crawled = { indexStatusResult: { ...INDEXED.indexStatusResult, lastCrawlTime: new Date(Date.now() - 10 * DAY).toISOString() } };
+		db().prepare('INSERT OR REPLACE INTO url_inspections (site_id, url, fetched_at, result) VALUES (1,?,?,?)').run(U('/stamped0'), Date.now(), JSON.stringify(crawled));
+		expect(addPending(site(), [U('/stamped0')]).alreadyIndexed).toBe(1);
+	});
+	it('stamped pages Google never showed are not "too new to judge", and are not "recently published" for IndexNow', () => {
+		stamped();
+		const cov = sitemapCoverage(site());
+		expect(cov.neverShown.tooNew).toBe(2);
+		expect(recentSitemapUrls(1, iso(0))).toEqual([U('/edited-a'), U('/edited-b')]);
 	});
 });

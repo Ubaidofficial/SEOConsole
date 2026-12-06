@@ -11,6 +11,7 @@ import { demoSitemapFetch } from './demo-channels';
 import { diffSitemaps, type SitemapChanges } from '../indexnow';
 import { inProperty } from '../property';
 import { pagesListed } from '../sitemapcount';
+import { buildStamp } from '../publishing';
 
 const MAX_FILES = 25;
 const MAX_URLS = 200_000;
@@ -199,7 +200,7 @@ export interface Coverage {
 /**
  * Sitemap URLs against the pages Search Console has shown in the last `days` (90 by default: a page can be quiet for a month
  * and still be fine). "Never shown" means no impression at all in that window, which is where indexing problems hide; a page
- * whose sitemap date is under two weeks old is counted separately as too new to judge. "Not in the sitemap" are pages that earn
+ * whose sitemap date is under two weeks old (and not a build stamp most URLs share) is counted separately as too new to judge. "Not in the sitemap" are pages that earn
  * clicks but are missing from every submitted sitemap. URLs are compared without scheme, www, query or trailing slash.
  */
 export function sitemapCoverage(site: CovSite, days = 90, limit = 300): Coverage {
@@ -227,8 +228,11 @@ export function sitemapCoverage(site: CovSite, days = 90, limit = 300): Coverage
 	};
 	const newCutoff = addDays(siteEnd(site), -NEW_PAGE_DAYS);
 	const never = rows.filter((r) => !seen.has(r.norm));
-	const tooNew = never.filter((r) => r.lastmod && r.lastmod >= newCutoff);
-	const judged = never.filter((r) => !(r.lastmod && r.lastmod >= newCutoff));
+	// a date most of the sitemap shares is a build stamp, not a publish date: those pages are judged like undated ones
+	const stamp = buildStamp(rows)?.date;
+	const isNew = (r: { lastmod: string | null }) => !!r.lastmod && r.lastmod !== stamp && r.lastmod >= newCutoff;
+	const tooNew = never.filter(isNew);
+	const judged = never.filter((r) => !isNew(r));
 	const shown = rows.length - never.length;
 	const missing = [...seen].filter(([k, v]) => !inSitemap.has(k) && v.clicks > 0).map(([, v]) => v).sort((a, b) => b.clicks - a.clicks);
 	return {
