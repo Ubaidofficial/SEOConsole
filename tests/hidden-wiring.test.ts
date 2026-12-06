@@ -30,8 +30,12 @@ let origin = '';
 let now: { start: string; end: string; prevStart: string; prevEnd: string };
 
 /** One Search Console row, on the last day of the window or the last day of the one before. */
-const sa = (when: 'now' | 'prev', query: string, page: string, clicks: number, impressions: number, position: number, device = 'MOBILE') =>
-	db().prepare('INSERT OR REPLACE INTO sa_rows (site_id, date, query, page, country, device, clicks, impressions, position) VALUES (1,?,?,?,?,?,?,?,?)').run(when === 'now' ? now.end : now.prevEnd, query, origin + page, 'usa', device, clicks, impressions, position);
+const sa = (when: 'now' | 'prev', query: string, page: string, clicks: number, impressions: number, position: number, device = 'MOBILE') => {
+	const date = when === 'now' ? now.end : now.prevEnd;
+	db().prepare('INSERT OR REPLACE INTO sa_rows (site_id, date, query, page, country, device, clicks, impressions, position) VALUES (1,?,?,?,?,?,?,?,?)').run(date, query, origin + page, 'usa', device, clicks, impressions, position);
+	// The site's daily totals, as a sync stores them beside the rows: the previous period counts as there only when it has data.
+	db().prepare('INSERT INTO site_daily (site_id, date, clicks, impressions, position) VALUES (1,?,?,?,?) ON CONFLICT (site_id, date) DO UPDATE SET clicks = clicks + excluded.clicks, impressions = impressions + excluded.impressions').run(date, clicks, impressions, position);
+};
 const bing = (kind: 'query' | 'page', term: string, clicks: number, impressions: number, pos: number) =>
 	db().prepare('INSERT OR REPLACE INTO bing_terms (site_id, kind, date, term, clicks, impressions, click_pos, impr_pos) VALUES (1,?,?,?,?,?,?,?)').run(kind, now.end, term, clicks, impressions, pos, pos);
 const ga = (page: string, sessions: number, engaged: number, keyEvents: number) =>
@@ -46,6 +50,7 @@ const steady = (query: string, page: string, clicks: number, impressions: number
 function plant() {
 	const d = db();
 	d.prepare('DELETE FROM sa_rows WHERE site_id = 1').run();
+	d.prepare('DELETE FROM site_daily WHERE site_id = 1').run();
 	d.prepare('DELETE FROM bing_terms WHERE site_id = 1').run();
 	d.prepare('DELETE FROM ga4_landing WHERE site_id = 1').run();
 	d.prepare('DELETE FROM clarity_snapshots WHERE site_id = 1').run();

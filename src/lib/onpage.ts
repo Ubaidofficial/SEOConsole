@@ -278,7 +278,7 @@ export function checkPage(parsed: Parsed, queries: { query: string; clicks: numb
 	if (parsed.robots && /noindex/i.test(parsed.robots)) add('noindex', 'bad', `Meta robots says "${parsed.robots}": Google is told not to index this page.`);
 	if (parsed.canonical && o.pageUrl) {
 		try {
-			if (new URL(parsed.canonical, o.pageUrl).href.replace(/\/$/, '') !== new URL(o.pageUrl).href.replace(/\/$/, '')) add('canonical-elsewhere', 'warn', `Canonical points to ${parsed.canonical}, not to this URL.`);
+			if (canonicalKey(new URL(parsed.canonical, o.pageUrl)) !== canonicalKey(new URL(o.pageUrl))) add('canonical-elsewhere', 'warn', `Canonical points to ${parsed.canonical}, not to this URL.`);
 		} catch {
 			/* unparsable canonical: ignore */
 		}
@@ -329,4 +329,15 @@ export function pageProblem(status: number, html: string | null): string | null 
 /** 0-100: starts at 100, bad -25, warn -10, info -3, floor 0. A relative ranking aid, not a Google measure. */
 export function onPageScore(issues: Issue[]): number {
 	return Math.max(0, 100 - issues.reduce((a, i) => a + (i.severity === 'bad' ? 25 : i.severity === 'warn' ? 10 : 3), 0));
+}
+
+/**
+ * A URL as a canonical tag means it: a canonical that only drops a tracking parameter (?srsltid=, utm_…), moves to https, adds or drops
+ * www or a trailing slash is the page naming itself, not "a different page". Any other parameter (?page=2, ?color=red) still counts.
+ */
+const TRACKING = /^(utm_\w+|srsltid|gclid|gbraid|wbraid|fbclid|msclkid|mc_cid|mc_eid|_ga|_gl|ref)$/i;
+function canonicalKey(u: URL): string {
+	const keep = [...u.searchParams].filter(([k]) => !TRACKING.test(k)).sort(([a], [b]) => a.localeCompare(b));
+	const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') : '/';
+	return `${u.hostname.toLowerCase().replace(/^www\./, '')}${path}${keep.length ? '?' + new URLSearchParams(keep).toString() : ''}`;
 }

@@ -129,6 +129,15 @@ export function isOperatorQuery(q: string): boolean {
 }
 
 /**
+ * A "search" of ten words or more reads like a prompt pasted into an AI tool, not something a person types and then picks a result for.
+ * Search Console has started reporting such strings; a click-through rate judged against the site's curve means nothing for them.
+ */
+export const PROMPT_WORDS = 10;
+export function isPromptLike(q: string): boolean {
+	return q.trim().split(/\s+/).length >= PROMPT_WORDS;
+}
+
+/**
  * Impressions that cannot be real visibility: at this position the generic click-through rate would put at least `min` clicks on this
  * many impressions, yet there were none (the chance of that is below 0.01% for min = 10). Search Console counts rank checkers and other
  * tools as impressions and nobody clicks, so these inflate impressions and any "prize" estimated from them.
@@ -148,7 +157,7 @@ export function computeStriking(
 	const { minImpressions = 30, minPos = 4, maxPos = 20, targetPos = 3, limit = 200, minGain = 1 } = o;
 	const target = ctrAtPosition(curve, targetPos);
 	return rows
-		.filter((r) => r.position >= minPos && r.position <= maxPos && r.impressions >= minImpressions && !isOperatorQuery(r.query) && !zeroClickImpressions(r))
+		.filter((r) => r.position >= minPos && r.position <= maxPos && r.impressions >= minImpressions && !isOperatorQuery(r.query) && !isPromptLike(r.query) && !zeroClickImpressions(r))
 		.map((r) => ({
 			...r,
 			ctr: ctrOf(r),
@@ -169,7 +178,7 @@ export interface CtrGapRow extends QPRow {
 export function computeCtrGaps(rows: QPRow[], curve: CtrCurve, o: { minImpressions?: number; limit?: number } = {}): CtrGapRow[] {
 	const { minImpressions = 100, limit = 200 } = o;
 	return rows
-		.filter((r) => r.position <= 10 && r.impressions >= minImpressions)
+		.filter((r) => r.position <= 10 && r.impressions >= minImpressions && !isOperatorQuery(r.query) && !isPromptLike(r.query))
 		.map((r) => {
 			const expectedCtr = ctrAtPosition(curve, r.position);
 			return { ...r, ctr: ctrOf(r), expectedCtr, missedClicks: Math.max(0, r.impressions * expectedCtr - r.clicks) };
@@ -184,6 +193,7 @@ export interface CannibalPage extends Metrics { page: string; share: number }
 export interface CannibalGroup {
 	query: string;
 	totalClicks: number;
+	/** The pages' impressions added up, or the busiest page's alone when they are shown together on one results page (a double listing). */
 	totalImpressions: number;
 	pages: CannibalPage[];
 	winner: string;
@@ -213,17 +223,25 @@ export function computeCannibalization(
 	const out: CannibalGroup[] = [];
 	for (const [query, pages] of byQuery) {
 		const merged = [...pages.values()].map((p) => ({ page: p.url, ...sumMetrics(p.items) }));
-		const totalImpressions = merged.reduce((a, b) => a + b.impressions, 0);
+		const shownSum = merged.reduce((a, b) => a + b.impressions, 0);
+		let totalImpressions = shownSum;
 		const totalClicks = merged.reduce((a, b) => a + b.clicks, 0);
 		if (totalImpressions < minQueryImpressions) continue;
 		const real = merged
-			.filter((p) => p.impressions >= minPageImpressions && p.impressions / totalImpressions >= minPageShare)
-			.map((p) => ({ ...p, share: p.impressions / totalImpressions }))
+			.filter((p) => p.impressions >= minPageImpressions && p.impressions / shownSum >= minPageShare)
+			.map((p) => ({ ...p, share: p.impressions / shownSum }))
 			.sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions);
 		if (real.length < 2) continue;
 		const best = Math.min(...real.map((p) => p.position));
 		const worst = Math.max(...real.map((p) => p.position));
 		if (best > maxBestPosition) continue;
+		// Two pages with about the same impressions one place apart (say 1.1 and 2.0) are shown together on one results page, a double
+		// listing, not taking turns: adding their impressions would count each search twice, so the busiest page's count is the number of
+		// searches. Pages taking turns sit at about the same position (a gap under half a place) and are left as they are.
+		const [p1, p2] = [...real].sort((a, b) => b.impressions - a.impressions);
+		const gap = Math.abs(p1.position - p2.position);
+		const together = p2.impressions >= p1.impressions * 0.85 && gap >= 0.5 && gap <= 1.5;
+		if (together) totalImpressions = p1.impressions;
 		const potentialClicks = Math.max(0, totalImpressions * ctrAtPosition(curve, best) - totalClicks);
 		if (potentialClicks < minPotential) continue;
 		const close = worst - best <= 3 && real.slice(0, 2).every((p) => p.share >= 0.25);

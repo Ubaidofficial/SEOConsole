@@ -4,6 +4,7 @@ import { encrypt } from './crypto';
 import { clientForAccount, type AccountLite } from './clients';
 import { DEMO_ACCOUNTS } from './demo';
 import { NO_ACCESS, setSearchConsoleAccess } from './alerts';
+import { forgetSite } from './apikeys';
 
 export interface AccountRow extends AccountLite {
 	email: string;
@@ -52,6 +53,9 @@ export function upsertGoogleAccount(p: {
 }
 
 export function removeAccount(id: number) {
+	// Its sites go with it (cascade). Take them out of every key's and member's scope first: SQLite can hand a freed id to the next
+	// site added, and a key limited to the old id would then see that unrelated site.
+	for (const s of db().prepare('SELECT id FROM sites WHERE account_id = ?').all(id) as { id: number }[]) forgetSite(s.id);
 	db().prepare('DELETE FROM accounts WHERE id = ?').run(id);
 	audit('account.removed', { accountId: id });
 }

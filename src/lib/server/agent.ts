@@ -19,7 +19,7 @@ import { env } from './config';
 import { callTool, toolCatalog, type ToolAuth } from './mcp';
 import { allSites } from './queries';
 import { displayName } from './clients';
-import { callFor, chatAuth, chatEffort, mayUse, type ModelCall } from './chat';
+import { argRefusal, callFor, chatAuth, chatEffort, mayUse, type ModelCall } from './chat';
 import { chooseProvider, chatSetupProblem } from './chatconfig';
 import { postWebhook, webhook } from './digest';
 import type { CurrentUser } from './roles';
@@ -326,9 +326,10 @@ export async function decideProposal(u: CurrentUser, id: number, approve: boolea
 		d.prepare("UPDATE agent_proposals SET status = 'declined', decided_at = ?, decided_by = ? WHERE id = ?").run(Date.now(), who, id);
 		return { ok: true, message: 'Declined. The agent sees this tomorrow and will not propose it again.' };
 	}
-	if (!PROPOSABLE.has(p.tool) || !mayUse(u, p.tool)) {
+	const refused = !PROPOSABLE.has(p.tool) || !mayUse(u, p.tool) ? `Your role cannot run ${p.tool}.` : argRefusal(u, p.tool, JSON.parse(p.args));
+	if (refused) {
 		d.prepare("UPDATE agent_proposals SET status = 'pending' WHERE id = ?").run(id);
-		return { ok: false, message: `Your role cannot run ${p.tool}.` };
+		return { ok: false, message: refused };
 	}
 	const sites = allSites().filter((s) => s.id === p.site_id && (!u.siteIds || u.siteIds.includes(s.id)));
 	const r = await callTool({ ...chatAuth(u), name: `Agent proposal #${id}, approved by ${who}` }, p.tool, JSON.parse(p.args), sites);

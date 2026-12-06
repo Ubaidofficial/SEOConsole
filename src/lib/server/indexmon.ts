@@ -1,15 +1,16 @@
 import { db } from './db';
 import { config } from './config';
 import { clientForSite, getSite, type SiteRow } from './clients';
-import { GoogleApiError, type GscClient, type InspectionResult } from './google';
+import { GoogleApiError, type GscClient } from './google';
 import { pacificToday } from './dates';
 import { periodFor, topPages } from './queries';
 import { comparability } from './insights';
 import { neverShownUrls } from './sitemapcov';
-import { diffInspection, indexState, type IndexEvent, type Inspected, type IndexState } from '../indexing';
+import { flatten, saveInspection } from './inspect';
+import { indexState, type IndexState } from '../indexing';
 
 /** The nested API shape -> the flat one the diff works on. */
-export const flatten = (r: (InspectionResult & { error?: string }) | null | undefined): Inspected | null => (r ? { ...r.indexStatusResult, error: r.error } : null);
+export { flatten };
 
 const TTL_MS = 20 * 3600_000;
 const AUTH_BACKOFF_MS = 6 * 3600_000;
@@ -86,7 +87,6 @@ export function monitorDue(siteId: number, now = Date.now()): { due: number; tot
  */
 export async function monitorSite(siteId: number, o: { client?: GscClient; limit?: number; force?: boolean } = {}): Promise<MonitorRun> {
 	const { client, site } = o.client ? { client: o.client, site: clientForSite(siteId).site } : clientForSite(siteId);
-	const d = db();
 	const limit = o.limit ?? config.indexMonitorUrls;
 	const { tierOf, seen } = monitorCandidates(site);
 	const queue = [...tierOf.keys()]
@@ -95,22 +95,14 @@ export async function monitorSite(siteId: number, o: { client?: GscClient; limit
 		.slice(0, limit);
 	const picked = { pinned: 0, new: 0, gap: 0, lost: 0, top: 0 };
 	for (const u of queue) picked[(['pinned', 'new', 'gap', 'lost', 'top'] as const)[tierOf.get(u)!]]++;
-	const put = d.prepare('INSERT OR REPLACE INTO url_inspections (site_id, url, fetched_at, result) VALUES (?,?,?,?)');
-	const ev = d.prepare('INSERT INTO index_events (site_id, url, at, kind, detail) VALUES (?,?,?,?,?)');
 	const run: MonitorRun = { checked: 0, events: 0, errors: 0, stoppedEarly: null, outcome: 'done', candidates: picked };
 	let lastError = '';
 	const worker = async () => {
 		for (let u = queue.shift(); u && !run.stoppedEarly; u = queue.shift()) {
 			try {
 				const next = await client.inspectUrl(site.site_url, u);
-				const prev = seen.get(u) ? flatten(JSON.parse(seen.get(u)!.result)) : null;
-				const events: IndexEvent[] = diffInspection(prev, flatten(next)!);
-				d.transaction(() => {
-					put.run(siteId, u, Date.now(), JSON.stringify(next));
-					for (const e of events) ev.run(siteId, u, Date.now(), e.kind, e.detail);
-				})();
+				run.events += saveInspection(siteId, u, next);
 				run.checked++;
-				run.events += events.length;
 			} catch (e) {
 				run.errors++;
 				lastError = e instanceof Error ? e.message : String(e);

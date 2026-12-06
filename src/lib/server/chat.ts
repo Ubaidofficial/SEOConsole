@@ -55,15 +55,31 @@ export const chatDailyLimit = () => {
 
 // ── who is asking ────────────────────────────────────────────────────────────
 /** Tools the app keeps for admins (in the app, these need the admin role), so an editor's chat cannot do them either. */
-export const ADMIN_ONLY_TOOLS = new Set(['set_brand_terms', 'verify_site_ownership', 'get_site_verification_token']);
+export const ADMIN_ONLY_TOOLS = new Set(['set_brand_terms', 'verify_site_ownership', 'get_site_verification_token', 'delete_sitemap']);
+/**
+ * Tools an editor may preview but not carry out: in the app the plan is editor work and writing to Tag Manager or GA4 needs an admin
+ * (Tags: repairApply, keyEventApply, duplicateApply; Connect: setupRun). Automations: an editor switches them per site, but setting
+ * them for every site at once or for sites found later is admin work (Connect: automationApply, automationDefault).
+ */
+const ADMIN_MODES: Record<string, (input: Record<string, unknown>) => string | null> = {
+	setup_google_tag: (i) => (i.mode && i.mode !== 'preview' ? 'Writing the Google tag to Tag Manager' : null),
+	track_key_event: (i) => (i.mode && i.mode !== 'preview' && i.mode !== 'discover' ? 'Writing a key event to Tag Manager' : null),
+	fix_duplicate_google_tag: (i) => (i.mode && i.mode !== 'preview' ? 'Pausing tags in Tag Manager' : null),
+	set_enhanced_measurement: (i) => (i.mode === 'apply' ? 'Changing GA4 enhanced measurement' : null),
+	set_automation: (i) => (i.new_sites != null ? 'Setting what new sites start with' : !Array.isArray(i.sites) || !i.sites.length ? 'Switching an automation for every site at once' : null)
+};
+const isAdmin = (u: CurrentUser) => u.role === 'admin' || u.role === 'owner';
 /**
  * Tools that only read but ask Google or Bing live and spend a quota: in the app these are editor actions (Inspect, Check sitemap,
  * Refresh quota), so a viewer's chat does not get them. A viewer still reads the stored results (get_indexing_status and the like).
  */
 export const EDITOR_READS = new Set(['inspect_url', 'check_sitemap']);
 /** Arguments that turn a stored read into a live one; refused for viewers for the same reason. */
-const viewerArgRefusal = (u: CurrentUser, name: string, input: Record<string, unknown>) =>
-	u.role === 'viewer' && name === 'get_indexing_quotas' && input.refresh_bing === true ? 'Asking Bing for a fresh allowance is an editor action; this person is a viewer. The stored allowance is available without refresh_bing.' : null;
+export const argRefusal = (u: CurrentUser, name: string, input: Record<string, unknown>): string | null => {
+	if (u.role === 'viewer' && name === 'get_indexing_quotas' && input.refresh_bing === true) return 'Asking Bing for a fresh allowance is an editor action; this person is a viewer. The stored allowance is available without refresh_bing.';
+	const what = isAdmin(u) ? null : ADMIN_MODES[name]?.(input);
+	return what ? `${what} needs an admin; this person is ${u.role === 'viewer' ? 'a viewer' : 'an editor'}. A preview is available.` : null;
+};
 export const ownerKey = (u: CurrentUser) => (u.id == null ? 'owner' : `user:${u.id}`);
 
 /** The person, as the tool layer sees a caller: a permission from their role, their site scope, and an id of their own for the limits. */
@@ -78,7 +94,7 @@ const needsOf = (name: string): Permission => {
 };
 /** Whether this person may use a tool at all: tools they cannot use are not offered, so the model does not plan around them. */
 export const mayUse = (u: CurrentUser, name: string) =>
-	permits(chatAuth(u).permission, needsOf(name)) && !(ADMIN_ONLY_TOOLS.has(name) && u.role !== 'admin' && u.role !== 'owner') && !(EDITOR_READS.has(name) && u.role === 'viewer');
+	permits(chatAuth(u).permission, needsOf(name)) && !(ADMIN_ONLY_TOOLS.has(name) && !isAdmin(u)) && !(EDITOR_READS.has(name) && u.role === 'viewer');
 
 // ── the request ──────────────────────────────────────────────────────────────
 const SYSTEM = `You are the analyst inside SEOConsole, a self-hosted dashboard for Google Search Console, Bing Webmaster Tools, GA4, Google Tag Manager and Microsoft Clarity. People ask you about their own websites instead of reading dashboards.
@@ -242,8 +258,8 @@ async function runTool(u: CurrentUser, b: Anthropic.Beta.BetaToolUseBlock, emit:
 		return { type: 'tool_result', tool_use_id: b.id, content: 'The chart is shown to the person.' };
 	}
 	emit({ type: 'tool', tool: act });
-	const argRefusal = viewerArgRefusal(u, b.name, input);
-	const r = !mayUse(u, b.name) ? { kind: 'refused' as const, error: `${b.name} is not available to this person (role ${u.role}).` } : argRefusal ? { kind: 'refused' as const, error: argRefusal } : await callTool(chatAuth(u), b.name, input, sitesFor(u));
+	const refusedArgs = argRefusal(u, b.name, input);
+	const r = !mayUse(u, b.name) ? { kind: 'refused' as const, error: `${b.name} is not available to this person (role ${u.role}).` } : refusedArgs ? { kind: 'refused' as const, error: refusedArgs } : await callTool(chatAuth(u), b.name, input, sitesFor(u));
 	if (r.kind === 'ok') {
 		emit({ type: 'tool', tool: { ...act, status: 'done' } });
 		return { type: 'tool_result', tool_use_id: b.id, content: capResult(r.data) };
