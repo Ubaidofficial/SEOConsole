@@ -1,12 +1,42 @@
 import { clientForSite } from './clients';
 import { db } from './db';
 import { GoogleApiError, type InspectionResult } from './google';
+import { diffInspection, indexState, type Inspected } from '../indexing';
+
+export const flatten = (r: (InspectionResult & { error?: string }) | null | undefined): Inspected | null => (r ? { ...r.indexStatusResult, error: r.error } : null);
+
+/**
+ * Store Google's answer for a URL and record what changed since the stored one (dropped out of the index, back in, canonical swapped,
+ * blocked). Every inspection goes through here (the monitor, the Inspect tab, the Request list, the rechecks after a submit), so a change
+ * is recorded whichever of them sees it first. Returns the number of events recorded.
+ */
+export function saveInspection(siteId: number, url: string, next: InspectionResult): number {
+	const d = db();
+	const old = d.prepare('SELECT result FROM url_inspections WHERE site_id = ? AND url = ?').get(siteId, url) as { result: string } | undefined;
+	const events = diffInspection(old ? flatten(JSON.parse(old.result)) : null, flatten(next)!);
+	const at = Date.now();
+	d.transaction(() => {
+		d.prepare('INSERT OR REPLACE INTO url_inspections (site_id, url, fetched_at, result) VALUES (?,?,?,?)').run(siteId, url, at, JSON.stringify(next));
+		const ev = d.prepare('INSERT INTO index_events (site_id, url, at, kind, detail) VALUES (?,?,?,?,?)');
+		for (const e of events) ev.run(siteId, url, at, e.kind, e.detail);
+	})();
+	return events.length;
+}
 
 /** URL Inspection answers are reused for 12 hours: the API is quota-limited. */
 export const INSPECT_TTL = 12 * 3600_000;
 export const MAX_INSPECT_URLS = 20;
 
 export interface InspectOutcome { url: string; fromCache: boolean; /** the call failed (the last good answer, if any, is kept) */ failed?: boolean }
+/** URLs whose newest stored inspection says they are indexed: a page that dropped out and has come back since is not a loss any more. */
+export function backInIndex(siteId: number, urls: string[]): Set<string> {
+	const get = db().prepare('SELECT result FROM url_inspections WHERE site_id = ? AND url = ?');
+	return new Set(urls.filter((u) => {
+		const r = get.get(siteId, u) as { result: string } | undefined;
+		return !!r && indexState(flatten(JSON.parse(r.result))) === 'indexed';
+	}));
+}
+
 export interface StoredInspection { url: string; at: number; r: InspectionResult & { error?: string } }
 
 /**
@@ -36,7 +66,7 @@ export async function inspectUrls(siteId: number, urls: string[], force: boolean
 				continue;
 			}
 			try {
-				put.run(siteId, u, Date.now(), JSON.stringify(await client.inspectUrl(site.site_url, u)));
+				saveInspection(siteId, u, await client.inspectUrl(site.site_url, u));
 				live++;
 				outcomes.push({ url: u, fromCache: false });
 			} catch (e) {

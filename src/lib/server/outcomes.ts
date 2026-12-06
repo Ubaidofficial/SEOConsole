@@ -69,7 +69,7 @@ export function judge(before: number, after: number, siteBefore: number, siteAft
  * The finding type a key belongs to, for a finding marked done from a page that the 28-day queue does not hold. The key's first
  * part is not always the type's name (ctr: is "ctr-gap", cannibal: is "cannibalization"), and outcomes are learned per type.
  */
-const KEY_TYPES: Record<string, string> = { ctr: 'ctr-gap', cannibal: 'cannibalization', links: 'internal-link', brokenlinks: 'broken-links', 'robots-changed': 'robots', 'robots-error': 'robots' };
+const KEY_TYPES: Record<string, string> = { ctr: 'ctr-gap', cannibal: 'cannibalization', links: 'internal-link', brokenlinks: 'broken-links', 'robots-changed': 'robots', 'robots-error': 'robots', 'submitted-blocked': 'submitted' };
 export function typeOfKey(key: string): string {
 	const [head, sub] = key.split(':');
 	if (head === 'hidden') return sub === 'edge' ? 'page-edge' : sub === 'gem' ? 'gem' : 'hidden';

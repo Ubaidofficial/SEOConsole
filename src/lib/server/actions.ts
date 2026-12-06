@@ -1,3 +1,4 @@
+import { backInIndex } from './inspect';
 import { db } from './db';
 import { linksFor } from './links';
 import type { SiteRow } from './clients';
@@ -5,6 +6,7 @@ import { displayName } from './clients';
 import { addDays } from './dates';
 import { brandTerms, dailySeries, fittedCurve, pageTotals, periodFor, queryPageRows, summary, strikingQueries } from './queries';
 import { storedClarityScan } from './clarityscan';
+import { countChangeReal } from '../alerts';
 import { computeCannibalization, computeCtrGaps, computeDecay, computeStriking, detectAnomalies, isBranded, normalizeUrl, pctChange } from '../analytics';
 import { keyHash, rankActions, statusOf, SNOOZE_DAYS, DONE_DAYS, type ActionItem, type ActionStatus } from '../actions';
 import { comparability, urlClassesReport } from './insights';
@@ -164,7 +166,9 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 
 	// ── 3. pages Google dropped from its index ────────────────────────────────
 	const cutoff = Date.now() - 14 * 86_400_000;
-	const dropped = [...new Set(recentEvents(id, 300).filter((e) => e.kind === 'deindexed' && e.at >= cutoff).map((e) => e.url))].filter((u) => clicksOf(u) > 0 && !blocked.has(u)).sort((a, b) => clicksOf(b) - clicksOf(a));
+	const droppedAll = [...new Set(recentEvents(id, 300).filter((e) => e.kind === 'deindexed' && e.at >= cutoff).map((e) => e.url))];
+	const cameBack = backInIndex(id, droppedAll);
+	const dropped = droppedAll.filter((u) => clicksOf(u) > 0 && !blocked.has(u) && !cameBack.has(u)).sort((a, b) => clicksOf(b) - clicksOf(a));
 	if (dropped.length) {
 		const impact = dropped.reduce((a, u) => a + clicksOf(u), 0);
 		add({ key: `deindexed:${keyHash(dropped)}`, type: 'deindexed', title: `Google dropped ${dropped.length} page${dropped.length === 1 ? '' : 's'} from its index`, why: `The indexing monitor saw ${dropped.length === 1 ? 'it' : 'them'} go from indexed to not indexed in the last two weeks; ${dropped.length === 1 ? 'it' : 'they'} earned ${n0(impact)} clicks.`, how: 'Inspect each URL and read Google\'s reason (crawled but not indexed, duplicate, soft 404, blocked). Fix the cause (content, canonical, server errors), then request indexing.', impact, confidence: 'high', effort: 'medium', blocking: share(impact) >= 0.02, href: `${base}/indexing`, evidence: dropped.slice(0, 5).map((u) => `${pathOf(u)} (${n0(clicksOf(u))} clicks)`) });
@@ -173,7 +177,8 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	// ── 4. the site as a whole ────────────────────────────────────────────────
 	if (cmp.comparable && prevTotal >= 100) {
 		const change = pctChange(total, prevTotal) ?? 0;
-		if (change <= -0.15) {
+		// The same noise test as the Diagnose tab this links to and the clicks alert: a fall within day-to-day variation is not a to-do.
+		if (change <= -0.15 && countChangeReal(total, prevTotal)) {
 			const why = upd.length ? `Clicks fell ${pct(change)} (${n0(prevTotal)} → ${n0(total)}), and Google's ${upd.map((u) => u.name).join(' and ')} overlapped this period.` : `Clicks fell ${pct(change)} (${n0(prevTotal)} → ${n0(total)}) against the previous ${days} days.`;
 			const how = upd.length
 				? `This lines up with a Google update. Do not make sweeping changes while it rolls out; let it finish and give it about two weeks, then compare. Meanwhile make sure tracking, indexing and the blocking items above are clean. Look at which sections lost most on the Groups tab.`
@@ -195,7 +200,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	/** pages with a "gone", "blocked" or "dropped" finding: a decay finding on the same page would tell you to refresh what is not there */
 	const settledElsewhere = new Set([...u.rows.filter((x) => x.cls === 'dead').map((x) => x.page), ...blocked, ...dropped].map(normalizeUrl));
 	for (const r of u.rows.filter((x) => x.cls === 'dead' && x.prevClicks > 0).slice(0, 5)) {
-		add({ key: `dead:${normalizeUrl(r.page)}`, type: 'dead', title: `${pathOf(r.page)} is gone from search`, why: `It earned ${n0(r.prevClicks)} clicks in the previous ${days} days and now gets no impressions${r.fetchState === 'NOT_FOUND' ? '; Google gets a 404 for it' : ''}.`, how: 'Restore it, or 301-redirect it to the closest equivalent page, and remove it from the sitemap and internal links.', impact: r.prevClicks, confidence: r.fetchState === 'NOT_FOUND' ? 'high' : 'medium', effort: 'low', blocking: false, href: `${base}/indexing`, evidence: [] });
+		add({ key: `dead:${normalizeUrl(r.page)}`, type: 'dead', title: r.impressions > 0 ? `${pathOf(r.page)} returns a 404 to Google` : `${pathOf(r.page)} is gone from search`, why: r.impressions > 0 ? `Google got a 404 for it when it last checked, though it still earned ${n0(r.clicks)} clicks and ${n0(r.impressions)} impressions in the last ${days} days (${n0(r.prevClicks)} clicks before).` : `It earned ${n0(r.prevClicks)} clicks in the previous ${days} days and now gets no impressions${r.fetchState === 'NOT_FOUND' ? '; Google gets a 404 for it' : ''}.`, how: 'Restore it, or 301-redirect it to the closest equivalent page, and remove it from the sitemap and internal links.', impact: r.prevClicks, confidence: r.fetchState === 'NOT_FOUND' ? 'high' : 'medium', effort: 'low', blocking: false, href: `${base}/indexing`, evidence: [] });
 	}
 	const notIdx = u.rows.filter((x) => x.cls === 'not-indexed' && !blocked.has(x.page) && !dropped.includes(x.page) && x.clicks + x.prevClicks > 0).sort((a, b) => b.prevClicks + b.clicks - (a.prevClicks + a.clicks));
 	if (notIdx.length) {
@@ -243,7 +248,7 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 		const c = checks.get(r.page);
 		const cov = c?.queries?.find((q) => q.query === r.query);
 		const note = cov && cov.title === 'none' ? ' The page title does not contain the query.' : cov && cov.title === 'some-words' ? ' The page title only partly matches the query.' : '';
-		add({ key: `ctr:${r.query}|${normalizeUrl(r.page)}`, type: 'ctr-gap', title: `“${r.query}” ranks ${r.position.toFixed(1)} but gets half the clicks it should`, why: `${(r.ctr * 100).toFixed(1)}% CTR against about ${(r.expectedCtr * 100).toFixed(1)}% that this position normally earns on your site; about ${n0(r.missedClicks)} clicks missed.${note}`, how: 'Rewrite the title and meta description to match what the searcher wants, lead with the query, and look at the live result for what competitors show (rich results, dates, prices).', impact: r.missedClicks, confidence: 'medium', effort: 'low', blocking: false, href: `${base}/onpage?url=${encodeURIComponent(r.page)}`, evidence: [pathOf(r.page)] });
+		add({ key: `ctr:${r.query}|${normalizeUrl(r.page)}`, type: 'ctr-gap', title: `“${r.query}” ranks ${r.position.toFixed(1)} but gets ${r.ctr < r.expectedCtr * 0.5 ? 'under half' : `${Math.round((r.ctr / r.expectedCtr) * 100)}%`} of the clicks it should`, why: `${(r.ctr * 100).toFixed(1)}% CTR against about ${(r.expectedCtr * 100).toFixed(1)}% that this position normally earns on your site; about ${n0(r.missedClicks)} clicks missed.${note}`, how: 'Rewrite the title and meta description to match what the searcher wants, lead with the query, and look at the live result for what competitors show (rich results, dates, prices).', impact: r.missedClicks, confidence: 'medium', effort: 'low', blocking: false, href: `${base}/onpage?url=${encodeURIComponent(r.page)}`, evidence: [pathOf(r.page)] });
 	}
 	for (const r of computeStriking(strikingQueries(id, p.start, p.end).filter((x) => !isBranded(x.query, terms)), curve, { minImpressions: Math.max(10, r0(scale * 30)), limit: 5 })) {
 		add({ key: `striking:${r.query}`, type: 'striking', title: `“${r.query}” is at position ${r.position.toFixed(1)}: within reach of the top 3`, why: `${n0(r.impressions)} impressions at position ${r.position.toFixed(1)}. On your own CTR curve, reaching position 3 would be worth about ${n0(r.expectedGain)} more clicks. That is an estimate of the prize, not a forecast of getting it.`, how: `Strengthen the page that ranks${r.topPage ? ` (${pathOf(r.topPage)})` : ''}: put the query in the title and H1, add the depth the top results have, link to it from related pages with descriptive anchors, and refresh it.`, impact: r.expectedGain, confidence: r.position <= 8 ? 'medium' : 'low', effort: 'medium', blocking: false, href: `${base}/opportunities`, evidence: r.topPage ? [pathOf(r.topPage)] : [] });
@@ -424,7 +429,15 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 		/* no request list */
 	}
 	try {
-		const stuck = submissionStatus(id, 200).filter((r) => r.verdict === 'still_not_indexed');
+		const all = submissionStatus(id, 200).filter((r) => r.verdict === 'still_not_indexed');
+		// Pages Google says it will not index as they are (noindex, blocked, a 404, a redirect, another page is the canonical) need the
+		// cause fixed or need to stop being sent; "improve the content" is the wrong advice for them.
+		const CANNOT = /noindex|robots\.txt|not found|404|redirect|alternate|duplicate/i;
+		const cannot = all.filter((r) => CANNOT.test(r.google?.coverage ?? ''));
+		const stuck = all.filter((r) => !CANNOT.test(r.google?.coverage ?? ''));
+		if (cannot.length) {
+			add({ key: `submitted-blocked:${keyHash(cannot.map((x) => x.url))}`, type: 'submitted', title: `${cannot.length} URL${cannot.length === 1 ? '' : 's'} you sent cannot be indexed as ${cannot.length === 1 ? 'it is' : 'they are'}`, why: 'Google says each carries a noindex, is blocked, returns a 404, redirects or names another page as the canonical. Sending it again, or improving its content, will not change that.', how: 'If a page should rank, fix the cause shown (remove the noindex, the robots.txt rule or the redirect). If it should not, take it out of the sitemap so it is not sent again.', impact: null, confidence: 'high', effort: 'low', blocking: false, href: `${base}/submit`, evidence: cannot.slice(0, 5).map((r) => `${pathOf(r.url)} · ${r.google?.coverage}`) });
+		}
 		if (stuck.length) {
 			add({ key: `submitted:${keyHash(stuck.map((x) => x.url))}`, type: 'submitted', title: `${stuck.length} URL${stuck.length === 1 ? '' : 's'} you sent ${stuck.length === 1 ? 'is' : 'are'} still not indexed after 5 days`, why: 'Each was sent to the search engines, then Google was asked about it again at day 1, 3 and 5 and still says it is not indexed. Sending it again will not change that.', how: 'Open the Submit tab: the coverage text says why. "Crawled – currently not indexed" usually means improve the content and link to the page from busy pages; "Discovered – currently not indexed" means Google knows the address but has not crawled it yet: internal links and a correct sitemap date help.', impact: null, confidence: 'medium', effort: 'medium', blocking: false, href: `${base}/submit`, evidence: stuck.slice(0, 5).map((r) => `${pathOf(r.url)} · ${r.google?.coverage ?? 'not indexed'}`) });
 		}

@@ -1,6 +1,7 @@
 import { db } from './db';
 import type { SiteRow } from './clients';
-import { brandTerms, fittedCurve, historyCoversPrevious, pageTotals, periodFor, queryPageRows, topQueries } from './queries';
+import { comparability } from './insights';
+import { brandTerms, fittedCurve, pageTotals, periodFor, queryPageRows, topQueries } from './queries';
 import { linksFor } from './links';
 import { clarityPages, pathKey, type ClarityPage, type Ga4Page, type Vol } from '../pageinsights';
 import type { ClarityMetric } from './clarity';
@@ -40,7 +41,8 @@ export function hiddenReport(site: Site, days: number): HiddenReport {
 	const scale = days / 28;
 	const links = linksFor(site.id);
 	const terms = brandTerms(site as never);
-	const comparable = historyCoversPrevious(site, p.prevStart);
+	// The same test every other comparison uses: stored history that covers the previous period AND has data in it (a new site has none).
+	const comparable = comparability(site, p).comparable;
 
 	const qp = queryPageRows(site.id, p.start, p.end);
 	const curve = fittedCurve(qp, terms);

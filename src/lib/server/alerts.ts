@@ -1,3 +1,4 @@
+import { backInIndex } from './inspect';
 import { db, audit } from './db';
 import { config, env } from './config';
 import { displayName, getSite, type SiteRow } from './clients';
@@ -8,7 +9,7 @@ import { listTracked, rankSeries, type RankDay } from './ranktrack';
 import { addDays, type Period } from './dates';
 import { ALERT_KINDS, ALERT_WINDOWS, MAX_CUSTOM_ALERTS, SCOPE_LABEL, alertKind, clampThreshold, countChangeReal, pctOf, ruleText, type AlertKind, type ScopeKind } from '../alerts';
 import { pagePath } from '../rules';
-import { detectAnomalies } from '../analytics';
+import { detectAnomalies, normalizeUrl } from '../analytics';
 import { updateImpacts } from './updateimpact';
 import { safeRegex } from '../trends';
 import { chatSafe } from '../digest';
@@ -133,6 +134,24 @@ class Reader {
 		if (!this.q.has(k)) this.q.set(k, topQueries(this.site.id, start, end, {}, 50_000).map((r) => ({ key: r.query, clicks: r.clicks, impressions: r.impressions, position: r.position })));
 		return this.q.get(k)!;
 	}
+	private b = new Map<string, Map<string, { impressions: number; position: number }>>();
+	/** Each search's position on its best page, not the average over every page of yours it showed (a second page lower down drags that). */
+	best(start: string, end: string): Map<string, { impressions: number; position: number }> {
+		const k = `${start}|${end}`;
+		if (!this.b.has(k)) {
+			// Per search: the highest-ranked of your pages that Google showed for it more than a handful of times, with that page's impressions.
+			const rows = db()
+				.prepare(
+					`WITH qp AS (SELECT query, page, SUM(impressions) i, SUM(position * impressions) / SUM(impressions) pos FROM sa_rows WHERE site_id = ? AND date BETWEEN ? AND ? GROUP BY query, page HAVING SUM(impressions) > 0),
+					 ok AS (SELECT q.*, MAX(i) OVER (PARTITION BY query) top FROM qp q),
+					 ranked AS (SELECT query, i, pos, ROW_NUMBER() OVER (PARTITION BY query ORDER BY pos ASC, i DESC) n FROM ok WHERE i >= 5 OR i = top)
+					 SELECT query, i impressions, pos position FROM ranked WHERE n = 1`
+				)
+				.all(this.site.id, start, end) as { query: string; impressions: number; position: number }[];
+			this.b.set(k, new Map(rows.map((r) => [r.query, { impressions: r.impressions, position: r.position }])));
+		}
+		return this.b.get(k)!;
+	}
 	pages(start: string, end: string): Item[] {
 		const k = `${start}|${end}`;
 		if (!this.p.has(k)) this.p.set(k, topPages(this.site.id, start, end, {}, 50_000).map((r) => ({ key: r.page, clicks: r.clicks, impressions: r.impressions, position: r.position })));
@@ -176,6 +195,7 @@ function deindexedSince(siteId: number, since: number) {
 }
 
 /** The tracked searches that fell over a rule's window (null when nothing is tracked), each with its daily positions over both windows. */
+const MIN_TRACKED_IMPRESSIONS = 10;
 function trackedFalls(siteId: number, r: AlertRule, end: string): { tracked: number; fell: { query: string; before: number; now: number | null; days: RankDay[] }[] } | null {
 	const qs = listTracked(siteId).map((t) => t.query);
 	if (!qs.length) return null;
@@ -186,6 +206,8 @@ function trackedFalls(siteId: number, r: AlertRule, end: string): { tracked: num
 		const now = avg(days.slice(-r.windowDays));
 		const before = avg(days.slice(0, -r.windowDays));
 		if (before == null) continue;
+		// A search shown a handful of times before says nothing when it moves or is not shown: the same floor as "top-10 searches lost".
+		if (days.slice(0, -r.windowDays).reduce((a, x) => a + (x.position != null ? x.impressions : 0), 0) < MIN_TRACKED_IMPRESSIONS) continue;
 		if ((now == null && before <= 10.5) || (now != null && (now - before >= r.threshold || (before <= 10.5 && now > 10.5)))) fell.push({ query: q, before, now, days });
 	}
 	return { tracked: qs.length, fell };
@@ -209,12 +231,36 @@ function countHits(rd: Reader, r: AlertRule, p: Period): { dim: 'query' | 'page'
 	const cur = scoped(rd, r, p.start, p.end, prefer);
 	const prev = scoped(rd, r, p.prevStart, p.prevEnd, prefer);
 	if (!cur || !prev) return null;
+	if (cur.dim === 'query' && r.kind !== 'pages_drop') {
+		// A second page of yours appearing lower down drags the averaged position out of the top 10 while the main page holds its place:
+		// judge each search by its best page, as striking distance does.
+		const onBest = (items: Item[], m: Map<string, { impressions: number; position: number }>) => items.map((x) => ({ ...x, ...(m.get(x.key) ?? {}) }));
+		cur.items = onBest(cur.items, rd.best(p.start, p.end));
+		prev.items = onBest(prev.items, rd.best(p.prevStart, p.prevEnd));
+	}
+	if (cur.dim === 'page') {
+		// http/https, www and trailing-slash variants of one page are one page (as on the Decay tab): a move between them is not a loss.
+		const rep = new Map<string, string>();
+		for (const x of [...prev.items].sort((a, b) => b.clicks - a.clicks).concat([...cur.items].sort((a, b) => b.clicks - a.clicks))) if (!rep.has(normalizeUrl(x.key))) rep.set(normalizeUrl(x.key), x.key);
+		const merge = (items: Item[]) => {
+			const by = new Map<string, Item>();
+			for (const x of items) {
+				const k = rep.get(normalizeUrl(x.key))!;
+				const o = by.get(k);
+				by.set(k, o ? { key: k, clicks: o.clicks + x.clicks, impressions: o.impressions + x.impressions, position: o.impressions + x.impressions ? (o.position * o.impressions + x.position * x.impressions) / (o.impressions + x.impressions) : 0 } : { ...x, key: k });
+			}
+			return [...by.values()];
+		};
+		cur.items = merge(cur.items);
+		prev.items = merge(prev.items);
+	}
 	const nowBy = new Map(cur.items.map((x) => [x.key, x]));
 	const prevBy = new Map(prev.items.map((x) => [x.key, x]));
 	let hits: Item[] = [];
 	if (r.kind === 'top10_lost') hits = prev.items.filter((x) => x.impressions >= 10 && x.position <= 10.5 && !((nowBy.get(x.key)?.impressions ?? 0) > 0 && nowBy.get(x.key)!.position <= 10.5));
 	if (r.kind === 'top3_new') hits = cur.items.filter((x) => x.impressions >= 10 && x.position <= 3.5 && !((prevBy.get(x.key)?.impressions ?? 0) > 0 && prevBy.get(x.key)!.position <= 3.5));
-	if (r.kind === 'pages_drop') hits = prev.items.filter((x) => x.clicks >= 10 && (nowBy.get(x.key)?.clicks ?? 0) <= x.clicks / 2);
+	// Half or more of its clicks gone, and more than day-to-day noise (the Decay tab's test): 10 → 5 clicks is not a loss to act on.
+	if (r.kind === 'pages_drop') hits = prev.items.filter((x) => x.clicks >= 10 && (nowBy.get(x.key)?.clicks ?? 0) <= x.clicks / 2 && countChangeReal(nowBy.get(x.key)?.clicks ?? 0, x.clicks));
 	hits.sort((a, b) => (r.kind === 'pages_drop' ? b.clicks - a.clicks : b.impressions - a.impressions));
 	return { dim: cur.dim, hits, nowBy, prevBy };
 }
@@ -249,7 +295,9 @@ export function evaluateRule(rd: Reader, r: AlertRule, nowMs = Date.now()): Verd
 	}
 
 	if (r.kind === 'deindexed') {
-		const uniq = [...new Set(deindexedSince(site.id, nowMs - r.windowDays * 86_400_000).map((u) => u.url))];
+		const all = [...new Set(deindexedSince(site.id, nowMs - r.windowDays * 86_400_000).map((u) => u.url))];
+		const back = backInIndex(site.id, all);
+		const uniq = all.filter((u) => !back.has(u)); // pages back in the index since are not a loss any more
 		return uniq.length >= r.threshold ? { fire: true, title, detail: `${uniq.length} page${uniq.length === 1 ? '' : 's'} dropped out of Google’s index in the last ${r.windowDays} days: ${list(uniq.slice(0, 3), 'page')}${uniq.length > 3 ? '…' : ''}` } : no();
 	}
 

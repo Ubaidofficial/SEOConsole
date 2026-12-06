@@ -53,8 +53,10 @@ export function trackingHealth(site: Pick<SiteRow, 'id' | 'synced_through'>, day
 	const ga4Sessions = ga4Linked
 		? ((db().prepare("SELECT SUM(sessions) s FROM ga4_daily WHERE site_id = ? AND channel = 'Organic Search' AND date BETWEEN ? AND ?").get(site.id, p.start, p.end) as { s: number | null }))
 		: null;
-	// A property that has never synced has no rows at all; that is "unknown", not "zero sessions".
-	const synced = ga4Linked && (db().prepare('SELECT 1 FROM ga4_daily WHERE site_id = ? LIMIT 1').get(site.id) != null);
+	// A property that has never synced, or whose download stopped before this period's end (an expired sign-in, say), has no rows for
+	// these days: that is "unknown", not "zero sessions", and not a sign that tracking is broken.
+	const newest = ga4Linked ? (db().prepare('SELECT MAX(date) d FROM ga4_daily WHERE site_id = ?').get(site.id) as { d: string | null }).d : null;
+	const synced = ga4Linked && newest != null && newest >= p.end;
 	const input: TrackingInput = {
 		gtm: snap ? { publicId: snap.publicId ?? snap.containerPath, published: snap.published, tags: snap.tags } : null,
 		ga4: ga4Linked ? { measurementIds: snap?.ga4MeasurementIds ?? [] } : null,

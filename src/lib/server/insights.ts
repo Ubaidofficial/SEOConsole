@@ -2,7 +2,10 @@ import { db } from './db';
 import type { SiteRow } from './clients';
 import { addDays } from './dates';
 import { brandTerms, dailySeries, fittedCurve, historyCoversPrevious, previousGapWhy, pageTotals, periodFor, queryHistory, siteEnd, queryPageRows, summary, topPages, topQueries } from './queries';
-import { MIN_PREV_CLICKS, ctrOf, isBranded, pctChange, pctChangeMin } from '../analytics';
+import { MIN_PREV_CLICKS, ctrOf, isBranded, normalizeUrl, pctChange, pctChangeMin } from '../analytics';
+
+/** How long Google's answer about a URL is taken as current (the same two weeks the Actions queue gives blocking evidence). */
+export const INSPECTION_EVIDENCE_MAX_AGE_MS = 14 * 86_400_000;
 import { buildHeatmap, completeMonths, countryCannibalization, groupPages, localeReport, spansHosts, topicClusters, urlSection } from '../groups';
 import { classifyUrl, indexState, type UrlClass } from '../indexing';
 import { classifyIntent, computeMovers, INTENTS, isQuestionQuery, newAndLost, positionBands, projectClicks, trajectoryOf, weeklyTotals, type Intent, type Keyed } from '../trends';
@@ -226,22 +229,41 @@ export interface UrlClassRow { page: string; cls: UrlClass; clicks: number; prev
 
 export function urlClassesReport(site: Site, days: number) {
 	const p = periodFor(site, days);
-	const now = new Map(topPages(site.id, p.start, p.end, {}, 50_000).map((r) => [r.page, r]));
+	// http/https, www, trailing-slash and ?query variants of a page are one page: Google moving between them (or a tracking parameter
+	// such as ?srsltid= going quiet) is not a page "gone from search". Each page is named by its busiest variant.
+	const merge = (rows: { page: string; clicks: number; impressions: number; position: number }[]) => {
+		const by = new Map<string, { page: string; clicks: number; impressions: number; position: number; top: number }>();
+		for (const r of rows) {
+			const k = normalizeUrl(r.page);
+			const o = by.get(k);
+			if (!o) by.set(k, { ...r, top: r.clicks * 1e6 + r.impressions });
+			else {
+				const imp = o.impressions + r.impressions;
+				const busier = r.clicks * 1e6 + r.impressions > o.top;
+				by.set(k, { page: busier ? r.page : o.page, top: Math.max(o.top, r.clicks * 1e6 + r.impressions), clicks: o.clicks + r.clicks, impressions: imp, position: imp ? (o.position * o.impressions + r.position * r.impressions) / imp : 0 });
+			}
+		}
+		return by;
+	};
+	const now = merge(topPages(site.id, p.start, p.end, {}, 50_000));
 	const cmp = comparability(site, p);
 	// Without a trustworthy previous period, "dead" and "fading" cannot be judged; the other classes only need this period.
-	const prev = new Map((cmp.comparable ? topPages(site.id, p.prevStart, p.prevEnd, {}, 50_000) : []).map((r) => [r.page, r]));
-	const insp = new Map(
-		(db().prepare('SELECT url, result FROM url_inspections WHERE site_id = ?').all(site.id) as { url: string; result: string }[]).map((r) => {
-			const j = JSON.parse(r.result) as { error?: string; indexStatusResult?: { verdict?: string; pageFetchState?: string } };
-			return [r.url, { state: indexState({ verdict: j.indexStatusResult?.verdict, error: j.error }), fetch: j.indexStatusResult?.pageFetchState ?? null }] as const;
-		})
-	);
+	const prev = merge(cmp.comparable ? topPages(site.id, p.prevStart, p.prevEnd, {}, 50_000) : []);
+	// Google's answer about a URL counts for two weeks: an old 404 or "not indexed" from a page that has recovered since is not a finding.
+	const fresh = Date.now() - INSPECTION_EVIDENCE_MAX_AGE_MS;
+	const insp = new Map<string, { state: ReturnType<typeof indexState>; fetch: string | null; at: number }>();
+	for (const r of db().prepare('SELECT url, fetched_at, result FROM url_inspections WHERE site_id = ? AND fetched_at >= ?').all(site.id, fresh) as { url: string; fetched_at: number; result: string }[]) {
+		const j = JSON.parse(r.result) as { error?: string; indexStatusResult?: { verdict?: string; pageFetchState?: string } };
+		const k = normalizeUrl(r.url);
+		if ((insp.get(k)?.at ?? -1) < r.fetched_at) insp.set(k, { state: indexState({ verdict: j.indexStatusResult?.verdict, error: j.error }), fetch: j.indexStatusResult?.pageFetchState ?? null, at: r.fetched_at });
+	}
 	const curve = fittedCurve(queryPageRows(site.id, p.start, p.end), brandTerms(site));
 	const rows: UrlClassRow[] = [];
-	for (const page of new Set([...now.keys(), ...prev.keys()])) {
-		const n = now.get(page);
-		const b = prev.get(page);
-		const i = insp.get(page);
+	for (const k of new Set([...now.keys(), ...prev.keys()])) {
+		const n = now.get(k);
+		const b = prev.get(k);
+		const page = (n && b ? (n.top >= b.top ? n.page : b.page) : (n ?? b)!.page);
+		const i = insp.get(k);
 		const perf = { clicks: n?.clicks ?? 0, impressions: n?.impressions ?? 0, position: n?.position ?? 0, prevClicks: b?.clicks ?? 0, prevImpressions: b?.impressions ?? 0, index: i?.state, fetchState: i?.fetch ?? undefined };
 		rows.push({ page, cls: classifyUrl(perf, curve), clicks: perf.clicks, prevClicks: perf.prevClicks, impressions: perf.impressions, position: perf.position, index: i?.state ?? 'not checked', fetchState: i?.fetch ?? null });
 	}
