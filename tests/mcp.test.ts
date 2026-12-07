@@ -104,6 +104,11 @@ describe('MCP server', () => {
 
 	it('channel tools return data when connected and a hint when not', async () => {
 		expect((await tool(key, 'get_bing_performance', { site: '1' })).data.topQueries.length).toBeGreaterThan(0);
+		// Bing sends -1 for "no click position": that is no position, not a position of -1
+		const end = (await tool(key, 'get_overview', { site: '1' })).data.period.end;
+		db().prepare("INSERT OR REPLACE INTO bing_terms (site_id, kind, date, term, clicks, impressions, click_pos, impr_pos) VALUES (1, 'query', ?, 'zzz no position', 999, 999, -1, -1)").run(end);
+		const noPos = (await tool(key, 'get_bing_performance', { site: '1' })).data.topQueries.find((q: { term: string }) => q.term === 'zzz no position');
+		expect(noPos.avgClickPosition).toBeNull();
 		const ga4 = (await tool(key, 'get_ga4_summary', { site: '1' })).data;
 		expect(ga4.channels.some((r: { channel: string }) => r.channel === 'Organic Search')).toBe(true);
 		expect(Array.isArray(ga4.topGoogleOrganicLandingPages)).toBe(true);

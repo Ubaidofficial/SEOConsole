@@ -42,6 +42,8 @@ export interface UpdateImpact {
 	positionAfter: number | null;
 	verdict: UpdateVerdict;
 	why: string;
+	/** other updates that were rolling out in the weeks after this one finished */
+	overlaps: string[];
 }
 
 function windowSum(siteId: number, start: string, end: string) {
@@ -55,7 +57,19 @@ export function judge(o: { before: number; after: number; days: number; trend: n
 	if (!countChangeReal(o.after, o.before) || Math.abs(change) < 0.1) return { verdict: 'none', why: 'Clicks after are within normal variation of clicks before.' };
 	if (o.trend != null && Math.abs(change - o.trend) < 0.08) return { verdict: 'none', why: 'The site was already moving this way before the update.' };
 	if (o.lastYear != null && Math.sign(o.lastYear) === Math.sign(change) && Math.abs(change - o.lastYear) < 0.1) return { verdict: 'none', why: 'The same dates a year earlier moved about as much, so this looks seasonal.' };
-	return change > 0 ? { verdict: 'helped', why: 'Clicks rose beyond normal variation, the trend before, and last year’s pattern.' } : { verdict: 'hurt', why: 'Clicks fell beyond normal variation, the trend before, and last year’s pattern.' };
+	return { verdict: change > 0 ? 'helped' : 'hurt', why: `Clicks ${change > 0 ? 'rose' : 'fell'} ${beyond(o.trend, o.lastYear)}.` };
+}
+
+/** Which checks the change got past, naming only those that could be made. */
+export function beyond(trend: number | null, lastYear: number | null): string {
+	const checked = ['normal variation', ...(trend != null ? ['the trend before'] : []), ...(lastYear != null ? ['last year’s pattern'] : [])];
+	const text = `beyond ${checked.length > 1 ? `${checked.slice(0, -1).join(', ')} and ${checked[checked.length - 1]}` : checked[0]}`;
+	return lastYear == null ? `${text} (the history does not reach back a year, so the season was not ruled out)` : text;
+}
+
+/** Other updates rolling out during [start, end]: their effect cannot be told apart from this one's. */
+export function overlapping(id: string, start: string, end: string): string[] {
+	return listUpdates().filter((o) => o.id !== id && o.begin <= end && (o.end == null || o.end >= start)).map((o) => o.name);
 }
 
 export function updateImpacts(site: Pick<SiteRow, 'id' | 'synced_through' | 'backfilled_to'>, window = 28): UpdateImpact[] {
@@ -64,7 +78,7 @@ export function updateImpacts(site: Pick<SiteRow, 'id' | 'synced_through' | 'bac
 	const out: UpdateImpact[] = [];
 	for (const u of listUpdates()) {
 		if (u.begin > end || u.begin < addDays(oldest, window)) continue;
-		const base = { id: u.id, name: u.name, kind: u.kind, begin: u.begin, end: u.end, window, beforePerDay: null, afterPerDay: null, change: null, trendBefore: null, lastYear: null, positionBefore: null, positionAfter: null } as const;
+		const base = { id: u.id, name: u.name, kind: u.kind, begin: u.begin, end: u.end, window, beforePerDay: null, afterPerDay: null, change: null, trendBefore: null, lastYear: null, positionBefore: null, positionAfter: null, overlaps: [] as string[] };
 		const bStart = addDays(u.begin, -window), bEnd = addDays(u.begin, -1);
 		const before = windowSum(site.id, bStart, bEnd);
 		if (before.days < window * 0.9) {
@@ -87,6 +101,7 @@ export function updateImpacts(site: Pick<SiteRow, 'id' | 'synced_through' | 'bac
 		const trend = pre.days >= window * 0.9 && perDay(pre) > 0 ? perDay(before) / perDay(pre) - 1 : null;
 		const lastYear = ly.b.days >= window * 0.9 && ly.a.days >= 7 && perDay(ly.b) > 0 ? perDay(ly.a) / perDay(ly.b) - 1 : null;
 		// clicks over equal lengths: the after window scaled to the before window's days, for the noise test
+		const others = overlapping(u.id, aStart, aEnd < end ? aEnd : end);
 		const afterScaled = perDay(after) * before.days;
 		const j = judge({ before: before.clicks, after: afterScaled, days: before.days, trend, lastYear });
 		out.push({
@@ -99,7 +114,8 @@ export function updateImpacts(site: Pick<SiteRow, 'id' | 'synced_through' | 'bac
 			positionBefore: before.impressions ? before.pw / before.impressions : null,
 			positionAfter: after.impressions ? after.pw / after.impressions : null,
 			...j,
-			why: after.days < window ? `${j.why} Only ${after.days} of ${window} days after it are in so far.` : j.why
+			overlaps: others,
+			why: [j.why, after.days < window ? `Only ${after.days} of ${window} days after it are in so far.` : '', others.length && j.verdict !== 'none' ? `${others.map((n) => `“${n}”`).join(' and ')} ${others.length === 1 ? 'was' : 'were'} also rolling out in those weeks, so the change cannot be put down to this update alone.` : ''].filter(Boolean).join(' ')
 		});
 	}
 	return out.sort((a, b) => b.begin.localeCompare(a.begin));

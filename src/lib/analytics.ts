@@ -143,7 +143,7 @@ export interface StrikingRow extends QRow {
  * checking something, not by someone who would click through. It is not an opportunity.
  */
 export function isOperatorQuery(q: string): boolean {
-	return /(^|\s)(site|inurl|intitle|intext|allinurl|allintitle|filetype|ext|before|after|related|cache|define):\S/i.test(q);
+	return /(^|\s)-?(site|inurl|intitle|intext|allinurl|allintitle|filetype|ext|before|after|related|cache|define):\S/i.test(q);
 }
 
 /**
