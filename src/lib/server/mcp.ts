@@ -486,7 +486,7 @@ const TOOLS: Tool[] = [
 			}
 			const p = periodFor(site, days(a));
 			const d = db();
-			const top = (kind: string) => d.prepare('SELECT term, SUM(clicks) clicks, SUM(impressions) impressions, AVG(click_pos) avgClickPosition FROM bing_terms WHERE site_id = ? AND kind = ? AND date BETWEEN ? AND ? GROUP BY term ORDER BY clicks DESC, impressions DESC LIMIT ?').all(site.id, kind, p.start, p.end, limit(a, 15));
+			const top = (kind: string) => d.prepare('SELECT term, SUM(clicks) clicks, SUM(impressions) impressions, SUM(CASE WHEN click_pos > 0 THEN click_pos * clicks END) * 1.0 / NULLIF(SUM(CASE WHEN click_pos > 0 THEN clicks END), 0) avgClickPosition FROM bing_terms WHERE site_id = ? AND kind = ? AND date BETWEEN ? AND ? GROUP BY term ORDER BY clicks DESC, impressions DESC LIMIT ?').all(site.id, kind, p.start, p.end, limit(a, 15));
 			return { totals: d.prepare('SELECT SUM(clicks) clicks, SUM(impressions) impressions FROM bing_daily WHERE site_id = ? AND date BETWEEN ? AND ?').get(site.id, p.start, p.end), topQueries: top('query'), topPages: top('page') };
 		}
 	},

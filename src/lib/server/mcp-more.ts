@@ -54,7 +54,7 @@ export const MORE_READ_TOOLS: Tool[] = [
 		schema: { ...siteArg, limit: { type: 'integer' } },
 		run: (a, sites) => {
 			const site = resolveSite(sites, a.site);
-			return updateImpacts(getSite(site.id)!).slice(0, limit(a, 12)).map((u) => ({ update: u.name, begin: u.begin, end: u.end, beforePerDay: u.beforePerDay == null ? null : r2(u.beforePerDay), afterPerDay: u.afterPerDay == null ? null : r2(u.afterPerDay), change: pct(u.change), trendBefore: pct(u.trendBefore), lastYear: pct(u.lastYear), verdict: VERDICT_TEXT[u.verdict], why: u.why }));
+			return updateImpacts(getSite(site.id)!).slice(0, limit(a, 12)).map((u) => ({ update: u.name, begin: u.begin, end: u.end, beforePerDay: u.beforePerDay == null ? null : r2(u.beforePerDay), afterPerDay: u.afterPerDay == null ? null : r2(u.afterPerDay), change: pct(u.change), trendBefore: pct(u.trendBefore), lastYear: pct(u.lastYear), verdict: VERDICT_TEXT[u.verdict], why: u.why, ...(u.overlaps.length ? { alsoRollingOutAfter: u.overlaps } : {}) }));
 		}
 	},
 	{

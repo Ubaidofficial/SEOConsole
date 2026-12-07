@@ -2,7 +2,7 @@
  * Content groups (by URL folder), topic clusters (by shared words in queries), a month-by-month decay heatmap, and the
  * locale / country analysis. Pure functions, no I/O, unit-tested.
  */
-import { computeCannibalization, sumMetrics, type CannibalGroup, type CtrCurve, type Metrics, type PRow, type QPRow } from './analytics';
+import { computeCannibalization, isOperatorQuery, isPromptLike, sumMetrics, type CannibalGroup, type CtrCurve, type Metrics, type PRow, type QPRow } from './analytics';
 
 // ── Content groups by URL path ───────────────────────────────────────────────
 /**
@@ -86,8 +86,10 @@ export interface TopicCluster extends Metrics {
  * to its heaviest qualifying word, weighted by impressions. Brand terms are skipped. Transparent, not semantic: queries
  * that mean the same thing with different words are not merged.
  */
-export function topicClusters(rows: (Metrics & { query: string })[], o: { minQueries?: number; limit?: number; brandTerms?: string[] } = {}): { clusters: TopicCluster[]; unclusteredShare: number } {
+export function topicClusters(input: (Metrics & { query: string })[], o: { minQueries?: number; limit?: number; brandTerms?: string[] } = {}): { clusters: TopicCluster[]; unclusteredShare: number } {
 	const { minQueries = 3, limit = 40, brandTerms = [] } = o;
+	// operator searches ("site:", "-site:" lists) and pasted prompts are tools and scrapers, not demand: they would form topics like "com"
+	const rows = input.filter((r) => !isOperatorQuery(r.query) && !isPromptLike(r.query));
 	const skip = new Set(brandTerms.flatMap(queryTokens));
 	const toks = rows.map((r) => queryTokens(r.query).filter((t) => !skip.has(t)));
 	const docs = new Map<string, number>();

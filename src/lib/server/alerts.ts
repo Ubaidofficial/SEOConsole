@@ -11,7 +11,7 @@ import { addDays, type Period } from './dates';
 import { ALERT_KINDS, ALERT_WINDOWS, MAX_CUSTOM_ALERTS, SCOPE_LABEL, alertKind, clampThreshold, countChangeReal, pctOf, ruleText, type AlertKind, type ScopeKind } from '../alerts';
 import { pagePath } from '../rules';
 import { detectAnomalies, normalizeUrl } from '../analytics';
-import { updateImpacts } from './updateimpact';
+import { beyond, updateImpacts } from './updateimpact';
 import { safeRegex } from '../trends';
 import { chatSafe } from '../digest';
 import { mailConfig, parseRecipients, sendMail } from './mail';
@@ -292,7 +292,7 @@ export function evaluateRule(rd: Reader, r: AlertRule, nowMs = Date.now()): Verd
 		const hurt = updateImpacts(site).filter((u) => u.verdict === 'hurt' && u.end && u.end >= since && u.change != null && -u.change * 100 >= r.threshold);
 		if (!hurt.length) return no();
 		const u = hurt.sort((a, b) => b.end!.localeCompare(a.end!))[0];
-		return { fire: true, title, detail: `Clicks per day fell ${Math.round(-u.change! * 100)}% after “${u.name}” (finished ${u.end}), beyond normal variation, the trend before and last year’s pattern. A correlation in time, not proof: check Diagnose before changing anything.` };
+		return { fire: true, title, detail: `Clicks per day fell ${Math.round(-u.change! * 100)}% after “${u.name}” (finished ${u.end}), ${beyond(u.trendBefore, u.lastYear)}.${u.overlaps.length ? ` ${u.overlaps.map((n) => `“${n}”`).join(' and ')} ${u.overlaps.length === 1 ? 'was' : 'were'} also rolling out in those weeks.` : ''} A correlation in time, not proof: check Diagnose before changing anything.` };
 	}
 
 	if (r.kind === 'deindexed') {

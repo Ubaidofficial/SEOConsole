@@ -231,8 +231,19 @@ export function queryWords(query: string): { all: string[]; key: string[] } {
  * Where `query` appears in `text` (one paragraph per line): the exact phrase first, in the first line that has it; otherwise all
  * its meaningful words within a few words of each other in one sentence (only when those are three or more, or all of the query's
  * words: a one-word query, or "what is X", never matches loosely). `skipAnchors` are link texts already on the page: a phrase that is already a link is not
- * offered again.
+ * offered again, nor is one inside a longer link's text ("See all book recommendations by X" is already a link).
  */
+/** True when [start, end) of `line` sits inside the text of a link already on the page: it cannot be made a second link. */
+export function insideLink(line: string, start: number, end: number, anchors: Set<string>): boolean {
+	const low = line.toLowerCase();
+	const phrase = low.slice(start, end);
+	for (const a of anchors) {
+		if (a.length <= phrase.length || !a.includes(phrase)) continue;
+		for (let i = low.indexOf(a); i >= 0; i = low.indexOf(a, i + 1)) if (i <= start && i + a.length >= end) return true;
+	}
+	return false;
+}
+
 export function findMention(text: string, query: string, skipAnchors: Set<string> = new Set()): Mention | null {
 	const q = queryWords(query);
 	if (!q.all.length || !q.key.length) return null;
@@ -247,7 +258,7 @@ export function findMention(text: string, query: string, skipAnchors: Set<string
 			for (let k = 0; k < n && ok; k++) ok = t[i + k].w === q.all[k] && (k === 0 || joins(line.slice(t[i + k - 1].end, t[i + k].start)));
 			if (!ok) continue;
 			const anchor = line.slice(t[i].start, t[i + n - 1].end);
-			if (skipAnchors.has(anchor.toLowerCase())) continue;
+			if (skipAnchors.has(anchor.toLowerCase()) || insideLink(line, t[i].start, t[i + n - 1].end, skipAnchors)) continue;
 			return { kind: 'exact', anchor, snippet: sentenceAround(line, t[i].start, t[i + n - 1].end) };
 		}
 		// Loose matches only when the query's meaningful words carry it: three or more, or all of its words (a reordering). "what is
@@ -270,7 +281,7 @@ export function findMention(text: string, query: string, skipAnchors: Set<string
 		}
 		if (best) {
 			const anchor = line.slice(t[best[0]].start, t[best[1]].end);
-			if (!skipAnchors.has(anchor.toLowerCase())) near = { kind: 'words', anchor, snippet: sentenceAround(line, t[best[0]].start, t[best[1]].end) };
+			if (!skipAnchors.has(anchor.toLowerCase()) && !insideLink(line, t[best[0]].start, t[best[1]].end, skipAnchors)) near = { kind: 'words', anchor, snippet: sentenceAround(line, t[best[0]].start, t[best[1]].end) };
 		}
 	}
 	return near;
@@ -354,7 +365,10 @@ export function suggestLinks(targets: LinkTarget[], sources: SourcePage[], o: { 
 				const sc = suggestionScore({ prize: q.prize, match: m.kind, sourceClicks: p.s.clicks, sourceImpressions: p.s.impressions });
 				if (!best || sc > best.score) best = { key: suggestionKey(p.s.url, t.page), source: p.s.url, target: t.page, query: q.query, anchor: m.anchor, snippet: m.snippet, match: m.kind, prize: q.prize, position: q.position, sourceClicks: p.s.clicks, sourceImpressions: p.s.impressions, score: sc };
 			}
-			if (best) found.push(best);
+			// the same page crawled under two addresses (www and not) is one source: keep its best
+			const twin = best && found.findIndex((f) => f.key === best!.key);
+			if (best && twin != null && twin >= 0) { if (best.score > found[twin].score) found[twin] = best; }
+			else if (best) found.push(best);
 		}
 		found.sort((a, b) => b.score - a.score || b.sourceClicks - a.sourceClicks || a.source.localeCompare(b.source));
 		out.push(...found.slice(0, perTarget));
