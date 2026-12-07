@@ -149,6 +149,10 @@ export function lastmodReport(site: Pick<SiteRow, 'id'>, now = Date.now()): Last
 			f.push({ level: 'warn', text: `Google had not re-crawled ${rep.recrawl.notRecrawledWeek} of ${rep.recrawl.compared} inspected pages in the ${RECRAWL_WAIT_DAYS}+ days since their sitemap date. Either it does not trust these dates yet or it is crawling the site slowly. Link to the changed pages from busy pages, and ask for indexing on the ones that matter (Request tab). This is a sample: the indexing monitor inspects only some pages.` });
 		} else if (rep.recrawl.notRecrawledWeek) {
 			f.push({ level: 'info', text: `${rep.recrawl.notRecrawledWeek} of ${rep.recrawl.compared} inspected pages had not been re-crawled ${RECRAWL_WAIT_DAYS}+ days after their sitemap date. Most were, which is a good sign for the dates. (A sample of pages, not all.)` });
+		} else if (rep.recrawl.notRecrawled) {
+			// none is overdue yet, but some are not re-crawled: their date moved less than a week before the inspection
+			const done = rep.recrawl.compared - rep.recrawl.notRecrawled;
+			f.push({ level: 'info', text: `${rep.recrawl.notRecrawled} of ${rep.recrawl.compared} inspected pages have not been re-crawled since their date moved, but it moved less than ${RECRAWL_WAIT_DAYS} days before they were inspected, which is too soon to judge.${done ? ` ${done} ${done === 1 ? 'was' : 'were'} re-crawled.` : ''} (A sample of pages, not all.)` });
 		} else {
 			f.push({ level: 'good', text: `Google re-crawled every one of the ${rep.recrawl.compared} inspected pages whose date moved. (A sample of pages, not all.)` });
 		}

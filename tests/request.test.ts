@@ -163,6 +163,16 @@ describe('lastmodReport', () => {
 		db().prepare('UPDATE url_inspections SET result = ? WHERE url = ?').run(JSON.stringify({ indexStatusResult: { lastCrawlTime: new Date(now - 1 * DAY).toISOString() } }), U('/p0'));
 		expect(lastmodReport(site(), now).recrawl).toMatchObject({ compared: 6, notRecrawledWeek: 5 });
 	});
+	it('does not say "re-crawled every one" when pages are simply too new to judge', () => {
+		const now = Date.now();
+		setSitemap(many(8, () => iso(-2))); // the date moved two days ago
+		const put = db().prepare('INSERT INTO url_inspections (site_id, url, fetched_at, result) VALUES (1,?,?,?)');
+		for (let i = 0; i < 6; i++) put.run(U('/p' + i), now, JSON.stringify({ indexStatusResult: { lastCrawlTime: new Date(now - (i < 5 ? 20 : 0) * DAY).toISOString() } }));
+		const r = lastmodReport(site(), now);
+		expect(r.recrawl).toMatchObject({ compared: 6, notRecrawled: 5, notRecrawledWeek: 0 });
+		expect(r.findings.some((x) => /re-crawled every one/.test(x.text))).toBe(false);
+		expect(r.findings.some((x) => /5 of 6 inspected pages have not been re-crawled since their date moved, .*too soon to judge\. 1 was re-crawled\./.test(x.text))).toBe(true);
+	});
 });
 
 describe('comparing with the pages\' own Last-Modified', () => {

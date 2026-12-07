@@ -412,8 +412,8 @@ const slug = s.topic.replace(/\s+/g, '-');
 		const pct = (n: number, d: number) => Math.round((n / d) * 1000) / 10;
 		const body: ClarityMetric[] = [
 			{ metricName: 'Traffic', information: values.map((v, i) => row({ _k: v ?? '', totalSessionCount: String(sess[i]), totalBotSessionCount: String(Math.round(sess[i] * 0.07)), distantUserCount: String(Math.round(sess[i] * 0.84)), PagesPerSessionPercentage: 1.9 + i * 0.1 }, i)) },
-			{ metricName: 'DeadClickCount', information: values.map((v, i) => row({ _k: v ?? '', sessionsCount: String(dead[i]), sessionsWithMetricPercentage: pct(dead[i], sess[i]) }, i)) },
-			{ metricName: 'RageClickCount', information: values.map((v, i) => row({ _k: v ?? '', sessionsCount: String(rage[i]), sessionsWithMetricPercentage: pct(rage[i], sess[i]) }, i)) }
+			{ metricName: 'DeadClickCount', information: values.map((v, i) => row({ _k: v ?? '', sessionsCount: String(sess[i]), sessionsWithMetricPercentage: pct(dead[i], sess[i]) }, i)) },
+			{ metricName: 'RageClickCount', information: values.map((v, i) => row({ _k: v ?? '', sessionsCount: String(sess[i]), sessionsWithMetricPercentage: pct(rage[i], sess[i]) }, i)) }
 		];
 		return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 	}) as typeof fetch;

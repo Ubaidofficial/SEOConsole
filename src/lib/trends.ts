@@ -2,7 +2,7 @@
  * Trend analysis over stored Search Console history: movers, new / lost queries, position bands, trajectories,
  * question queries and a simple click projection. Pure functions, no I/O, unit-tested.
  */
-import type { Metrics } from './analytics';
+import { isOperatorQuery, isPromptLike, type Metrics } from './analytics';
 
 export interface Keyed extends Metrics { key: string }
 
@@ -214,16 +214,18 @@ export const INTENTS: Intent[] = ['navigational', 'transactional', 'commercial',
 export const TRANSACTIONAL = /\b(buy|order|price|prices|pricing|cost|costs|cheap|cheapest|deal|deals|discount|coupon|promo|sale|for sale|shop|store|near me|delivery|subscribe|subscription|download|book|booking|hire|quote|free trial|sign up|signup)\b/i;
 export const COMMERCIAL = /\b(best|top|vs|versus|review|reviews|compare|comparison|alternative|alternatives|recommended|rating|ratings|cheaper than|which is better|pros and cons)\b/i;
 export const INFORMATIONAL = /\b(guide|tutorial|meaning|definition|define|examples?|ideas|tips|steps|learn|explained|history|benefits|causes|symptoms|difference between|what is|how to|why)\b/i;
-const NAV_WORDS = /\b(login|log in|sign in|account|website|official|app|contact|customer service|support|phone number|address|careers|jobs at)\b/i;
+const NAV_WORDS = /\b(login|log in|sign in|my account|account login|website|official|app|contact|customer service|support|phone number|address|careers|jobs at)\b/i;
 
 /**
  * The likely intent behind a search, from its wording. English only and rule-based: brand terms (or words such as "login") make it
  * navigational, buying words transactional, comparing words commercial, and questions or learning words informational. Anything
- * else is left unclassified rather than guessed. A heuristic, not a classifier: OpenSEO's keyword data has a measured intent.
+ * else, and operator searches or pasted prompts, is left unclassified rather than guessed. A heuristic, not a classifier: OpenSEO's keyword data has a measured intent.
  */
 export function classifyIntent(query: string, brandTerms: string[] = []): Intent {
 	const q = query.trim().toLowerCase();
 	if (!q) return 'unclassified';
+	// operator searches and pasted prompts are tools and scrapers: their words say nothing about a searcher's intent
+	if (isOperatorQuery(q) || isPromptLike(q)) return 'unclassified';
 	const branded = brandTerms.some((t) => t && q.includes(t.toLowerCase()));
 	if (branded && (NAV_WORDS.test(q) || q.split(/\s+/).length <= 2)) return 'navigational';
 	if (NAV_WORDS.test(q)) return 'navigational';
