@@ -91,8 +91,9 @@ describe('clarityPages', () => {
 	it('reads sessions and click problems per URL, tolerates URL / Url / full addresses, and ignores rows it cannot place', () => {
 		const out = clarityPages([
 			{ metricName: 'Traffic', information: [{ URL: '/a', totalSessionCount: '100' }, { Url: 'https://x.example/b/?q=1', totalSessionCount: 50 }, { totalSessionCount: '5' }, { URL: '/c', totalSessionCount: 'n/a' }] },
-			{ metricName: 'RageClickCount', information: [{ URL: '/a', sessionsCount: '7' }] },
-			{ metricName: 'DeadClickCount', information: [{ URL: '/a/', sessionsCount: '3' }, { URL: '/b', sessionsCount: '1' }] },
+			// Clarity's shape: sessionsCount is all the page's sessions, sessionsWithMetricPercentage the share that had the problem
+			{ metricName: 'RageClickCount', information: [{ URL: '/a', sessionsCount: '100', sessionsWithMetricPercentage: 7 }] },
+			{ metricName: 'DeadClickCount', information: [{ URL: '/a/', sessionsCount: '100', sessionsWithMetricPercentage: '3' }, { URL: '/b', sessionsCount: 50, sessionsWithMetricPercentage: 2 }, { URL: '/c', sessionsCount: 5 }] },
 			{ metricName: 'ScrollDepth', information: [{ URL: '/a', sessionsCount: '999' }] }
 		]);
 		const by = (u: string) => out.find((r) => r.url === u);
@@ -100,6 +101,14 @@ describe('clarityPages', () => {
 		expect(by('/b')).toEqual({ url: '/b', sessions: 50, rageClicks: null, deadClicks: 1 });
 		expect(by('/c')).toBeUndefined();
 		expect(out).toHaveLength(2);
+	});
+	it('a page whose sessions had no rage clicks reports none, not all its sessions (seen in production)', () => {
+		const out = clarityPages([
+			{ metricName: 'Traffic', information: [{ Url: 'https://bookmentions.net/people/elon-musk', totalSessionCount: 3 }] },
+			{ metricName: 'RageClickCount', information: [{ Url: 'https://bookmentions.net/people/elon-musk', sessionsCount: 3, sessionsWithMetricPercentage: 0, subTotal: 0 }] },
+			{ metricName: 'DeadClickCount', information: [{ Url: 'https://bookmentions.net/people/elon-musk', sessionsCount: 3, sessionsWithMetricPercentage: 33.33, subTotal: 6 }] }
+		]);
+		expect(out[0]).toEqual({ url: '/people/elon-musk', sessions: 3, rageClicks: 0, deadClicks: 1 });
 	});
 });
 

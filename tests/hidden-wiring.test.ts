@@ -80,7 +80,7 @@ function plant() {
 	const pg = (u: string, n: string, v: number) => ({ Url: origin + u, [n]: v });
 	d.prepare("INSERT INTO clarity_snapshots (site_id, day, dimension, payload, fetched_at) VALUES (1,?,'URL',?,?)").run(now.end, JSON.stringify([
 		{ metricName: 'Traffic', information: [pg('/friction', 'totalSessionCount', 100)] },
-		{ metricName: 'RageClickCount', information: [pg('/friction', 'sessionsCount', 12)] }
+		{ metricName: 'RageClickCount', information: [{ ...pg('/friction', 'sessionsCount', 100), sessionsWithMetricPercentage: 12 }] }
 	]), Date.now());
 }
 

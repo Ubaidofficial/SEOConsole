@@ -208,9 +208,11 @@ export function mergePages(s: PageSources, originFor: (path: string) => string):
 }
 
 /**
- * Per-page figures out of a Clarity "by URL" snapshot. Clarity answers one list per metric, each row naming the URL; the field
- * names below (a URL field, totalSessionCount for Traffic, sessionsCount for the click metrics) are from memory of its documentation
- * and the demo data, so a row that does not match simply contributes nothing.
+ * Per-page figures out of a Clarity "by URL" snapshot. Clarity answers one list per metric, each row naming the URL: Traffic carries
+ * totalSessionCount; RageClickCount and DeadClickCount carry sessionsCount (all the page's sessions, as seen in production snapshots)
+ * and sessionsWithMetricPercentage (the share of those that had the problem). Sessions with rage clicks are therefore
+ * sessionsCount x percentage, not sessionsCount, which would put every visited page's sessions down as rage clicks. A row without
+ * these fields contributes nothing.
  */
 export function clarityPages(metrics: { metricName: string; information: Record<string, string | number>[] }[]): ClarityPage[] {
 	const out = new Map<string, ClarityPage>();
@@ -224,8 +226,10 @@ export function clarityPages(metrics: { metricName: string; information: Record<
 		for (const row of m.information ?? []) {
 			const urlKey = Object.keys(row).find((k) => k.toLowerCase() === 'url');
 			if (!urlKey || !row[urlKey]) continue;
-			const v = num(row[field]);
-			if (v === null) continue;
+			const total = num(row[field]);
+			const share = field === 'sessionsCount' ? num(row.sessionsWithMetricPercentage) : 100;
+			if (total === null || share === null) continue;
+			const v = field === 'sessionsCount' ? Math.round((total * share) / 100) : total;
 			const k = pathKey(String(row[urlKey]));
 			const cur = out.get(k) ?? { url: k, sessions: null, rageClicks: null, deadClicks: null };
 			if (m.metricName === 'Traffic') cur.sessions = (cur.sessions ?? 0) + v;

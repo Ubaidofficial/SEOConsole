@@ -280,6 +280,20 @@ export function staleNoindexPages(siteId: number, olderThanMs = 3 * 86_400_000, 
 		.slice(0, limit);
 }
 
+/**
+ * Stored checks, judged again by today's rules: a check keeps the parsed page and its queries, so a rule fixed since (say, no longer
+ * flagging a zero-click "top query") applies to old checks too, without fetching the page again.
+ */
 export function storedChecks(siteId: number) {
-	return (db().prepare('SELECT url, checked_at, payload FROM onpage_checks WHERE site_id = ? ORDER BY checked_at DESC').all(siteId) as { url: string; checked_at: number; payload: string }[]).map((r) => ({ url: r.url, checkedAt: r.checked_at, ...(JSON.parse(r.payload) as StoredCheck) }));
+	return (db().prepare('SELECT url, checked_at, payload FROM onpage_checks WHERE site_id = ? ORDER BY checked_at DESC').all(siteId) as { url: string; checked_at: number; payload: string }[]).map((r) => ({ url: r.url, checkedAt: r.checked_at, ...rejudge(JSON.parse(r.payload) as StoredCheck) }));
+}
+
+export function rejudge(c: StoredCheck): StoredCheck {
+	if (!c.parsed || !c.queries) return c;
+	try {
+		const check = checkPage(c.parsed, c.queries.map((q) => ({ query: q.query, clicks: q.clicks })), { pageUrl: c.finalUrl });
+		return { ...c, ...check, score: onPageScore(check.issues) };
+	} catch {
+		return c;
+	}
 }
