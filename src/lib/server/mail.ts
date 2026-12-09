@@ -38,7 +38,9 @@ export async function sendMail(to: string[], subject: string, text: string): Pro
 	if (!cfg) return { ok: false, message: 'Email is not set up (SMTP_URL and ALERT_EMAIL_FROM).' };
 	if (!to.length) return { ok: false, message: 'No recipients.' };
 	try {
-		const send: Sender = sender ?? ((m) => nodemailer.createTransport(cfg.url, { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 }).sendMail(m));
+		// the timeouts go in the transport options: createTransport's second argument holds message defaults, where they did nothing
+		const transport = { url: cfg.url, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
+		const send: Sender = sender ?? ((m) => nodemailer.createTransport(transport).sendMail(m));
 		await send({ from: cfg.from, to, subject: subject.slice(0, 200), text });
 		return { ok: true, message: `Emailed ${to.length} recipient${to.length === 1 ? '' : 's'}.` };
 	} catch (e) {
