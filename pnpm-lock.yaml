@@ -30,8 +30,8 @@ importers:
         specifier: 1.11.13
         version: 1.11.13
       nodemailer:
-        specifier: 10.6.3
-        version: 10.6.3
+        specifier: 10.6.4
+        version: 10.6.4
       svelte-sonner:
         specifier: ^1.2.3
         version: 1.2.3(svelte@5.60.0)
@@ -921,8 +921,8 @@ packages:
     resolution: {integrity: sha512-bkb/RkuWCE64eWu1PCh3Fu2pGc9mKRs+kOE+FU2bGHRYlQa86/D321DSATV54AsCQMKz3/xSt9sRgraZTpqdhQ==}
     engines: {node: '>=10'}
 
-  nodemailer@10.6.3:
-    resolution: {integrity: sha512-Dv3Q5hYfKOhVzrs6NeJDJm29wurE9pgoVLu7u/o7yvyRQxh1TFTVMPmBtgAZA7SS3SP2nC3RcwMf7vgxlyc21g==}
+  nodemailer@10.6.4:
+    resolution: {integrity: sha512-uyC6SAynzDI8ANWhtOHb0crABGYgcCGXDLaavYYIH/NqL8upzRfAL/SW8LXPPx93JVFAqKMV6TFTPTc1HfRvxQ==}
     engines: {node: '>=20.0.0'}
 
   obug@3.0.0:
@@ -1853,7 +1853,7 @@ snapshots:
     dependencies:
       semver: 7.8.6
 
-  nodemailer@10.6.3: {}
+  nodemailer@10.6.4: {}
 
   obug@3.0.0: {}
 
