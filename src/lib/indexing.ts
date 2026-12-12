@@ -16,6 +16,16 @@ export interface Inspected {
 	error?: string;
 }
 
+/**
+ * A URL without its #fragment. Search Console reports jump links (a page's `#section` anchors) as pages of their own, but Google
+ * indexes the page, not the anchor: URL Inspection answers "URL is unknown to Google" for every `page#section`, which would make an
+ * indexed page look not indexed.
+ */
+export const withoutFragment = (u: string): string => {
+	const i = u.indexOf('#');
+	return i < 0 ? u : u.slice(0, i);
+};
+
 export type IndexState = 'indexed' | 'not_indexed' | 'unknown';
 
 /** PASS = on Google; NEUTRAL / FAIL = not on Google (excluded, crawled but not indexed, errors). Anything else, or a failed call, is unknown. */

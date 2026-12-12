@@ -7,7 +7,7 @@ import { MIN_PREV_CLICKS, ctrOf, isBranded, normalizeUrl, pctChange, pctChangeMi
 /** How long Google's answer about a URL is taken as current (the same two weeks the Actions queue gives blocking evidence). */
 export const INSPECTION_EVIDENCE_MAX_AGE_MS = 14 * 86_400_000;
 import { buildHeatmap, completeMonths, countryCannibalization, groupPages, localeReport, spansHosts, topicClusters, urlSection } from '../groups';
-import { classifyUrl, indexState, type UrlClass } from '../indexing';
+import { classifyUrl, indexState, withoutFragment, type UrlClass } from '../indexing';
 import { classifyIntent, computeMovers, INTENTS, isQuestionQuery, newAndLost, positionBands, projectClicks, trajectoryOf, weeklyTotals, type Intent, type Keyed } from '../trends';
 import { AI_ASSISTANTS } from '../ai';
 import { linksFor } from './links';
@@ -261,6 +261,8 @@ export function urlClassesReport(site: Site, days: number) {
 	const fresh = Date.now() - INSPECTION_EVIDENCE_MAX_AGE_MS;
 	const insp = new Map<string, { state: ReturnType<typeof indexState>; fetch: string | null; at: number }>();
 	for (const r of db().prepare('SELECT url, fetched_at, result FROM url_inspections WHERE site_id = ? AND fetched_at >= ?').all(site.id, fresh) as { url: string; fetched_at: number; result: string }[]) {
+		// normalizeUrl folds page#section into its page, and Google calls every page#section unknown: that answer must not stand for the page.
+		if (withoutFragment(r.url) !== r.url) continue;
 		const j = JSON.parse(r.result) as { error?: string; indexStatusResult?: { verdict?: string; pageFetchState?: string } };
 		const k = normalizeUrl(r.url);
 		if ((insp.get(k)?.at ?? -1) < r.fetched_at) insp.set(k, { state: indexState({ verdict: j.indexStatusResult?.verdict, error: j.error }), fetch: j.indexStatusResult?.pageFetchState ?? null, at: r.fetched_at });
