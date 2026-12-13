@@ -73,13 +73,16 @@ export function checkExpected(value: unknown, expects: string[]): { missing: str
 const skip = (why: string) => ({ skip: why });
 const isSkip = (v: unknown): v is { skip: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { skip?: unknown }).skip === 'string' && Object.keys(v).length === 1;
 
-/** The first site that can be read live: visible, synced, on an active (not demo) Google account. */
+/**
+ * The first site that can be read live: visible, synced, on a (not demo) Google account. An active account is preferred; a revoked
+ * one is still picked, so its probes fail with "reconnect" instead of being skipped as if nothing were connected.
+ */
 function liveSite(): { id: number; site_url: string; account_id: number } | null {
 	return (db()
 		.prepare(
 			`SELECT s.id, s.site_url, s.account_id FROM sites s JOIN accounts a ON a.id = s.account_id
-			 WHERE s.hidden = 0 AND s.deleted_at IS NULL AND a.status = 'active' AND a.is_demo = 0 AND s.permission NOT IN ('siteUnverifiedUser','none') AND s.synced_through IS NOT NULL
-			 ORDER BY s.id LIMIT 1`
+			 WHERE s.hidden = 0 AND s.deleted_at IS NULL AND a.status IN ('active','revoked') AND a.is_demo = 0 AND s.permission NOT IN ('siteUnverifiedUser','none') AND s.synced_through IS NOT NULL
+			 ORDER BY (a.status = 'active') DESC, s.id LIMIT 1`
 		)
 		.get() as { id: number; site_url: string; account_id: number } | undefined) ?? null;
 }
@@ -90,7 +93,7 @@ const linkOf = (kind: string) =>
 		.get(kind) as { site_id: number; account_id: number | null; integration_id: number; external_id: string; site_url: string } | undefined) ?? null;
 const googleLinkOf = (kind: 'ga4' | 'gtm') =>
 	(db()
-		.prepare("SELECT l.site_id, l.account_id, l.external_id FROM site_links l JOIN sites s ON s.id = l.site_id JOIN accounts a ON a.id = l.account_id WHERE l.kind = ? AND s.hidden = 0 AND a.status = 'active' AND a.is_demo = 0 ORDER BY l.site_id LIMIT 1")
+		.prepare("SELECT l.site_id, l.account_id, l.external_id FROM site_links l JOIN sites s ON s.id = l.site_id JOIN accounts a ON a.id = l.account_id WHERE l.kind = ? AND s.hidden = 0 AND a.status IN ('active','revoked') AND a.is_demo = 0 ORDER BY (a.status = 'active') DESC, l.site_id LIMIT 1")
 		.get(kind) as { site_id: number; account_id: number; external_id: string } | undefined) ?? null;
 
 const homeOf = (siteUrl: string) => (siteUrl.startsWith('sc-domain:') ? `https://${siteUrl.slice(10)}/` : siteUrl);
@@ -98,7 +101,12 @@ const homeOf = (siteUrl: string) => (siteUrl.startsWith('sc-domain:') ? `https:/
 export function probes(o: { fetchImpl?: typeof fetch } = {}): Probe[] {
 	const f = o.fetchImpl ?? fetch;
 	const http: HttpOptions = { fetchImpl: f, retries: 1 };
-	const g = (accountId: number, url: string, init?: RequestInit) => googleJson<unknown>(() => accessToken(accountId), url, init, http);
+	const g = (accountId: number, url: string, init?: RequestInit) => {
+		// Google withdrew this account's permission: say so rather than ask again with a token it has already refused.
+		if ((db().prepare('SELECT status FROM accounts WHERE id = ?').get(accountId) as { status: string } | undefined)?.status === 'revoked')
+			throw new Error('Google withdrew access for this account (token expired or revoked). Reconnect it on the Accounts page.');
+		return googleJson<unknown>(() => accessToken(accountId), url, init, http);
+	};
 	const WM = 'https://www.googleapis.com/webmasters/v3';
 	const enc = encodeURIComponent;
 	const day = addDays(pacificToday(), -4);
