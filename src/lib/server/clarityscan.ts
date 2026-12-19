@@ -6,7 +6,7 @@ import { pageProblem } from '../onpage';
 import { demoPageFetch } from './demo-channels';
 import { gtmSnapshot } from './tracking';
 import { isDomainProperty } from '../property';
-import { clarityInstall, scanHtml, type ClarityInstall, type ClarityInstallInput, type ScannedPage } from '../clarityinstall';
+import { clarityInstall, removedOnPurpose, scanHtml, type ClarityInstall, type ClarityInstallInput, type ScannedPage } from '../clarityinstall';
 import type { ClarityMetric } from './clarity';
 
 /** The page to start from: https://example.com/ for a domain property (a redirect to www. is followed), the prefix itself otherwise. */
@@ -14,16 +14,22 @@ export function homeUrl(siteUrl: string): string {
 	return isDomainProperty(siteUrl) ? `https://${siteUrl.slice('sc-domain:'.length)}/` : siteUrl;
 }
 
-/** The home page and the two pages earning the most clicks: enough to see a site-wide script, cheap enough to run daily. */
+/**
+ * The home page and the two pages earning the most clicks: enough to see a site-wide script, cheap enough to run daily. A top page the
+ * last check found answering 410 Gone was removed on purpose (an expired job still earning clicks from old results), so the next page
+ * takes its place: checking it again every day would only report the same removal as an outage.
+ */
 export function pagesToScan(siteId: number): string[] {
 	const site = getSite(siteId)!;
+	const home = homeUrl(site.site_url);
 	let top: string[] = [];
 	try {
-		top = pagesToCheck(siteId, 3);
+		top = pagesToCheck(siteId, 8);
 	} catch {
 		/* no Search Console data yet: the home page alone */
 	}
-	return [...new Set([homeUrl(site.site_url), ...top])].slice(0, 3);
+	const gone = new Set((storedClarityScan(siteId)?.pages ?? []).filter((p) => removedOnPurpose(p, home)).map((p) => p.url));
+	return [...new Set([home, ...top.filter((u) => !gone.has(u))])].slice(0, 3);
 }
 
 /** Fetch the pages and record which Clarity projects and Tag Manager containers each one loads. Never throws for a page. */
@@ -36,7 +42,8 @@ export async function runClarityScan(siteId: number, o: { fetchImpl?: typeof fet
 		const f = await fetchPage(url, site.site_url, fetchImpl);
 		// a failed fetch (timeout, blocked) says nothing about the page; a real answer (404, 5xx, noindex, "temporarily unavailable") does
 		const problem = f.status ? pageProblem(f.status, f.html) : null;
-		pages.push(f.html ? { url, ok: true, ...scanHtml(f.html), ...(problem ? { problem } : {}) } : { url, ok: false, error: f.error ?? 'Could not fetch the page.', clarityIds: [], clarityLoader: false, gtmIds: [], ...(problem ? { problem } : {}) });
+		const answered = { ...(problem ? { problem } : {}), ...(f.status ? { status: f.status } : {}) };
+		pages.push(f.html ? { url, ok: true, ...scanHtml(f.html), ...answered } : { url, ok: false, error: f.error ?? 'Could not fetch the page.', clarityIds: [], clarityLoader: false, gtmIds: [], ...answered });
 	}
 	db().prepare('INSERT OR REPLACE INTO clarity_scans (site_id, checked_at, payload) VALUES (?,?,?)').run(siteId, Date.now(), JSON.stringify(pages));
 	return pages;

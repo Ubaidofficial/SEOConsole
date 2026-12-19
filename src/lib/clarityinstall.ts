@@ -63,7 +63,16 @@ export interface ScannedPage {
 	gtmIds: string[];
 	/** The page is down, noindex or an "unavailable" placeholder (see pageProblem). Absent in older scans. */
 	problem?: string;
+	/** The HTTP status the page answered with, when it answered. Absent in older scans and for a failed read. */
+	status?: number;
 }
+
+/**
+ * A page other than the home page that answers 410 Gone: the site removed it on purpose (an expired job, a merged listing), so it is
+ * neither "down" nor something to fix. Older scans kept no status, so their problem text is read instead.
+ */
+export const removedOnPurpose = (p: Pick<ScannedPage, 'url' | 'status' | 'problem'>, home: string): boolean =>
+	p.url !== home && (p.status === 410 || /^The page answers 410\b/.test(p.problem ?? ''));
 export interface ClarityGtmTag { name: string; paused: boolean; firing: string[]; clarityId: string | null }
 
 export interface ClarityInstallInput {
