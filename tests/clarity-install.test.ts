@@ -11,10 +11,10 @@ import { actionsFor } from '../src/lib/server/actions';
 import { summarizeVersion } from '../src/lib/server/gtm';
 import { buildAuthUrl } from '../src/lib/server/google';
 import { safeReturn } from '../src/lib/server/guard';
-import { clarityInstallFor, homeUrl, runClarityScan } from '../src/lib/server/clarityscan';
+import { clarityInstallFor, homeUrl, pagesToScan, runClarityScan } from '../src/lib/server/clarityscan';
 import { ALL_PAGES_TRIGGER, clarityTagBody, GTM_WRITE_SCOPES, hasGtmWrite, installClarityViaGtm, planClarityInstall, type GtmWriter } from '../src/lib/server/gtmwrite';
 import { DEMO_CLARITY_ID, demoInstalled } from '../src/lib/server/demo-channels';
-import { clarityInstall, claritySnippet, parseClarityId, scanHtml, type ClarityInstallInput } from '../src/lib/clarityinstall';
+import { clarityInstall, claritySnippet, parseClarityId, removedOnPurpose, scanHtml, type ClarityInstallInput } from '../src/lib/clarityinstall';
 import { pageProblem } from '../src/lib/onpage';
 
 const BING_SNIPPET = `<!-- Clarity tracking code for https://6figjobs.com/ -->
@@ -301,6 +301,39 @@ describe('demo: the check and the install end to end', () => {
 		expect((await runClarityScan(id, { fetchImpl: broken })).some((p) => p.problem)).toBe(false);
 		await runClarityScan(id, { fetchImpl: (async () => new Response(page('Espresso machines, ranked'), { status: 200, headers: { 'content-type': 'text/html' } })) as typeof fetch });
 		expect(actionsFor(getSite(id)!).some((a) => a.key.startsWith('unavailable:'))).toBe(false);
+		await runClarityScan(id); // leave the demo scan as it was
+	});
+	it('a top page that answers 410 Gone was removed on purpose: not blocking, and the next check watches another page', async () => {
+		const id = siteId('coffeelab');
+		const html = (title: string) => `<!doctype html><html lang="en"><head><title>${title}</title></head><body><h1>${title}</h1></body></html>`;
+		const before = pagesToScan(id);
+		expect(before.length).toBe(3);
+		const gone = before[1];
+		const answer = (status: number) => (async (u: string | URL | Request) => String(u instanceof Request ? u.url : u) === gone ? new Response(html('Not found'), { status, headers: { 'content-type': 'text/html' } }) : new Response(html('Espresso machines, ranked'), { status: 200, headers: { 'content-type': 'text/html' } })) as typeof fetch;
+		const pages = await runClarityScan(id, { fetchImpl: answer(410) });
+		expect(pages.find((p) => p.url === gone)).toMatchObject({ status: 410, problem: expect.stringMatching(/410/) });
+		expect(actionsFor(getSite(id)!).some((a) => a.key.startsWith('unavailable:'))).toBe(false);
+		// the removed page makes room for the next page by clicks
+		const after = pagesToScan(id);
+		expect(after).not.toContain(gone);
+		expect(after[0]).toBe(before[0]);
+		expect(after.length).toBe(3);
+		// a scan stored before statuses were kept is read by its problem text
+		const stored = db().prepare('SELECT payload FROM clarity_scans WHERE site_id = ?').get(id) as { payload: string };
+		const old = JSON.parse(stored.payload);
+		for (const p of old.pages ?? old) delete p.status;
+		db().prepare('UPDATE clarity_scans SET payload = ? WHERE site_id = ?').run(JSON.stringify(old), id);
+		expect(actionsFor(getSite(id)!).some((a) => a.key.startsWith('unavailable:'))).toBe(false);
+		expect(pagesToScan(id)).not.toContain(gone);
+		// a 404 or a 5xx on the same page is still an outage to look at
+		for (const status of [404, 503]) {
+			await runClarityScan(id, { fetchImpl: answer(status) });
+			await runClarityScan(id, { fetchImpl: answer(status) });
+			expect(pagesToScan(id)).toContain(gone);
+			expect(actionsFor(getSite(id)!).find((a) => a.key.startsWith('unavailable:'))).toMatchObject({ blocking: true });
+		}
+		// the home page answering 410 is never "removed on purpose"
+		expect(removedOnPurpose({ url: before[0], status: 410 }, before[0])).toBe(false);
 		await runClarityScan(id); // leave the demo scan as it was
 	});
 	it('a read-only server never plans or makes a change', async () => {
