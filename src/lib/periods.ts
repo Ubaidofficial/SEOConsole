@@ -8,6 +8,8 @@ export const PERIODS = [7, 28, 90, 180, 480] as const;
 export const QUICK_PERIODS = [1, 3, 7, 28] as const;
 export const MENU_PERIODS = [90, 180, 480] as const;
 export const MAX_DAYS = 1100;
+/** The period a page opens on when none is asked for. 7 rather than 3: GA4 sources, landing pages and AI visits are kept only for PERIODS. */
+export const DEFAULT_DAYS = 7;
 
 /** "24h" is the newest day of data, not the last 24 hours: Search Console reports whole days and runs about two days behind. */
 export const periodLabel = (d: number) => (d === 1 ? '24h' : d === 480 ? '16m' : d === 180 ? '6m' : d === 90 ? '3m' : `${d}d`);

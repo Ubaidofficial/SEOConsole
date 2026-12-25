@@ -5,7 +5,7 @@ import { ensureDemoAccounts } from '../src/lib/server/accounts';
 import { syncSite } from '../src/lib/server/sync';
 import { DemoClient } from '../src/lib/server/demo';
 import { getSite } from '../src/lib/server/clients';
-import { MAX_DAYS, MENU_PERIODS, PERIODS, QUICK_PERIODS, daysSince, isIsoDay, periodLabel, shiftDay } from '../src/lib/periods';
+import { DEFAULT_DAYS, MAX_DAYS, MENU_PERIODS, PERIODS, QUICK_PERIODS, daysSince, isIsoDay, periodLabel, shiftDay } from '../src/lib/periods';
 import { daysParam } from '../src/lib/server/params';
 import { makePeriod } from '../src/lib/server/dates';
 import { newestDataDay, periodFor, siteEnd, topQueries } from '../src/lib/server/queries';
@@ -40,15 +40,17 @@ describe('the period list', () => {
 });
 
 describe('the days the address asks for', () => {
-	it('takes any whole number from 1 to the maximum, and falls back to 28 for anything else', () => {
+	it('takes any whole number from 1 to the maximum, and falls back to the 7-day default for anything else', () => {
 		for (const n of [1, 3, 7, 28, 39, 90, 480, MAX_DAYS]) expect(daysParam(url(`days=${n}`)), String(n)).toBe(n);
-		for (const bad of ['0', '-1', '1.5', 'abc', '', String(MAX_DAYS + 1), '1e3x']) expect(daysParam(url(`days=${bad}`)), bad).toBe(28);
-		expect(daysParam(url(''))).toBe(28);
+		for (const bad of ['0', '-1', '1.5', 'abc', '', String(MAX_DAYS + 1), '1e3x']) expect(daysParam(url(`days=${bad}`)), bad).toBe(7);
+		expect(daysParam(url(''))).toBe(7);
+		expect(DEFAULT_DAYS).toBe(7);
+		expect(PERIODS).toContain(DEFAULT_DAYS); // GA4 sources, landing pages and AI visits exist for it
 	});
 	it('a start date becomes days against the newest data, and beats ?days=; without the newest day, or when it is not usable, it is ignored', () => {
 		expect(daysParam(url('from=2026-10-16'), '2026-11-12')).toBe(28);
 		expect(daysParam(url('from=2026-11-12&days=7'), '2026-11-12')).toBe(1);
-		expect(daysParam(url('from=2026-10-16'))).toBe(28); // no newest day given: the plain default
+		expect(daysParam(url('from=2026-10-16'))).toBe(7); // no newest day given: the plain default
 		expect(daysParam(url('from=2026-10-16&days=7'))).toBe(7);
 		expect(daysParam(url('from=2026-11-20&days=7'), '2026-11-12')).toBe(7); // after the newest data
 		expect(daysParam(url('from=garbage&days=3'), '2026-11-12')).toBe(3);
