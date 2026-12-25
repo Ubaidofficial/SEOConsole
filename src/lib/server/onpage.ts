@@ -10,6 +10,7 @@ import { getSite } from './clients';
 import { periodFor, topPages } from './queries';
 import { checkPage, onPageScore, parseOnPage, type PageCheck } from '../onpage';
 import { demoPageFetch } from './demo-channels';
+import { logOnPageChange } from './autolog';
 
 const MAX_BYTES = 1_500_000;
 const MAX_HOPS = 4;
@@ -218,6 +219,7 @@ export async function checkUrls(siteId: number, urls: string[], o: { fetchImpl?:
 	const fetchImpl = o.fetchImpl ?? (isDemo ? demoPageFetch(site.site_url) : guardedFetch);
 	const queue = [...new Set(urls)].slice(0, o.max ?? 25);
 	const put = db().prepare('INSERT OR REPLACE INTO onpage_checks (site_id, url, checked_at, payload) VALUES (?,?,?,?)');
+	const getPrev = db().prepare('SELECT payload FROM onpage_checks WHERE site_id = ? AND url = ?');
 	let ok = 0;
 	let failed = 0;
 	const worker = async () => {
@@ -238,7 +240,14 @@ export async function checkUrls(siteId: number, urls: string[], o: { fetchImpl?:
 					payload = { status: f.status, finalUrl: f.finalUrl, error: 'The page could not be read.', score: null };
 				}
 			}
+			const prev = getPrev.get(siteId, u) as { payload: string } | undefined;
 			put.run(siteId, u, Date.now(), JSON.stringify(payload));
+			// a title, description, canonical or robots tag that changed since the last check goes in the change log
+			try {
+				if (prev && payload.parsed) logOnPageChange(siteId, u, (JSON.parse(prev.payload) as StoredCheck).parsed, payload.parsed);
+			} catch {
+				/* the change log is a bonus; the check itself is saved */
+			}
 		}
 	};
 	await Promise.all([worker(), worker(), worker(), worker()]);

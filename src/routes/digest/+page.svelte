@@ -7,7 +7,7 @@
 	import Verdict from '$lib/components/Verdict.svelte';
 	import Delta from '$lib/components/Delta.svelte';
 	import CountUp from '$lib/components/CountUp.svelte';
-	import { Bell, Calendar, ChevronRight, History, LayoutList, ListChecks, Megaphone, RefreshCw, Send, Sparkles, TriangleAlert } from '@lucide/svelte';
+	import { Bell, Calendar, CalendarCheck, ChevronRight, History, LayoutList, ListChecks, Megaphone, RefreshCw, Send, Sparkles, TriangleAlert } from '@lucide/svelte';
 	import ScoreRing from '$lib/components/viz/ScoreRing.svelte';
 	import SegBar from '$lib/components/viz/SegBar.svelte';
 	import ShowMore from '$lib/components/ShowMore.svelte';
@@ -134,6 +134,31 @@
 					</tbody></table></div>
 				{/snippet}
 			</ShowMore>
+		</div>
+	{/if}
+
+	{#if d.week && (d.week.alerts.count || d.week.outcomes.items.length || d.week.briefs.length)}
+		{@const w = d.week}
+		<h2 id="extras-h" class="mb-1 flex items-center gap-2 font-medium"><span class="ibadge ibadge-sm tone-violet" aria-hidden="true"><CalendarCheck class="size-3.5" /></span>Alerts, results and the agent</h2>
+		<div class="mb-5 grid gap-3 md:grid-cols-3">
+			{#if w.alerts.count}
+				<a href="/alerts" class="card p-3 text-sm transition-colors hover:bg-accent/30">
+					<div class="mb-1 font-medium">{w.alerts.count} alert{w.alerts.count === 1 ? '' : 's'} opened</div>
+					<ul class="space-y-0.5 text-xs text-muted-foreground">{#each w.alerts.items.slice(0, 3) as a}<li class="truncate"><span class="pii">{a.site}</span>: {a.title}</li>{/each}</ul>
+				</a>
+			{/if}
+			{#if w.outcomes.items.length}
+				<div class="card p-3 text-sm">
+					<div class="mb-1 font-medium">Did it work? <span class="tnum font-normal text-muted-foreground">{w.outcomes.improved} improved · {w.outcomes.worse} worse · {w.outcomes.noClearChange} no clear change</span></div>
+					<ul class="space-y-0.5 text-xs text-muted-foreground">{#each w.outcomes.items as o}<li class="truncate"><span class="pii">{o.site}</span>: {o.title} · <span class={o.verdict === 'improved' ? 'text-good' : o.verdict === 'worse' ? 'text-bad' : ''}>{o.verdict.replace(/-/g, ' ')}</span>{o.auto ? ' (fixed without Done)' : ''}</li>{/each}</ul>
+				</div>
+			{/if}
+			{#if w.briefs.length}
+				<a href="/agent" class="card p-3 text-sm transition-colors hover:bg-accent/30">
+					<div class="mb-1 font-medium">The agent's notes</div>
+					<ul class="space-y-1 text-xs text-muted-foreground">{#each w.briefs.slice(0, 2) as b}<li class="line-clamp-2"><span class="pii font-medium text-foreground">{b.site}</span>: {b.excerpt}</li>{/each}</ul>
+				</a>
+			{/if}
 		</div>
 	{/if}
 

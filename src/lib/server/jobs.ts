@@ -24,7 +24,7 @@ import { getSite } from './clients';
 import { importGoogleUpdates, lastUpdatesCheck } from './gupdates';
 import { syncSitemapUrls } from './sitemapcov';
 import { logSitemapChanges } from './autolog';
-import { autoSubmit, getKey as indexNowKey, hostStatuses, verifyHost } from './indexnow';
+import { autoSubmit, getKey as indexNowKey, hostStatuses, verifyHosts } from './indexnow';
 import { linkHealthFor, verifyLinkTargets } from './linkhealth';
 import { retryPendingVerifications, verificationRetryDue } from './siteverify';
 import { crawlLinks, RECRAWL_MS } from './internallinks';
@@ -337,11 +337,12 @@ export function schedulerTick() {
 				const urls = weeklyOnPagePages(s.id);
 				if (urls.length) enqueue(`onpage-weekly:${s.id}`, () => checkUrls(s.id, urls));
 			}
-			// IndexNow key files not found yet are looked for again once a day: a key uploaded later starts working by itself.
+			// IndexNow key files not found yet are looked for again once a day: a key uploaded later starts working by itself, and the
+			// first verified host switches automatic submission on (unless someone chose on or off).
 			if (indexNowKey(s.id) && kvOlderThan(`indexnow_verify:${s.id}`, 20 * 3600_000))
 				enqueue(`indexnow-verify:${s.id}`, async () => {
 					const site = getSite(s.id);
-					if (site) for (const h of hostStatuses(site).filter((x) => !x.ok)) await verifyHost(site, h.host);
+					if (site) await verifyHosts(site, hostStatuses(site).filter((x) => !x.ok).map((x) => x.host));
 				});
 		}
 	}

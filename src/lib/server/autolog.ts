@@ -3,7 +3,8 @@ import { pacificToday } from './dates';
 
 /**
  * Change-log entries the app writes itself, from changes it already detects: a robots.txt change, a new Tag Manager version
- * going live, and pages appearing in or leaving the sitemaps. They are ordinary entries (kind "detected"), so they show on the
+ * going live, pages appearing in or leaving the sitemaps, and a page's title, meta description, canonical or robots tag changing
+ * between two on-page checks. They are ordinary entries (kind "detected"), so they show on the
  * chart and can be turned into a test or deleted. Each detected event has a key that is remembered even after its entry is
  * deleted, so a deleted entry never comes back. A site can switch this off (sites.changelog_auto).
  */
@@ -90,4 +91,41 @@ export function logSitemapChanges(siteId: number, c: { added: string[]; removed:
 		out.push(logDetected(siteId, { key: `sitemap-removed:${today}`, date: today, title: `${c.removed.length} pages left the sitemaps${folder ? ` under ${new URL(folder).pathname}` : ''}`, note: `For example: ${list(c.removed, 3)}`, pagePrefix: folder }));
 	}
 	return out;
+}
+
+/** The page tags compared between two on-page checks, with how the change log names them. */
+const PAGE_FIELDS = [
+	['title', 'title'],
+	['description', 'meta description'],
+	['canonical', 'canonical'],
+	['robots', 'robots tag']
+] as const;
+type PageTags = Partial<Record<(typeof PAGE_FIELDS)[number][0], string | null>>;
+const norm = (v: string | null | undefined) => (v ?? '').replace(/\s+/g, ' ').trim();
+const shown = (v: string | null | undefined) => (norm(v) ? `"${norm(v).slice(0, 160)}"` : '(none)');
+
+/**
+ * A page's title, meta description, canonical or robots tag changed since its previous on-page check: one entry per page a day,
+ * limited to that page, so the change log shows when a title edit went live and the before/after can be read for that page.
+ * Nothing is logged when either check could not read the page.
+ */
+export function logOnPageChange(siteId: number, url: string, before: PageTags | null | undefined, after: PageTags | null | undefined, today = pacificToday()) {
+	if (!before || !after) return null;
+	const changed = PAGE_FIELDS.filter(([k]) => norm(before[k]) !== norm(after[k]));
+	if (!changed.length) return null;
+	let path = url;
+	try {
+		path = new URL(url).pathname || '/';
+	} catch {
+		/* keep the url */
+	}
+	const names = changed.map(([, n]) => n);
+	const what = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+	return logDetected(siteId, {
+		key: `onpage:${url}:${today}`,
+		date: today,
+		title: `${what[0].toUpperCase()}${what.slice(1)} changed on ${path}`.slice(0, 200),
+		note: changed.map(([k, n]) => `${n}: ${shown(before[k])} → ${shown(after[k])}`).join('\n'),
+		pagePrefix: url
+	});
 }

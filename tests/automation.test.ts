@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db, openDb } from '../src/lib/server/db';
 import { ensureDemoAccounts, syncAccountSites } from '../src/lib/server/accounts';
 import { OWNER, accessRefusal } from '../src/lib/server/roles';
-import { SWITCHES, applyDefaultsToNewSite, applyToAll, counts, getDefaults, setDefault } from '../src/lib/server/automation';
+import { RECOMMENDED, SWITCHES, applyDefaultsToNewSite, applyRecommended, applyToAll, counts, getDefaults, setDefault } from '../src/lib/server/automation';
 import { actions, load } from '../src/routes/connect/+page.server';
 
 /**
@@ -15,7 +15,7 @@ const form = (o: Record<string, string>) => {
 	for (const [k, v] of Object.entries(o)) f.set(k, v);
 	return { request: new Request('http://localhost/connect', { method: 'POST', body: f }) } as never;
 };
-const call = (name: 'automationDefault' | 'automationApply', o: Record<string, string>) => (actions[name] as (e: never) => Promise<Record<string, unknown>>)(form(o));
+const call = (name: 'automationDefault' | 'automationApply' | 'automationRecommended', o: Record<string, string>) => (actions[name] as (e: never) => Promise<Record<string, unknown>>)(form(o));
 
 beforeEach(() => {
 	process.env.SCHEDULER = '0';
@@ -33,8 +33,8 @@ beforeEach(() => {
 });
 
 describe('automation switches', () => {
-	it('start with everything off, and counting only the sites the dashboard shows', () => {
-		expect(getDefaults()).toEqual({ indexMonitor: false, requestAuto: false, sitemapAuto: false, bingAuto: false });
+	it('start off on existing sites, new sites get only the indexing monitor, and counting only the sites the dashboard shows', () => {
+		expect(getDefaults()).toEqual({ indexMonitor: true, requestAuto: false, sitemapAuto: false, bingAuto: false });
 		expect(counts()).toEqual({ total: 2, on: { indexMonitor: 0, requestAuto: 0, sitemapAuto: 0, bingAuto: 0 } });
 	});
 
@@ -79,10 +79,17 @@ describe('what a new site starts with', () => {
 		expect([col(9, 'index_monitor'), col(9, 'sitemap_auto'), col(9, 'request_auto')]).toEqual([1, 1, 0]);
 	});
 
-	it('with nothing chosen a new site starts with everything off', () => {
+	it('with nothing chosen a new site starts with only the indexing monitor on', () => {
 		db().prepare("INSERT INTO sites (id, account_id, site_url, permission, created_at) VALUES (9, 1, 'https://new.example/', 'siteOwner', 1)").run();
 		applyDefaultsToNewSite(9);
-		expect([col(9, 'index_monitor'), col(9, 'sitemap_auto'), col(9, 'request_auto')]).toEqual([0, 0, 0]);
+		expect([col(9, 'index_monitor'), col(9, 'sitemap_auto'), col(9, 'request_auto')]).toEqual([1, 0, 0]);
+	});
+
+	it('switching the monitor off for new sites is remembered over the built-in default', () => {
+		setDefault('indexMonitor', false);
+		db().prepare("INSERT INTO sites (id, account_id, site_url, permission, created_at) VALUES (9, 1, 'https://new.example/', 'siteOwner', 1)").run();
+		applyDefaultsToNewSite(9);
+		expect(col(9, 'index_monitor')).toBe(0);
 	});
 
 	it('is applied when a sync discovers a property, never to one that was already known', async () => {
@@ -107,7 +114,7 @@ describe('the Connect page actions', () => {
 		const data = (await (load as unknown as (e: never) => Promise<{ automation: { total: number; switches: { key: string; on: number; newSites: boolean; available: boolean }[] } }>)({ url: new URL('http://localhost/connect') } as never)).automation;
 		expect(data.total).toBe(2);
 		expect(data.switches.map((s) => s.key)).toEqual(SWITCHES.map((s) => s.key));
-		expect(data.switches.find((s) => s.key === 'indexMonitor')).toMatchObject({ on: 2, newSites: false, available: true });
+		expect(data.switches.find((s) => s.key === 'indexMonitor')).toMatchObject({ on: 2, newSites: true, available: true });
 		expect(data.switches.find((s) => s.key === 'requestAuto')).toMatchObject({ on: 0, newSites: true });
 	});
 
@@ -144,5 +151,28 @@ describe('the Connect page actions', () => {
 		expect(accessRefusal(u('viewer'), 'POST', url)).toMatchObject({ kind: 'role' });
 		expect(accessRefusal(u('admin'), 'POST', url)).toBeNull();
 		expect(accessRefusal(OWNER, 'POST', new URL('http://localhost/connect?/automationDefault'))).toBeNull();
+	});
+});
+
+describe('the recommended preset', () => {
+	it('is the indexing monitor and sitemap resubmission', () => {
+		expect(RECOMMENDED).toEqual(['indexMonitor', 'sitemapAuto']);
+	});
+
+	it('turns both on for every eligible site and for new sites, and leaves the rest alone', async () => {
+		const r = await call('automationRecommended', {});
+		expect(r.ok).toMatch(/Indexing monitor: on for 2 more sites; Resubmit sitemaps.*: on for 2 more sites/);
+		expect([1, 2].map((i) => [col(i, 'index_monitor'), col(i, 'sitemap_auto'), col(i, 'request_auto')])).toEqual([[1, 1, 0], [1, 1, 0]]);
+		expect(col(3, 'index_monitor')).toBe(0); // hidden
+		expect(getDefaults()).toMatchObject({ indexMonitor: true, sitemapAuto: true, requestAuto: false, bingAuto: false });
+		expect(applyRecommended().changed).toEqual({ indexMonitor: 0, sitemapAuto: 0 });
+	});
+
+	it('skips the sitemap switch in READ_ONLY mode and says so', async () => {
+		process.env.READ_ONLY = '1';
+		const r = await call('automationRecommended', {});
+		expect(r.ok).toMatch(/Skipped \(READ_ONLY is on\): Resubmit sitemaps/);
+		expect(col(1, 'sitemap_auto')).toBe(0);
+		expect(col(1, 'index_monitor')).toBe(1);
 	});
 });

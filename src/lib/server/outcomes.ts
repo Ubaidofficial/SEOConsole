@@ -77,8 +77,8 @@ export function typeOfKey(key: string): string {
 }
 
 /** Called when a finding is marked done: store its baseline. Marking it done again the same data day changes nothing. */
-export function recordDone(site: Pick<SiteRow, 'id' | 'synced_through'>, key: string, item: (Pick<ActionItem, 'type' | 'title' | 'impact'> & { confidence: ActionItem['confidence'] | null }) | undefined, now = Date.now(), inQueue = true) {
-	const day0 = siteEnd(site);
+export function recordDone(site: Pick<SiteRow, 'id' | 'synced_through'>, key: string, item: (Pick<ActionItem, 'type' | 'title' | 'impact'> & { confidence: ActionItem['confidence'] | null }) | undefined, now = Date.now(), inQueue = true, o: { day0?: string | null; auto?: boolean } = {}) {
+	const day0 = o.day0 || siteEnd(site);
 	const scope = scopeOfKey(key);
 	const start = addDays(day0, -(OUTCOME_DAYS - 1));
 	const s = scopeClicks(site.id, scope, start, day0);
@@ -86,10 +86,48 @@ export function recordDone(site: Pick<SiteRow, 'id' | 'synced_through'>, key: st
 	const type = item?.type ?? typeOfKey(key);
 	db()
 		.prepare(
-			`INSERT OR IGNORE INTO action_outcomes (site_id, key, type, title, impact, confidence, scope_kind, scope_value, done_at, day0, before_clicks, site_before, in_queue)
-			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+			`INSERT OR IGNORE INTO action_outcomes (site_id, key, type, title, impact, confidence, scope_kind, scope_value, done_at, day0, before_clicks, site_before, in_queue, auto)
+			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 		)
-		.run(site.id, key, type, (item?.title ?? key).slice(0, 300), item?.impact ?? null, item?.confidence ?? null, scope.kind, scope.value, now, day0, s.clicks, all.clicks, inQueue ? 1 : 0);
+		.run(site.id, key, type, (item?.title ?? key).slice(0, 300), item?.impact ?? null, item?.confidence ?? null, scope.kind, scope.value, now, day0, s.clicks, all.clicks, inQueue ? 1 : 0, o.auto ? 1 : 0);
+}
+
+/**
+ * Finding types where "no longer on the list" means someone fixed it: a broken link, a robots.txt or sitemap problem, a missing
+ * tag. Ranking findings (striking distance, decay, CTR gaps...) are left out on purpose: they also vanish when positions drift.
+ */
+export const FIXABLE_TYPES = new Set(['broken-links', 'onpage', 'blocked', 'robots', 'sitemap', 'submitted', 'dead', 'lastmod', 'tracking', 'internal-link', 'audit']);
+/** A fixable finding gone from the list this long, and never marked Done, is recorded as resolved without Done. */
+export const GONE_DAYS = 3;
+const DAY = 86_400_000;
+
+/**
+ * Notice fixable findings that left a site's list without anyone pressing Done, and record each one's outcome as if it had been
+ * marked done on the last day it was seen (marked `auto`), so "did it work" and the learned order also count those fixes.
+ * `items`: the site's whole list now; `marked`: keys a person marked done or snoozed. A finding seen only once is ignored as noise.
+ */
+export function trackResolved(site: Pick<SiteRow, 'id' | 'synced_through'>, items: Pick<ActionItem, 'key' | 'type' | 'title' | 'impact' | 'confidence'>[], marked: Set<string>, now = Date.now()): number {
+	const d = db();
+	const day = siteEnd(site);
+	const up = d.prepare(
+		`INSERT INTO finding_seen (site_id, key, type, title, impact, confidence, first_seen, last_seen, last_day) VALUES (?,?,?,?,?,?,?,?,?)
+		 ON CONFLICT(site_id, key) DO UPDATE SET title = excluded.title, impact = excluded.impact, confidence = excluded.confidence, last_seen = excluded.last_seen, last_day = excluded.last_day`
+	);
+	let n = 0;
+	d.transaction(() => {
+		for (const a of items) if (FIXABLE_TYPES.has(a.type)) up.run(site.id, a.key, a.type, a.title.slice(0, 300), a.impact ?? null, a.confidence ?? null, now, now, day);
+		const gone = d.prepare('SELECT * FROM finding_seen WHERE site_id = ? AND last_seen < ?').all(site.id, now - GONE_DAYS * DAY) as {
+			key: string; type: string; title: string; impact: number | null; confidence: ActionItem['confidence'] | null; first_seen: number; last_seen: number; last_day: string | null;
+		}[];
+		const del = d.prepare('DELETE FROM finding_seen WHERE site_id = ? AND key = ?');
+		for (const g of gone) {
+			del.run(site.id, g.key);
+			if (marked.has(g.key) || g.last_seen - g.first_seen < DAY) continue;
+			recordDone(site, g.key, { type: g.type as ActionItem['type'], title: g.title, impact: g.impact, confidence: g.confidence }, g.last_seen, true, { day0: g.last_day, auto: true });
+			n++;
+		}
+	})();
+	return n;
 }
 
 /** Back in the queue before it was measured: forget the pending measurement. */
@@ -121,6 +159,8 @@ export function evaluateOutcomes(site: Pick<SiteRow, 'id' | 'synced_through'>, d
 export interface OutcomeRow {
 	siteId: number; key: string; type: string; title: string; scope: ScopeKind; target: string | null; doneOn: string; measuredThrough: string;
 	clicksBefore: number; clicksAfter: number | null; expectedAfter: number | null; liftVsRestOfSite: number | null; verdict: Verdict | 'pending'; stillDetected: boolean | null; estimatedClicksPer28Days: number | null;
+	/** person: marked Done; auto: a fixable finding that left the list without Done */
+	resolvedBy: 'person' | 'auto';
 }
 
 export function listOutcomes(siteIds: number[], limit = 50): OutcomeRow[] {
@@ -143,7 +183,8 @@ export function listOutcomes(siteIds: number[], limit = 50): OutcomeRow[] {
 		liftVsRestOfSite: r.lift == null ? null : Math.round((r.lift as number) * 1000) / 1000,
 		verdict: ((r.verdict as Verdict | null) ?? 'pending') as OutcomeRow['verdict'],
 		stillDetected: r.still_detected == null ? null : !!r.still_detected,
-		estimatedClicksPer28Days: r.impact == null ? null : Math.round(r.impact as number)
+		estimatedClicksPer28Days: r.impact == null ? null : Math.round(r.impact as number),
+		resolvedBy: r.auto ? 'auto' : 'person'
 	}));
 }
 

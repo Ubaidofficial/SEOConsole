@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, openDb } from '../src/lib/server/db';
-import { commonFolder, logDetected, logGtmVersion, logRobotsChange, logSitemapChanges } from '../src/lib/server/autolog';
+import { commonFolder, logDetected, logGtmVersion, logOnPageChange, logRobotsChange, logSitemapChanges } from '../src/lib/server/autolog';
 import { syncGtm } from '../src/lib/server/channels';
 import { setLink } from '../src/lib/server/links';
 import type { GtmSource } from '../src/lib/server/gtm';
@@ -73,5 +73,29 @@ describe('detected change-log entries', () => {
 		await syncGtm(1, src);
 		await syncGtm(1, src);
 		expect(entries().map((e) => e.title)).toEqual(['Tag Manager: version 6 "v6" went live in GTM-A']);
+	});
+});
+
+describe('page tags changing between two on-page checks', () => {
+	const entries = () => db().prepare("SELECT title, note, page_prefix FROM annotations WHERE site_id = 1 AND kind = 'detected' ORDER BY id").all() as { title: string; note: string; page_prefix: string }[];
+	const url = 'https://x.example/blog/post';
+
+	it('logs a changed title and description once a day, limited to that page', () => {
+		const before = { title: 'Old title', description: 'Old  description', canonical: null, robots: null };
+		const after = { title: 'New title', description: 'Old description', canonical: null, robots: null }; // whitespace only: not a change
+		expect(logOnPageChange(1, url, before, after, '2026-12-20')).toBeTypeOf('number');
+		expect(entries()).toEqual([{ title: 'Title changed on /blog/post', note: 'title: "Old title" → "New title"', page_prefix: url }]);
+		expect(logOnPageChange(1, url, before, { ...after, robots: 'noindex' }, '2026-12-20')).toBeNull(); // one a page a day
+		expect(logOnPageChange(1, url, after, { ...after, description: 'Fresh', robots: 'noindex' }, '2026-12-21')).toBeTypeOf('number');
+		expect(entries()[1]).toMatchObject({ title: 'Meta description and robots tag changed on /blog/post' });
+		expect(entries()[1].note).toContain('robots tag: (none) → "noindex"');
+	});
+
+	it('logs nothing when nothing changed or a check could not read the page', () => {
+		const t = { title: 'Same', description: null, canonical: 'https://x.example/blog/post', robots: null };
+		expect(logOnPageChange(1, url, t, { ...t }, '2026-12-20')).toBeNull();
+		expect(logOnPageChange(1, url, undefined, t, '2026-12-20')).toBeNull();
+		expect(logOnPageChange(1, url, t, null, '2026-12-20')).toBeNull();
+		expect(entries()).toEqual([]);
 	});
 });

@@ -154,7 +154,21 @@
 	const shownMarkers = $derived(showNotes ? markers : []);
 	const updatesIn = $derived(updates.filter((u) => idx(u.date) >= 0).length);
 	const span = (d: Point[]) => (d.length ? `${fmtDay(d[0].date)} – ${fmtDay(d[d.length - 1].date)}` : '');
-	const ticksX = $derived(data.length ? [...new Set([0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => Math.round(t * (data.length - 1))))] : []);
+	/**
+	 * Date labels at an even whole-day step: every day up to 8 days, else about six labels. Rounding fractions of the length (as
+	 * before) skipped a day in a 7-day chart (0, 1, 2, 4, 5, 6). The last day is always labelled.
+	 */
+	const ticksX = $derived.by(() => {
+		const n = data.length;
+		if (!n) return [];
+		if (n <= 8) return [...Array(n).keys()];
+		const step = Math.ceil((n - 1) / 5);
+		const out: number[] = [];
+		for (let i = 0; i < n; i += step) out.push(i);
+		if (n - 1 - out[out.length - 1] >= step / 2) out.push(n - 1);
+		else out[out.length - 1] = n - 1;
+		return out;
+	});
 	const fmtDay = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 	const fmtLong1 = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 	/** A day, or a bucket's first and last day. */

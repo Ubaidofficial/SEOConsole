@@ -54,7 +54,7 @@ import { GA4_READ_TOOLS } from './mcp-ga4';
 import { buildDigest, digestSites } from './digest';
 import { decayReport } from './decay';
 import { quickWins } from './quickwins';
-import { createKey as createIndexNowKey, getKey as getIndexNowKey, hostStatuses, indexNowStatus, setAuto as setIndexNowAuto, verifyHost } from './indexnow';
+import { createKey as createIndexNowKey, getKey as getIndexNowKey, hostStatuses, indexNowStatus, setAuto as setIndexNowAuto, verifyHosts as verifyIndexNowHosts } from './indexnow';
 import { checkFeed, CHANNELS, CHANNEL_LABEL, MAX_DRIP_DAYS, MAX_SUBMIT_URLS, RECHECK_DAYS, SubmitRefused, clearQueue, deleteSitemapFrom, presetUrls, queueStatus, quotaOverview, refreshBingQuota, resubmitSitemaps, submissionStatus, submitForIndexing, submitSitemapTo, submitSitemapsToBing, bingSitemapNote, type Channel, type Preset } from './submission';
 import { diagnoseSitemap } from './sitemapcov';
 import { enqueueIndexMonitor } from './jobs';
@@ -1165,12 +1165,9 @@ const TOOLS: Tool[] = [
 				}
 				case 'verify': {
 					if (!getIndexNowKey(site.id)) throw new Error('Create a key first (action "create_key").');
-					const out: { host: string; verified: boolean; message: string }[] = [];
-					for (const h of hostStatuses(site)) {
-						const r = await verifyHost(site, h.host);
-						out.push({ host: h.host, verified: r.ok, message: r.message ?? '' });
-					}
-					return { hosts: out, verifiedCount: out.filter((x) => x.verified).length };
+					const { results, autoTurnedOn } = await verifyIndexNowHosts(site, hostStatuses(site).map((h) => h.host));
+					const out = results.map((r) => ({ host: r.host, verified: r.ok, message: r.message ?? '' }));
+					return { hosts: out, verifiedCount: out.filter((x) => x.verified).length, ...(autoTurnedOn ? { automaticSubmission: true, note: 'First verified host: automatic submission was switched on (action "auto_off" to stop it).' } : {}) };
 				}
 				case 'auto_on':
 				case 'auto_off':

@@ -984,6 +984,18 @@ CREATE TABLE IF NOT EXISTS action_outcomes (          -- a finding marked done, 
 	UNIQUE (site_id, key, day0)
 );
 CREATE INDEX IF NOT EXISTS action_outcomes_pending ON action_outcomes(site_id, verdict);
+CREATE TABLE IF NOT EXISTS finding_seen (             -- when each fixable finding was last on a site's list, to notice one fixed without Done (outcomes.ts)
+	site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+	key TEXT NOT NULL,
+	type TEXT NOT NULL,
+	title TEXT NOT NULL,
+	impact REAL,
+	confidence TEXT,
+	first_seen INTEGER NOT NULL,
+	last_seen INTEGER NOT NULL,
+	last_day TEXT,                      -- the site's newest data day when it was last seen: the baseline's day0
+	PRIMARY KEY (site_id, key)
+);
 
 CREATE TABLE IF NOT EXISTS api_contracts (            -- the shape of each live API answer the app relies on (src/lib/server/contracts.ts)
 	probe TEXT PRIMARY KEY,             -- e.g. gsc.sites, ga4.runReport
@@ -1137,6 +1149,7 @@ function migrate(db: Database.Database) {
 	if (!cols('sites').includes('gsc_sitemaps_at')) db.exec('ALTER TABLE sites ADD COLUMN gsc_sitemaps_at INTEGER');
 	// Whether a done finding was on the 28-day Actions queue when it was marked: only then can "no longer detected" be judged.
 	if (!cols('action_outcomes').includes('in_queue')) db.exec('ALTER TABLE action_outcomes ADD COLUMN in_queue INTEGER NOT NULL DEFAULT 1');
+	if (!cols('action_outcomes').includes('auto')) db.exec('ALTER TABLE action_outcomes ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
 	// v1: earlier versions could mark a property "fully backfilled" after one empty stretch, or never start walking
 	// back at all. Re-open every backfill; it resumes from the stored cursor, so nothing already stored is re-downloaded.
 	const version = db.pragma('user_version', { simple: true }) as number;

@@ -262,15 +262,21 @@ export async function runAgent(siteId: number, o: { trigger?: 'schedule' | 'manu
 	}
 }
 
-/** Sites due a scheduled run: on, past the hour, not run today, in id order, within the daily budget. */
+/**
+ * Sites due a scheduled run: on, past the hour, not run today, within the daily budget. The site that waited longest goes
+ * first (never run before all others, then oldest last run, then id), so with more sites than the budget covers every site
+ * still gets its turn instead of the same first few every day.
+ */
 export function dueSites(now = Date.now()): number[] {
 	if (!agentEnabled() || new Date(now).getUTCHours() < agentHourUtc()) return [];
 	const left = agentRunsPerDay() - runsToday(now);
 	if (left <= 0) return [];
 	const start = dayStart(now);
 	const ran = new Set((db().prepare('SELECT DISTINCT site_id FROM agent_runs WHERE started_at >= ? AND started_at < ?').all(start, start + 86_400_000) as { site_id: number }[]).map((r) => r.site_id));
+	const last = new Map((db().prepare('SELECT site_id, MAX(started_at) t FROM agent_runs GROUP BY site_id').all() as { site_id: number; t: number }[]).map((r) => [r.site_id, r.t]));
 	return allSites()
 		.filter((s) => s.synced_through && !['siteUnverifiedUser', 'none'].includes(s.permission) && !ran.has(s.id))
+		.sort((a, b) => (last.get(a.id) ?? 0) - (last.get(b.id) ?? 0) || a.id - b.id)
 		.map((s) => s.id)
 		.slice(0, left);
 }

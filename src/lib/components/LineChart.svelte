@@ -60,7 +60,18 @@
 		return idx.map((i, k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(s.hi![i]!).toFixed(1)}`).join('') + [...idx].reverse().map((i) => `L${x(i).toFixed(1)},${y(s.lo![i]!).toFixed(1)}`).join('') + 'Z';
 	};
 	const yTicks = $derived([0, 0.25, 0.5, 0.75, 1].map((t) => ({ v: range.lo + (range.hi - range.lo) * t, y: y(range.lo + (range.hi - range.lo) * t) })));
-	const xTicks = $derived(xs.length ? [...new Set([0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(t * (xs.length - 1))))] : []);
+	/** Labels at an even whole-step spacing (about five), always including the last point; rounding fractions spaced them unevenly. */
+	const xTicks = $derived.by(() => {
+		const n = xs.length;
+		if (!n) return [];
+		if (n <= 5) return [...Array(n).keys()];
+		const step = Math.ceil((n - 1) / 4);
+		const out: number[] = [];
+		for (let i = 0; i < n; i += step) out.push(i);
+		if (n - 1 - out[out.length - 1] >= step / 2) out.push(n - 1);
+		else out[out.length - 1] = n - 1;
+		return out;
+	});
 	const fmtDay = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : d);
 	const marks = $derived(markers.map((m, k) => ({ ...m, i: xs.indexOf(m.x), row: k % 3 })).filter((m) => m.i >= 0));
 	function move(e: PointerEvent) {

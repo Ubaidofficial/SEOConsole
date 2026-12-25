@@ -166,7 +166,7 @@ const readTools: Tool[] = [
 					})),
 					{
 						key: 'detectedChanges', label: 'Detected changes in the change log',
-						what: 'Notes robots.txt changes, new live Tag Manager versions, and sitemap reads that add 3+ or drop 10+ pages in the change log by itself. A deleted entry does not come back.',
+						what: 'Notes robots.txt changes, new live Tag Manager versions, sitemap reads that add 3+ or drop 10+ pages, and a page\'s title, meta description, canonical or robots tag changing between on-page checks, in the change log by itself. A deleted entry does not come back.',
 						cost: 'None: it only writes to the change log in SEOConsole.',
 						canTurnOn: true, newSitesStartWithIt: true,
 						on: shown.filter((id) => changelog.get(id)).map(name),

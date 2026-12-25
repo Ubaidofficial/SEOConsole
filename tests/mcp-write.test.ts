@@ -409,7 +409,7 @@ describe('the four new ways to read', () => {
 	it('get_site_settings: set-up, sync state and linked sources in one place', async () => {
 		const s = (await call(reader, 'get_site_settings', { site: '1' })).data;
 		expect(s).toMatchObject({ id: 1, serverReadOnlyMode: false, data: { syncedThrough: expect.any(String), fullHistoryDownloaded: expect.any(Boolean) }, sources: { bing: { linked: true }, clarity: { linked: false } } });
-		expect(s.indexingMonitor).toEqual({ on: false, message: null });
+		expect(s.indexingMonitor).toEqual({ on: true, message: null }); // new sites start with the monitor on
 	});
 });
 

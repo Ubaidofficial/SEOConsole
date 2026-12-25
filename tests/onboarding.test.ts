@@ -84,10 +84,12 @@ describe('read from the stored data, and the guide\'s own actions', () => {
 		process.env.DIGEST_WEBHOOK_URL = 'https://hooks.example/x';
 		f = onboardingFacts();
 		expect(f).toMatchObject({ sitesSynced: 1, actionsHandled: 1, agentKeys: 1, digestWebhook: true, openActions: null });
-		expect(onboardingFor().steps.filter((s) => s.done).map((s) => s.id)).toEqual(['google', 'sync', 'actions', 'alerts', 'agent']);
+		// new sites start with the indexing monitor on, so that step is done from the first sync
+		expect(onboardingFor().steps.filter((s) => s.done).map((s) => s.id)).toEqual(['google', 'sync', 'actions', 'indexing', 'alerts', 'agent']);
 		delete process.env.DIGEST_WEBHOOK_URL;
 	});
 	it('turning the monitor on and confirming the brand guess from the guide; a brand someone set is never overwritten', async () => {
+		db().prepare('UPDATE sites SET index_monitor = 0 WHERE id = 1').run();
 		await post('onboardIndexing', { siteId: '1' });
 		expect(getSite(1)!.index_monitor).toBe(1);
 		await post('onboardBrand', { siteId: '1', terms: 'greenleaf' });

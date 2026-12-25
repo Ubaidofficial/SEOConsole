@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { openDb } from '../src/lib/server/db';
+import { db, openDb } from '../src/lib/server/db';
 import { ensureDemoAccounts } from '../src/lib/server/accounts';
 import { syncSite } from '../src/lib/server/sync';
 import { DemoClient } from '../src/lib/server/demo';
@@ -202,6 +202,27 @@ describe('the schedule', () => {
 		setAgentEnabled(true);
 		expect(dueSites(Date.UTC(2030, 0, 2, 2, 0))).toEqual([]); // before AGENT_HOUR_UTC
 		expect(dueSites(morning).length).toBeGreaterThan(0);
+		setAgentEnabled(false);
+	});
+
+	it('puts the site that waited longest first, so a small budget still reaches every site', () => {
+		const morning = Date.UTC(2032, 0, 5, 9, 0);
+		setAgentEnabled(true);
+		const d = db();
+		const extra = (d.prepare("SELECT id FROM sites WHERE id != 1 AND synced_through IS NULL AND permission NOT IN ('none','siteUnverifiedUser') ORDER BY id LIMIT 1").get() as { id: number }).id;
+		d.prepare("UPDATE sites SET synced_through = '2029-12-31' WHERE id = ?").run(extra);
+		const before = dueSites(morning);
+		expect(before.length).toBeGreaterThan(1);
+		// the first site ran yesterday, the second long ago: the second (and any never-run site) now comes before the first
+		const [a, b] = before;
+		const ins = d.prepare("INSERT INTO agent_runs (site_id, trigger, started_at, status) VALUES (?, 'schedule', ?, 'done')");
+		ins.run(a, morning - 86_400_000);
+		ins.run(b, morning - 30 * 86_400_000);
+		const after = dueSites(morning);
+		expect(after.indexOf(b)).toBeLessThan(after.indexOf(a));
+		expect(after[after.length - 1]).toBe(a);
+		d.prepare('DELETE FROM agent_runs WHERE started_at IN (?, ?)').run(morning - 86_400_000, morning - 30 * 86_400_000);
+		d.prepare('UPDATE sites SET synced_through = NULL WHERE id = ?').run(extra);
 		setAgentEnabled(false);
 	});
 });

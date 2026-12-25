@@ -4,7 +4,9 @@ import type { Actions, PageServerLoad } from './$types';
 import { getSite } from '$lib/server/clients';
 import { audit } from '$lib/server/db';
 import { pacificToday } from '$lib/server/dates';
-import { createKey, getKey, indexNowStatus, recentSitemapUrls, removedUrls, setAuto, submitUrls, verifyHost, hostStatuses, type SubmitResult } from '$lib/server/indexnow';
+import { createKey, getKey, indexNowStatus, recentSitemapUrls, removedUrls, setAuto, submitUrls, verifyHosts, hostStatuses, type SubmitResult } from '$lib/server/indexnow';
+
+const AUTO_ON = ' Automatic submission is now on: new and changed sitemap URLs are sent after each sitemap read (switch it off below if you prefer).';
 
 export const load: PageServerLoad = ({ params }) => {
 	const site = getSite(Number(params.id))!;
@@ -32,14 +34,15 @@ export const actions: Actions = {
 	verify: async ({ params, request }) => {
 		const site = getSite(Number(params.id))!;
 		const host = String((await request.formData()).get('host') ?? '');
-		const r = await verifyHost(site, host);
-		return r.ok ? { ok: `${host}: ${r.message}` } : fail(400, { error: `${host}: ${r.message}` });
+		const { results: [r], autoTurnedOn } = await verifyHosts(site, [host]);
+		return r.ok ? { ok: `${host}: ${r.message}${autoTurnedOn ? AUTO_ON : ''}` } : fail(400, { error: `${host}: ${r.message}` });
 	},
 	verifyAll: async ({ params }) => {
 		const site = getSite(Number(params.id))!;
-		let ok = 0, bad = 0;
-		for (const h of hostStatuses(site)) (await verifyHost(site, h.host)).ok ? ok++ : bad++;
-		return bad ? fail(400, { error: `${ok} host${ok === 1 ? '' : 's'} verified, ${bad} not: see the messages below.` }) : { ok: `${ok} host${ok === 1 ? '' : 's'} verified.` };
+		const { results, autoTurnedOn } = await verifyHosts(site, hostStatuses(site).map((h) => h.host));
+		const ok = results.filter((r) => r.ok).length, bad = results.length - ok;
+		const on = autoTurnedOn ? AUTO_ON : '';
+		return bad ? fail(400, { error: `${ok} host${ok === 1 ? '' : 's'} verified, ${bad} not: see the messages below.${on}` }) : { ok: `${ok} host${ok === 1 ? '' : 's'} verified.${on}` };
 	},
 	auto: async ({ params, request }) => {
 		const on = (await request.formData()).get('on') === '1';

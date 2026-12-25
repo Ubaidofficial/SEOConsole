@@ -12,7 +12,8 @@
 	import { fmtCompact, fmtInt, fmtSigned } from '$lib/format';
 	/**
 	 * Clicks by country on a world map (shaded by share, in five steps of one hue) beside a ranked list with flags and the change
-	 * against the period before. Countries are Search Console's lowercase three-letter codes.
+	 * against the period before. Countries are Search Console's lowercase three-letter codes. With fewer than MAP_MIN countries the
+	 * map is mostly blank, so only the list is shown, in two columns on wider screens.
 	 */
 	type Row = { country: string; clicks: number; impressions: number; prev: number | null };
 	let { rows, unit = 'clicks', limit = 8 }: { rows: Row[]; unit?: string; limit?: number } = $props();
@@ -32,9 +33,12 @@
 	const flag = (c: string) => flagOf(world?.c[c]?.a2 ?? '');
 	const top = $derived(rows.slice(0, limit));
 	const hovered = $derived(hover ? by.get(hover) : null);
+	const MAP_MIN = 6;
+	const withMap = $derived(rows.length >= MAP_MIN);
 </script>
 
-<div class="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+<div class="grid gap-5 {withMap ? 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]' : ''}">
+	{#if withMap}
 	<div class="relative min-w-0">
 		{#if world}
 			<svg viewBox="0 0 {world.w} {world.h}" class="block h-auto w-full overflow-hidden" role="img" aria-label="Map of {unit} by country; the list beside it has the numbers">
@@ -53,7 +57,8 @@
 			<div class="aspect-[1000/394] w-full animate-pulse rounded-lg bg-muted"></div>
 		{/if}
 	</div>
-	<ol class="min-w-0 space-y-2 text-sm">
+	{/if}
+	<ol class="min-w-0 text-sm {withMap ? 'space-y-2' : 'grid gap-x-8 gap-y-2 md:grid-cols-2'}">
 		{#each top as r, i (r.country)}
 			<li class="grid grid-cols-[1.25rem_minmax(0,1fr)_auto_auto] items-center gap-x-2" onpointerenter={() => (hover = r.country.toLowerCase())} onpointerleave={() => (hover = null)}>
 				<span class="tnum text-xs text-muted-foreground">{i + 1}</span>

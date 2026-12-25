@@ -6,7 +6,7 @@ import { DemoClient } from '../src/lib/server/demo';
 import { getSite } from '../src/lib/server/clients';
 import { addDays } from '../src/lib/server/dates';
 import { actionsFor, actionStates, setActionState } from '../src/lib/server/actions';
-import { evaluateOutcomes, judge, learnedWeights, listOutcomes, MIN_MEASURED, outcomeStats, recordDone, scopeClicks, scopeOfKey, type TypeStats } from '../src/lib/server/outcomes';
+import { evaluateOutcomes, judge, learnedWeights, listOutcomes, MIN_MEASURED, outcomeStats, recordDone, scopeClicks, scopeOfKey, trackResolved, GONE_DAYS, type TypeStats } from '../src/lib/server/outcomes';
 import { rankActions, type ActionItem } from '../src/lib/actions';
 
 beforeAll(async () => {
@@ -165,5 +165,36 @@ describe('stale "blocked" evidence', () => {
 		expect(isBlocked()).toBe(false);
 		expect(staleNoindexPages(1)).toContain(page);
 		db().prepare('DELETE FROM onpage_checks WHERE site_id = 1 AND url = ?').run(page);
+	});
+});
+
+describe('a finding fixed without pressing Done', () => {
+	const DAY = 86_400_000;
+	const item = (key: string, type: ActionItem['type']) => ({ key, type, title: `fix ${key}`, impact: 12, confidence: 'high' as const });
+	const outcome = (key: string) => db().prepare('SELECT auto, day0, in_queue FROM action_outcomes WHERE site_id = 1 AND key = ?').get(key) as { auto: number; day0: string; in_queue: number } | undefined;
+
+	it('is recorded once, as auto, after it has been gone a few days', () => {
+		const site = getSite(1)!;
+		const t0 = Date.UTC(2031, 5, 1);
+		const k = 'brokenlinks:auto-test';
+		trackResolved(site, [item(k, 'broken-links')], new Set(), t0);
+		trackResolved(site, [item(k, 'broken-links')], new Set(), t0 + 2 * DAY); // seen on two days
+		expect(trackResolved(site, [], new Set(), t0 + 3 * DAY)).toBe(0); // gone only a day: not yet
+		expect(outcome(k)).toBeUndefined();
+		expect(trackResolved(site, [], new Set(), t0 + (2 + GONE_DAYS) * DAY + 1)).toBe(1);
+		expect(outcome(k)).toMatchObject({ auto: 1, in_queue: 1, day0: site.synced_through });
+		expect(listOutcomes([1]).find((o) => o.key === k)?.resolvedBy).toBe('auto');
+		expect(trackResolved(site, [], new Set(), t0 + 30 * DAY)).toBe(0); // never twice
+	});
+
+	it('ignores ranking findings, ones a person marked, and ones seen only once', () => {
+		const site = getSite(1)!;
+		const t0 = Date.UTC(2032, 5, 1);
+		const rank = 'striking:auto-rank', marked = 'robots:auto-marked', once = 'sitemap:auto-once';
+		trackResolved(site, [item(rank, 'striking'), item(marked, 'robots'), item(once, 'sitemap')], new Set(), t0);
+		trackResolved(site, [item(rank, 'striking'), item(marked, 'robots')], new Set(), t0 + 2 * DAY);
+		expect(trackResolved(site, [], new Set([marked]), t0 + 20 * DAY)).toBe(0);
+		for (const k of [rank, marked, once]) expect(outcome(k)).toBeUndefined();
+		expect(db().prepare("SELECT COUNT(*) n FROM finding_seen WHERE site_id = 1 AND key LIKE '%:auto-%'").get()).toEqual({ n: 0 });
 	});
 });
