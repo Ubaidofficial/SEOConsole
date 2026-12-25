@@ -939,7 +939,7 @@ const TOOLS: Tool[] = [
 			}
 			const budget = inspectBudget();
 			if (inspectionsUsed(ctx.keyId) >= budget) throw new Error(`This key has used its ${budget} live URL inspections for today (UTC). Answers already stored are still available without refresh; ask again tomorrow.`);
-			const { outcomes } = await inspectUrls(site.id, list, a.refresh === true);
+			const { outcomes, stopped } = await inspectUrls(site.id, list, a.refresh === true);
 			addInspections(ctx.keyId, outcomes.filter((o) => !o.fromCache).length);
 			const how = new Map<string, InspectOutcome>(outcomes.map((o) => [o.url, o]));
 			const norm = (u?: string) => (u ? u.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase() : '');
@@ -948,7 +948,11 @@ const TOOLS: Tool[] = [
 				results: [...new Set(list)].map((url) => {
 					const s = storedInspection(site.id, url);
 					if (!s) return { url, error: 'No answer was stored.' };
-					const base = { url, checkedAt: new Date(s.at).toISOString(), fromCache: how.get(url)?.fromCache ?? true };
+					const o = how.get(url);
+					// A live check that failed keeps the last good answer: say it is the stored one, and why it was not refreshed.
+					const base = o?.failed
+						? { url, checkedAt: new Date(s.at).toISOString(), fromCache: true, liveCheckFailed: stopped ?? 'The live inspection failed; this is the answer stored on that date.' }
+						: { url, checkedAt: new Date(s.at).toISOString(), fromCache: o?.fromCache ?? true };
 					if (s.r.error) return { ...base, error: s.r.error };
 					const ix = s.r.indexStatusResult ?? {};
 					return {
