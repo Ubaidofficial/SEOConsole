@@ -8,7 +8,7 @@ import { comparability } from './insights';
 import { neverShownUrls } from './sitemapcov';
 import { inProperty } from '../property';
 import { flatten, saveInspection } from './inspect';
-import { indexState, type IndexState } from '../indexing';
+import { indexState, withoutFragment, type IndexState } from '../indexing';
 
 /** The nested API shape -> the flat one the diff works on. */
 export { flatten };
@@ -53,7 +53,12 @@ function monitorCandidates(site: SiteRow) {
 	const tierOf = new Map<string, number>();
 	// Google's URL Inspection refuses a URL outside the property with a 403 that reads like lost access; such a URL (a pinned one on
 	// another host variant, say) would end every run with "reconnect the account". It is never sent.
-	for (const [urls, t] of tiers) for (const u of urls) if (!tierOf.has(u) && inProperty(u, site.site_url)) tierOf.set(u, t);
+	// A jump link Search Console reports (page#section) is checked as its page: Google never indexes the anchor on its own.
+	for (const [urls, t] of tiers)
+		for (const raw of urls) {
+			const u = withoutFragment(raw);
+			if (!tierOf.has(u) && inProperty(u, site.site_url)) tierOf.set(u, t);
+		}
 	const seen = new Map((db().prepare('SELECT url, fetched_at, result FROM url_inspections WHERE site_id = ?').all(site.id) as { url: string; fetched_at: number; result: string }[]).map((r) => [r.url, r]));
 	return { tierOf, seen };
 }
@@ -149,6 +154,8 @@ export function indexSummary(siteId: number, now = Date.now()) {
 	const reasons = new Map<string, number>();
 	let newest = 0;
 	for (const r of rows) {
+		// a page#section checked before jump links were folded into their page: Google calls every one of them unknown
+		if (withoutFragment(r.url) !== r.url) continue;
 		const f = flatten(JSON.parse(r.result));
 		const s = indexState(f);
 		counts[s]++;
@@ -160,7 +167,7 @@ export function indexSummary(siteId: number, now = Date.now()) {
 		}
 	}
 	return {
-		checked: rows.length,
+		checked: rows.filter((r) => withoutFragment(r.url) === r.url).length,
 		counts,
 		indexedShare: counts.indexed + counts.not_indexed ? counts.indexed / (counts.indexed + counts.not_indexed) : null,
 		lastCheck: newest || null,
