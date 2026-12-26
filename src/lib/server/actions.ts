@@ -32,7 +32,7 @@ import { auditFindings, storedAudit } from './openseolink';
 import { linkHealthFor } from './linkhealth';
 import { bingLinksFor } from './binglinks';
 import { publishingFor } from './publishing';
-import { evaluateOutcomes, forgetPending, learnedWeights, recordDone, typeOfKey } from './outcomes';
+import { evaluateOutcomes, forgetPending, learnedWeights, recordDone, trackResolved, typeOfKey } from './outcomes';
 
 type Site = SiteRow;
 const r0 = (n: number) => Math.round(n);
@@ -628,12 +628,16 @@ export function setActionState(siteId: number, key: string, state: 'done' | 'sno
 	}
 }
 
-/** Measure the done findings whose 28 days after are now in the data, for every site (the scheduler, a few times a day). */
+/** Note fixable findings fixed without Done, and measure the done findings whose 28 days after are now in the data, for every site (the scheduler, a few times a day). */
 export function evaluateAllOutcomes(): number {
 	let n = 0;
 	for (const s of allSites()) {
 		try {
-			n += evaluateOutcomes(s, new Set(actionsFor(s).map((a) => a.key)));
+			const list = actionsFor(s);
+			const marked = new Set([...actionStates(s.id)].filter(([, st]) => st.state === 'done' || st.state === 'snoozed').map(([k]) => k));
+			// an empty list is more likely missing data than every finding fixed at once: nothing is counted as resolved then
+			if (list.length) trackResolved(s, list, marked);
+			n += evaluateOutcomes(s, new Set(list.map((a) => a.key)));
 		} catch {
 			/* one site's failure must not stop the others */
 		}

@@ -3,7 +3,7 @@ import { db, openDb } from '../src/lib/server/db';
 import { ensureDemoAccounts } from '../src/lib/server/accounts';
 import { getSite } from '../src/lib/server/clients';
 import { diffSitemaps, explainStatus, groupByHost, isValidKey } from '../src/lib/indexnow';
-import { autoSubmit, backoffUntil, createKey, getKey, hostStatuses, indexNowStatus, recentSitemapUrls, setAuto, submitUrls, verifyHost } from '../src/lib/server/indexnow';
+import { autoSubmit, backoffUntil, createKey, getKey, hostStatuses, indexNowStatus, recentSitemapUrls, setAuto, submitUrls, verifyHost, verifyHosts } from '../src/lib/server/indexnow';
 import { syncSitemapUrls } from '../src/lib/server/sitemapcov';
 import { createApiKey } from '../src/lib/server/apikeys';
 import { handleMcp } from '../src/lib/server/mcp';
@@ -71,6 +71,28 @@ describe('submitting', () => {
 		expect(k2).not.toBe(k1);
 		expect(getKey(1)).toMatchObject({ key: k2, auto: 1 });
 		expect((db().prepare('SELECT COUNT(*) n FROM indexnow_hosts').get() as { n: number }).n).toBe(0);
+	});
+
+	it('the first verified host switches automatic submission on, unless a person already chose', async () => {
+		const key = createKey(1);
+		const serve = (ok: boolean) => (async () => (ok ? new Response(key, { headers: { 'content-type': 'text/plain' } }) : new Response('nope', { status: 404 }))) as never;
+		expect((await verifyHosts(site(), ['x.example'], serve(false))).autoTurnedOn).toBe(false); // not found yet: still off
+		expect(getKey(1)!.auto).toBe(0);
+		expect((await verifyHosts(site(), ['x.example'], serve(true))).autoTurnedOn).toBe(true);
+		expect(getKey(1)!.auto).toBe(1);
+		expect(db().prepare("SELECT detail FROM audit_log WHERE action = 'indexnow.auto_on'").get()).toBeTruthy();
+		// a person switches it off: a later verification, even of a new host, never turns it back on
+		setAuto(1, false);
+		expect((await verifyHosts(site(), ['www.x.example', 'x.example'], serve(true))).autoTurnedOn).toBe(false);
+		expect(getKey(1)!.auto).toBe(0);
+	});
+
+	it('a person who chose off before any host was verified keeps it off', async () => {
+		const key = createKey(1);
+		setAuto(1, false);
+		const serve = (async () => new Response(key, { headers: { 'content-type': 'text/plain' } })) as never;
+		expect((await verifyHosts(site(), ['x.example'], serve)).autoTurnedOn).toBe(false);
+		expect(getKey(1)!.auto).toBe(0);
 	});
 
 	it('verifies the key file on the host: found, missing, wrong content, a web page instead, or a foreign host', async () => {

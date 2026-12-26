@@ -6,7 +6,7 @@ import { allSites, periodFor, summary, topPages, topQueries } from './queries';
 import { computeMovers, type Keyed } from '../trends';
 import { pctChange } from '../analytics';
 import { rankActions } from '../actions';
-import { URGENT_SHOWN, clicksSignificant, headlineOf, monthLabel, monthlyHeadline, renderMonthly, renderText, renderUrgent, type Digest, type MonthSite, type MonthlyReport, type SiteDigest } from '../digest';
+import { ALERTS_SHOWN, URGENT_SHOWN, briefExcerpt, clicksSignificant, headlineOf, monthLabel, monthlyHeadline, renderMonthly, renderText, renderUrgent, type Digest, type DigestWeek, type MonthSite, type MonthlyReport, type SiteDigest } from '../digest';
 import { comparability } from './insights';
 import { queueFor } from './actions';
 import { recentEvents } from './indexmon';
@@ -79,6 +79,26 @@ export function buildSiteDigest(site: SiteRow): SiteDigest {
 	};
 }
 
+/** The week's alerts, measured fixes and agent briefs for the digest's sites, newest first. */
+export function buildWeek(sites: SiteRow[], now = Date.now()): DigestWeek {
+	const d = db();
+	const since = now - 7 * 86_400_000;
+	const ids = sites.map((s) => s.id);
+	const names = new Map(sites.map((s) => [s.id, displayName(s.site_url)]));
+	const empty: DigestWeek = { alerts: { count: 0, items: [] }, outcomes: { improved: 0, worse: 0, noClearChange: 0, tooLittleData: 0, items: [] }, briefs: [] };
+	if (!ids.length) return empty;
+	const IN = `(${ids.map(() => '?').join(',')})`;
+	const alerts = d.prepare(`SELECT site_id, title FROM alert_events WHERE site_id IN ${IN} AND positive = 0 AND opened_at >= ? ORDER BY opened_at DESC`).all(...ids, since) as { site_id: number; title: string }[];
+	const outs = d.prepare(`SELECT site_id, title, verdict, auto FROM action_outcomes WHERE site_id IN ${IN} AND verdict IS NOT NULL AND evaluated_at >= ? ORDER BY (verdict = 'improved') DESC, (verdict = 'worse') DESC, evaluated_at DESC`).all(...ids, since) as { site_id: number; title: string; verdict: string; auto: number }[];
+	const briefs = d.prepare(`SELECT r.site_id, r.brief FROM agent_runs r WHERE r.site_id IN ${IN} AND r.brief IS NOT NULL AND r.started_at >= ? AND r.started_at = (SELECT MAX(started_at) FROM agent_runs x WHERE x.site_id = r.site_id AND x.brief IS NOT NULL) ORDER BY r.started_at DESC`).all(...ids, since) as { site_id: number; brief: string }[];
+	const count = (v: string) => outs.filter((o) => o.verdict === v).length;
+	return {
+		alerts: { count: alerts.length, items: alerts.slice(0, ALERTS_SHOWN).map((a) => ({ site: names.get(a.site_id)!, title: a.title })) },
+		outcomes: { improved: count('improved'), worse: count('worse'), noClearChange: count('no-clear-change'), tooLittleData: count('too-little-data'), items: outs.filter((o) => o.verdict !== 'too-little-data').slice(0, 3).map((o) => ({ site: names.get(o.site_id)!, title: o.title, verdict: o.verdict, auto: !!o.auto })) },
+		briefs: briefs.slice(0, 5).map((b) => ({ site: names.get(b.site_id)!, siteId: b.site_id, excerpt: briefExcerpt(b.brief) }))
+	};
+}
+
 /** The digest for a set of sites (all visible ones by default). */
 export function buildDigest(sites: SiteRow[] = digestSites(), now = Date.now()): Digest {
 	const digests = sites.map((s) => {
@@ -95,7 +115,13 @@ export function buildDigest(sites: SiteRow[] = digestSites(), now = Date.now()):
 		})
 	).slice(0, 10).map((a) => ({ key: a.key, type: a.type, title: a.title, blocking: a.blocking, impact: a.impact, confidence: a.confidence, href: a.href, site: a.site, siteId: a.siteId }));
 	const weekEnd = digests.map((d) => d.week.end).sort().at(-1) ?? pacificToday();
-	return { createdAt: now, weekEnd, headline: headlineOf(digests, top), sites: digests, top };
+	let week: DigestWeek | undefined;
+	try {
+		week = buildWeek(sites, now);
+	} catch {
+		/* the week's extras are a bonus; the digest goes out without them */
+	}
+	return { createdAt: now, weekEnd, headline: headlineOf(digests, top), sites: digests, top, ...(week ? { week } : {}) };
 }
 
 // ── delivery ─────────────────────────────────────────────────────────────────
@@ -157,12 +183,37 @@ const digestDay = () => { const n = Number(env('DIGEST_DAY', '1')); return Numbe
 export const digestEmailTo = (): string[] => (mailConfig() ? parseRecipients(env('DIGEST_EMAIL_TO') || env('ALERT_EMAIL_TO')).list : []);
 
 /** Email a newly made digest or report as plain text (alongside the webhook). A failure is recorded, never thrown. */
-async function emailDigest(subject: string, text: string): Promise<string | null> {
+async function emailDigest(subject: string, text: string): Promise<{ ok: boolean; message: string } | null> {
 	const to = digestEmailTo();
 	if (!to.length) return null;
 	const r = await sendMail(to, subject, text);
 	audit(r.ok ? 'digest.emailed' : 'digest.email_failed', { detail: r.message });
-	return r.message;
+	return r;
+}
+
+/** A weekly digest whose email failed is sent again, at most once an hour and EMAIL_RETRIES times, like a failed webhook. */
+export const EMAIL_RETRIES = 6;
+const EMAIL_RETRY_KEY = 'digest_email_retry';
+type EmailRetry = { id: number; tries: number; at: number };
+const readEmailRetry = (): EmailRetry | null => {
+	try {
+		return JSON.parse((db().prepare('SELECT value FROM kv WHERE key = ?').get(EMAIL_RETRY_KEY) as { value: string } | undefined)?.value ?? 'null');
+	} catch {
+		return null;
+	}
+};
+const writeEmailRetry = (r: EmailRetry | null) =>
+	r ? db().prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(EMAIL_RETRY_KEY, JSON.stringify(r)) : db().prepare('DELETE FROM kv WHERE key = ?').run(EMAIL_RETRY_KEY);
+
+async function retryDigestEmail(now = Date.now()): Promise<{ ok: boolean; message: string } | null> {
+	const r = readEmailRetry();
+	if (!r || now - r.at < 3600_000) return null;
+	const row = db().prepare("SELECT payload FROM digests WHERE id = ? AND kind = 'weekly'").get(r.id) as { payload: string } | undefined;
+	if (!row || r.tries >= EMAIL_RETRIES) return (writeEmailRetry(null), null);
+	const stored = JSON.parse(row.payload) as Digest;
+	const sent = await emailDigest(`SEOConsole weekly digest · week ending ${stored.weekEnd}`, renderText(stored, config.origin));
+	writeEmailRetry(sent && !sent.ok ? { id: r.id, tries: r.tries + 1, at: now } : null);
+	return sent;
 }
 
 /** Whether any site in a digest has a single impression in its week: false before the first sync has run. */
@@ -172,6 +223,9 @@ export async function runWeeklyDigest(o: { force?: boolean; fetchImpl?: typeof f
 	const weekKey = dueWeekKey(o.today ?? pacificToday(), digestDay());
 	const existing = o.force ? undefined : (db().prepare("SELECT id, payload, delivery FROM digests WHERE kind = 'weekly' AND week_key = ?").get(weekKey) as { id: number; payload: string; delivery: string } | undefined);
 	if (existing) {
+		// A digest whose email failed (mail server down on the day) is emailed again, at most once an hour, a few times.
+		const mailed = await retryDigestEmail();
+		if (mailed) return { id: existing.id, created: false, delivery: existing.delivery, message: mailed.message };
 		// A digest whose delivery failed (webhook down on the day) is sent again, at most once an hour, until it gets through.
 		const tried = Number((db().prepare("SELECT value FROM kv WHERE key = 'digest_retry'").get() as { value: string } | undefined)?.value ?? 0);
 		if (existing.delivery !== 'failed' || !webhook().url || Date.now() - tried < 3600_000) return { id: null, created: false, delivery: 'none', message: 'This week\'s digest already exists.' };
@@ -199,8 +253,9 @@ export async function runWeeklyDigest(o: { force?: boolean; fetchImpl?: typeof f
 		d = { delivery: r.ok ? 'sent' : 'failed', at: r.ok ? Date.now() : null, message: r.message };
 	}
 	const emailed = await emailDigest(`SEOConsole weekly digest · week ending ${digest.weekEnd}`, renderText(digest, config.origin));
-	if (emailed) d.message = [d.message, emailed].filter(Boolean).join(' ');
+	if (emailed) d.message = [d.message, emailed.message].filter(Boolean).join(' ');
 	const id = record('weekly', o.force ? null : weekKey, digest, d);
+	if (emailed && !emailed.ok && !o.force) writeEmailRetry({ id, tries: 0, at: Date.now() });
 	audit('digest.created', { detail: `${o.force ? 'manual' : weekKey} · ${d.delivery}` });
 	return { id, created: true, delivery: d.delivery, message: d.message };
 }
@@ -369,7 +424,7 @@ export async function runMonthlyReport(o: { force?: boolean; fetchImpl?: typeof 
 		d = { delivery: r.ok ? 'sent' : 'failed', at: r.ok ? Date.now() : null, message: r.message };
 	}
 	const emailed = await emailDigest(`SEOConsole monthly report · ${monthLabel(ym)}`, renderMonthly(report, config.origin));
-	if (emailed) d.message = [d.message, emailed].filter(Boolean).join(' ');
+	if (emailed) d.message = [d.message, emailed.message].filter(Boolean).join(' ');
 	const id = record('monthly', o.force ? null : ym, report, d);
 	audit('digest.monthly', { detail: `${o.force ? 'manual ' : ''}${ym} · ${d.delivery}` });
 	return { id, created: true, delivery: d.delivery, message: d.message };

@@ -4,8 +4,9 @@ import { ensureDemoAccounts } from '../src/lib/server/accounts';
 import { syncSite } from '../src/lib/server/sync';
 import { DemoClient } from '../src/lib/server/demo';
 import { getSite } from '../src/lib/server/clients';
-import { buildDigest, buildSiteDigest, dueWeekKey, listDigests, postWebhook, runUrgentAlerts, runWeeklyDigest, webhook } from '../src/lib/server/digest';
-import { clicksSignificant, headlineOf, renderText, renderUrgent, type Digest, type SiteDigest } from '../src/lib/digest';
+import { EMAIL_RETRIES, buildDigest, buildSiteDigest, buildWeek, dueWeekKey, listDigests, postWebhook, runUrgentAlerts, runWeeklyDigest, webhook } from '../src/lib/server/digest';
+import { briefExcerpt, clicksSignificant, headlineOf, renderText, renderUrgent, renderWeek, type Digest, type SiteDigest } from '../src/lib/digest';
+import { setMailSender } from '../src/lib/server/mail';
 import { createApiKey } from '../src/lib/server/apikeys';
 import { handleMcp } from '../src/lib/server/mcp';
 import { queueFor } from '../src/lib/server/actions';
@@ -169,6 +170,69 @@ describe('weekly digest and urgent alerts', () => {
 		const bad = await runWeeklyDigest({ force: true, fetchImpl: (async () => new Response('x', { status: 502 })) as never });
 		expect(bad).toMatchObject({ delivery: 'failed', message: expect.stringMatching(/502/) });
 		expect(listDigests('weekly')[0]).toMatchObject({ delivery: 'failed' });
+	});
+
+	it("adds the week's alerts, measured fixes and the agent's newest brief", () => {
+		const d = db();
+		const now = Date.now();
+		d.prepare("INSERT INTO alert_events (site_id, kind, positive, title, opened_at, updated_at) VALUES (1, 'drop', 0, 'Clicks fell 40%', ?, ?), (1, 'rise', 1, 'Clicks rose', ?, ?), (2, 'drop', 0, 'Old alert', ?, ?)").run(now - 3600_000, now, now, now, now - 30 * 86_400_000, now);
+		d.prepare("INSERT INTO action_outcomes (site_id, key, type, title, scope_kind, done_at, day0, before_clicks, site_before, verdict, evaluated_at, auto) VALUES (1, 'robots:x', 'robots', 'Fix robots.txt', 'site', 0, '2026-10-01', 10, 100, 'improved', ?, 1), (1, 'dead:y', 'dead', 'Thin page', 'page', 0, '2026-10-01', 5, 100, 'too-little-data', ?, 0)").run(now - 86_400_000, now - 86_400_000);
+		d.prepare("INSERT INTO agent_runs (site_id, trigger, started_at, status, brief) VALUES (1, 'schedule', ?, 'done', 'old brief'), (1, 'schedule', ?, 'done', ?)").run(now - 2 * 86_400_000, now - 3600_000, '## Today\n**Fix** the robots.txt block first, then link the hub page.');
+		const w = buildWeek([getSite(1)!, getSite(2)!], now);
+		expect(w.alerts).toEqual({ count: 1, items: [{ site: expect.any(String), title: 'Clicks fell 40%' }] }); // good news and old alerts left out
+		expect(w.outcomes).toMatchObject({ improved: 1, tooLittleData: 1, items: [{ title: 'Fix robots.txt', verdict: 'improved', auto: true }] });
+		expect(w.briefs).toEqual([{ site: expect.any(String), siteId: 1, excerpt: 'Fix the robots.txt block first, then link the hub page.' }]);
+		const text = renderWeek(w, 'https://app.example').join('\n');
+		expect(text).toMatch(/Alerts opened this week \(1\)/);
+		expect(text).toMatch(/2 fixes measured/);
+		expect(text).toMatch(/Fix robots.txt: improved \(fixed without Done\)/);
+		expect(text).toMatch(/The agent's notes\* \(https:\/\/app.example\/agent\)/);
+		expect(renderText(buildDigest())).toMatch(/Alerts opened this week/);
+		expect(renderWeek({ alerts: { count: 0, items: [] }, outcomes: { improved: 0, worse: 0, noClearChange: 0, tooLittleData: 0, items: [] }, briefs: [] })).toEqual([]);
+		d.prepare("DELETE FROM alert_events WHERE title IN ('Clicks fell 40%', 'Clicks rose', 'Old alert')").run();
+		d.prepare("DELETE FROM action_outcomes WHERE key IN ('robots:x', 'dead:y')").run();
+		d.prepare('DELETE FROM agent_runs').run();
+	});
+	it('cuts a brief to a short excerpt on a word', () => {
+		expect(briefExcerpt('# Head\n- one\n- two')).toBe('• one • two'); // a heading would run into the text after it
+		expect(briefExcerpt('## Only a heading')).toBe('Only a heading');
+		const long = briefExcerpt('word '.repeat(200), 50);
+		expect(long.length).toBeLessThanOrEqual(51);
+		expect(long.endsWith('…')).toBe(true);
+	});
+	it('emails the digest again, once an hour and a few times, when the mail server was down', async () => {
+		process.env.SMTP_URL = 'smtp://mail.example:587';
+		process.env.ALERT_EMAIL_FROM = 'seo@example.com';
+		process.env.ALERT_EMAIL_TO = 'owner@example.com';
+		try {
+			let up = false;
+			const sent: string[] = [];
+			setMailSender(async (m) => {
+				if (!up) throw new Error('connection refused');
+				sent.push(m.subject);
+			});
+			const first = await runWeeklyDigest({ today: '2026-12-02' });
+			expect(first.created).toBe(true);
+			expect(sent).toEqual([]);
+			expect(await runWeeklyDigest({ today: '2026-12-02' })).toMatchObject({ created: false, message: expect.stringMatching(/already exists/) }); // within the hour: waits
+			db().prepare("UPDATE kv SET value = json_set(value, '$.at', 0) WHERE key = 'digest_email_retry'").run();
+			up = true;
+			const again = await runWeeklyDigest({ today: '2026-12-02' });
+			expect(again).toMatchObject({ created: false, id: first.id });
+			expect(sent).toHaveLength(1);
+			expect(sent[0]).toMatch(/weekly digest/);
+			expect(db().prepare("SELECT 1 FROM kv WHERE key = 'digest_email_retry'").get()).toBeUndefined(); // done: no more retries
+			// and it gives up after EMAIL_RETRIES failures
+			up = false;
+			db().prepare("INSERT OR REPLACE INTO kv (key, value) VALUES ('digest_email_retry', ?)").run(JSON.stringify({ id: first.id, tries: EMAIL_RETRIES, at: 0 }));
+			await runWeeklyDigest({ today: '2026-12-02' });
+			expect(db().prepare("SELECT 1 FROM kv WHERE key = 'digest_email_retry'").get()).toBeUndefined();
+		} finally {
+			delete process.env.SMTP_URL;
+			delete process.env.ALERT_EMAIL_FROM;
+			delete process.env.ALERT_EMAIL_TO;
+			setMailSender(null);
+		}
 	});
 
 	it('urgent alerts: announced once, again only after two weeks, and a failed delivery is retried', async () => {

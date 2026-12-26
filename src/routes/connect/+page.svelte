@@ -17,6 +17,7 @@
 	const label: Record<string, string> = { google: 'Search Console', bing: 'Bing', ga4: 'GA4', gtm: 'Tag Manager', clarity: 'Clarity', openseo: 'OpenSEO' };
 	const done = $derived({ google: data.total, ...data.progress });
 	let busy = $state<string | null>(null);
+	const rec = $derived(data.automation.switches.filter((w) => w.recommended));
 	const submit = (name: string) => () => {
 		busy = name;
 		return async ({ update }: { update: () => Promise<void> }) => {
@@ -123,6 +124,12 @@
 		<p>Each one runs on a site only once it is switched on, and normally has its own switch on that site's Indexing or Request page. Nothing changes until you choose. Reading Search Console, sitemaps and robots.txt already runs on its own for every site.</p>
 	</Explainer>
 	{#if msgFor('automation')}<p class="mb-2 text-sm {msgFor('automation')?.error ? 'text-bad' : 'text-good'}" role="status">{msgFor('automation')?.error ?? msgFor('automation')?.ok}</p>{/if}
+	{#if rec.some((w) => (w.available && w.on < data.automation.total) || !w.newSites)}
+		<form method="POST" action="?/automationRecommended" use:enhance={submit('recommended')} class="mb-1 flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 px-3 py-2">
+			<span class="min-w-0 flex-1 text-sm"><span class="font-medium">Recommended:</span> <span class="text-muted-foreground">{rec.map((w) => w.label.toLowerCase()).join(' and ')}, for every site and for sites found later.</span></span>
+			<button class="btn btn-sm btn-primary" disabled={busy === 'recommended'}><Zap class="size-3.5" />Turn on recommended</button>
+		</form>
+	{/if}
 	<ul class="divide-y">
 		{#each data.automation.switches as w (w.key)}
 			<li class="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">

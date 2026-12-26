@@ -3,7 +3,8 @@ import { config } from './config';
 
 /**
  * The per-site automations that are off until someone switches them on, one site at a time. This is the one place to set them for
- * every site at once, and to choose what a site found later starts with. Nothing here is on by default: choosing is the point.
+ * every site at once, and to choose what a site found later starts with. Only the indexing monitor starts on for a site found later
+ * (it only reads, and without it the built-in "deindexed" alert sees nothing but manual inspections); the rest stay off until chosen.
  * IndexNow auto-submit is not here on purpose: it needs a key file uploaded to each site and checked first, so it cannot be bulk-set.
  * Sending new pages to Bing is: Bing's own submission call needs only the Bing link the site already has.
  */
@@ -14,7 +15,9 @@ export const SWITCHES = [
 		label: 'Indexing monitor',
 		what: 'Once a day, checks a rotating sample of each site\'s top pages with Google (URL Inspection) and records what changed: dropped from the index, newly indexed, blocked.',
 		cost: 'Uses Google\'s URL Inspection quota, which is limited per property: up to INDEX_MONITOR_URLS (default 40) pages per site per day.',
-		needsWrite: false
+		needsWrite: false,
+		newSitesDefault: true,
+		recommended: true
 	},
 	{
 		key: 'requestAuto',
@@ -22,7 +25,9 @@ export const SWITCHES = [
 		label: 'Daily Request list',
 		what: 'Builds each morning the list of pages worth asking Google to index. It only prepares the list; pressing Request indexing in Search Console stays your click.',
 		cost: 'Uses URL Inspection quota to check the candidates.',
-		needsWrite: false
+		needsWrite: false,
+		newSitesDefault: false,
+		recommended: false
 	},
 	{
 		key: 'sitemapAuto',
@@ -30,7 +35,9 @@ export const SWITCHES = [
 		label: 'Resubmit sitemaps when pages change',
 		what: 'When the daily sitemap read finds new or changed pages, sends the sitemaps to Search Console again (at most once a day per site). A nudge: Google decides when it reads them.',
 		cost: 'Needs write access to Search Console, so it does nothing in READ_ONLY mode.',
-		needsWrite: true
+		needsWrite: true,
+		newSitesDefault: false,
+		recommended: true
 	},
 	{
 		key: 'bingAuto',
@@ -38,7 +45,9 @@ export const SWITCHES = [
 		label: 'Send new pages to Bing',
 		what: "When the daily sitemap read finds new or changed pages, sends them to Bing's URL submission (no key file needed, unlike IndexNow). What is over Bing's daily allowance is queued for the next days. Skipped for a site whose IndexNow auto-submit is on, since IndexNow already reaches Bing.",
 		cost: "Uses Bing's daily URL submission allowance for the site; only sites linked to Bing. Does nothing in READ_ONLY mode.",
-		needsWrite: true
+		needsWrite: true,
+		newSitesDefault: false,
+		recommended: false
 	}
 ] as const;
 
@@ -50,16 +59,16 @@ const KV = 'automation_defaults';
 /** Sites the dashboard shows and that Google lets us read: hidden, removed and unverified ones are left out. */
 const ELIGIBLE = "hidden = 0 AND permission NOT IN ('siteUnverifiedUser','none')";
 
-/** What a site found later starts with. Everything off until chosen. */
+/** What a site found later starts with: the stored choice, else each switch's newSitesDefault (only the indexing monitor). */
 export function getDefaults(): Record<SwitchKey, boolean> {
 	let stored: Partial<Record<SwitchKey, unknown>> = {};
 	try {
 		const v = (db().prepare('SELECT value FROM kv WHERE key = ?').get(KV) as { value: string } | undefined)?.value;
 		if (v) stored = JSON.parse(v);
 	} catch {
-		/* unreadable: everything stays off */
+		/* unreadable: the built-in defaults */
 	}
-	return Object.fromEntries(SWITCHES.map((s) => [s.key, stored[s.key] === true])) as Record<SwitchKey, boolean>;
+	return Object.fromEntries(SWITCHES.map((s) => [s.key, typeof stored[s.key] === 'boolean' ? stored[s.key] === true : s.newSitesDefault])) as Record<SwitchKey, boolean>;
 }
 
 export function setDefault(key: SwitchKey, on: boolean) {
@@ -85,6 +94,27 @@ export function applyToAll(key: SwitchKey, on: boolean): number {
 	const r = db().prepare(`UPDATE sites SET ${s.column} = ? WHERE ${ELIGIBLE} AND ${s.column} != ?`).run(on ? 1 : 0, on ? 1 : 0);
 	audit('automation.apply', { detail: `${s.label}: ${on ? 'on' : 'off'} for ${r.changes} site(s)` });
 	return r.changes;
+}
+
+/** The switches the one-click "recommended" preset turns on: the indexing monitor and sitemap resubmission. */
+export const RECOMMENDED = SWITCHES.filter((s) => s.recommended).map((s) => s.key) as SwitchKey[];
+
+/**
+ * Turn the recommended switches on for every eligible site and for sites found later. A switch that cannot be turned on now
+ * (writing in READ_ONLY mode) is skipped and named. Never turns anything off.
+ */
+export function applyRecommended(): { changed: Record<string, number>; skipped: SwitchKey[] } {
+	const changed: Record<string, number> = {};
+	const skipped: SwitchKey[] = [];
+	for (const key of RECOMMENDED) {
+		if (!available(key)) {
+			skipped.push(key);
+			continue;
+		}
+		changed[key] = applyToAll(key, true);
+		if (!getDefaults()[key]) setDefault(key, true);
+	}
+	return { changed, skipped };
 }
 
 /** A site seen for the first time starts with the chosen defaults. Never touches a site that already existed. */

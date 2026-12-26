@@ -18,7 +18,7 @@ import { env } from '$lib/server/config';
 import { MozError, connectMoz, disconnectMoz, mozIntegration, mozStatus } from '$lib/server/moz';
 import { AhrefsError, ahrefsIntegration, ahrefsStatus, connectAhrefs, disconnectAhrefs } from '$lib/server/ahrefs';
 import { contractEvents, contractStatus, runContractChecks } from '$lib/server/contracts';
-import { SWITCHES, applyToAll, available, counts, getDefaults, isSwitchKey, setDefault } from '$lib/server/automation';
+import { SWITCHES, applyToAll, available, counts, getDefaults, isSwitchKey, setDefault, applyRecommended } from '$lib/server/automation';
 
 const KINDS: LinkKind[] = ['bing', 'ga4', 'gtm', 'clarity', 'openseo'];
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
@@ -60,7 +60,7 @@ export const load: PageServerLoad = async ({ url }) => {
 		automation: (() => {
 			const c = counts();
 			const defaults = getDefaults();
-			return { total: c.total, switches: SWITCHES.map((w) => ({ key: w.key, label: w.label, what: w.what, cost: w.cost, available: available(w.key), on: c.on[w.key], newSites: defaults[w.key] })) };
+			return { total: c.total, switches: SWITCHES.map((w) => ({ key: w.key, label: w.label, what: w.what, cost: w.cost, available: available(w.key), on: c.on[w.key], newSites: defaults[w.key], recommended: w.recommended })) };
 		})(),
 		apiChecks: { rows: contractStatus(), events: contractEvents(15) },
 		crux: crux ? { demo: !!crux.is_demo, sites: (db().prepare('SELECT COUNT(DISTINCT site_id) n FROM crux_daily').get() as { n: number }).n } : null,
@@ -156,6 +156,13 @@ export const actions: Actions = {
 		if (on && !available(key)) return fail(400, { error: 'This needs write access to Search Console, and READ_ONLY is on.', section: 'automation' });
 		const n = applyToAll(key, on);
 		return { ok: `${SWITCHES.find((w) => w.key === key)!.label}: ${on ? 'switched on' : 'switched off'} for ${n} site${n === 1 ? '' : 's'}${n === 0 ? ' (already all ' + (on ? 'on' : 'off') + ')' : ''}.`, section: 'automation' };
+	},
+	/** One click: the indexing monitor and sitemap resubmission on for every site, and for sites found later. */
+	automationRecommended: async () => {
+		const r = applyRecommended();
+		const parts = Object.entries(r.changed).map(([k, n]) => `${SWITCHES.find((w) => w.key === k)!.label}: on for ${n} more site${n === 1 ? '' : 's'}`);
+		const skipped = r.skipped.length ? ` Skipped (READ_ONLY is on): ${r.skipped.map((k) => SWITCHES.find((w) => w.key === k)!.label).join(', ')}.` : '';
+		return { ok: `${parts.join('; ') || 'Nothing to change'}. Sites found from now on start with them on.${skipped}`, section: 'automation' };
 	},
 	bingKey: async ({ request }) => {
 		const f = await request.formData();

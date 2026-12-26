@@ -114,7 +114,7 @@ describe('reports over demo data', () => {
 		for (const view of ['folders', 'topics', 'heatmap', 'locales', 'country_cannibalization']) await get('get_content_groups', { view });
 		expect((await get('get_ai_traffic', {})).assistants.length).toBeGreaterThan(0);
 		expect(await get('get_seo_tests', {})).toEqual([]);
-		expect((await get('get_indexing_status', { view: 'summary' })).monitoring).toBe(false);
+		expect((await get('get_indexing_status', { view: 'summary' })).monitoring).toBe(true); // new sites start with the indexing monitor on
 		expect(await get('get_indexing_status', { view: 'events' })).toEqual([]);
 		expect((await get('get_indexing_status', { view: 'performance' })).counts).toBeDefined();
 		expect((await get('get_onpage_check', {})).checked).toBe(0);

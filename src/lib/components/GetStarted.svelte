@@ -18,8 +18,13 @@
 	const index = $derived(steps.indexOf(current));
 	const CurrentIcon = $derived(ICON[current.id]);
 	const nextAfter = $derived(steps.slice(index + 1).find((s) => !s.done) ?? steps.find((s) => !s.done && s.id !== current.id) ?? null);
-	/** Folded to one row (progress, the next step and its action) once the data is connected; "All steps" opens the full guide. */
-	let open = $state(untrack(() => !progress.complete && progress.next?.phase === 'connect'));
+	/**
+	 * Folded to one row (progress, the next step and its action) once Google is connected and the first sync has run; "All steps"
+	 * opens the full guide. Open before that, when there is nothing else on the dashboard to look at.
+	 */
+	let open = $state(untrack(() => !progress.complete && (progress.next?.id === 'google' || progress.next?.id === 'sync')));
+	/** Where the step stands among the required steps, the same count as the ring ("2/8"); optional steps have none. */
+	const required = $derived(steps.filter((s) => !s.optional));
 	let busy = $state(false);
 
 	// Progress ring: required steps done.
@@ -42,7 +47,7 @@
 				<h2 id="gs-h" class="text-sm font-semibold tracking-tight">{progress.complete ? 'SEOConsole is set up' : 'Set up SEOConsole'}</h2>
 				<!-- one tick per step, in order: done, up next, or still to do -->
 				<div class="mt-1 flex items-center gap-0.5" aria-hidden="true">
-					{#each steps as s (s.id)}{@const st = stateOf(s)}<span class="h-1.5 w-4 rounded-full sm:w-5" style="background:{st === 'done' ? 'var(--good)' : st === 'blocked' ? 'var(--warn)' : st === 'next' ? 'var(--link)' : 'var(--border)'}" title={s.title}></span>{/each}
+					{#each required as s (s.id)}{@const st = stateOf(s)}<span class="h-1.5 w-4 rounded-full sm:w-5" style="background:{st === 'done' ? 'var(--good)' : st === 'blocked' ? 'var(--warn)' : st === 'next' ? 'var(--link)' : 'var(--border)'}" title={s.title}></span>{/each}
 				</div>
 			</div>
 		</div>
@@ -88,7 +93,7 @@
 			<div class="flex min-w-0 flex-col p-4 sm:p-5" aria-live="polite">
 				<p class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
 					<span class="font-medium text-foreground">{PHASES.find((p) => p.id === current.phase)?.label}</span>
-					<span aria-hidden="true">·</span><span>Step {index + 1} of {steps.length}</span>
+					{#if !current.optional}<span aria-hidden="true">·</span><span>Step {required.indexOf(current) + 1} of {required.length}</span>{/if}
 					{#if current.minutes}<span aria-hidden="true">·</span><span>about {current.minutes} min</span>{:else if !current.done}<span aria-hidden="true">·</span><span>runs by itself</span>{/if}
 					{#if current.optional}<span class="chip text-[11px]">optional</span>{/if}
 					{#if current.id === progress.next?.id && !current.done}<span class="chip chip-on text-[11px]">up next</span>{/if}
@@ -137,20 +142,8 @@
 						<button type="button" class="tap ml-auto text-muted-foreground hover:text-foreground" aria-label="Copy the question" onclick={() => copy(current.agentPrompt!, 'Question')}><Copy class="size-3.5" /></button>
 					</div>
 				{/if}
-				<!-- the three phases as bars: where you are in the whole set-up, at a glance, in the room the step leaves on wide screens -->
-				<div class="mt-6 hidden max-w-xl grid-cols-3 gap-3 lg:grid" aria-hidden="true">
-					{#each PHASES as ph}
-						{@const xs = steps.filter((s) => s.phase === ph.id)}
-						{@const done = xs.filter((s) => s.done).length}
-						<div class="rounded-xl border bg-background/60 px-3 py-2.5 {ph.id === current.phase ? 'border-[color:var(--link)]/40' : ''}">
-							<div class="flex items-baseline justify-between gap-2 text-xs"><span class="font-medium">{ph.label}</span><span class="tnum text-muted-foreground">{done}/{xs.length}</span></div>
-							<div class="mt-2 flex gap-1">{#each xs as s}<span class="h-1.5 flex-1 rounded-full" style="background:{s.done ? 'var(--good)' : s.id === current.id ? 'var(--link)' : 'var(--border)'}"></span>{/each}</div>
-						</div>
-					{/each}
-				</div>
 				{#if nextAfter && !current.done}
-					<div class="min-h-5 flex-1" aria-hidden="true"></div>
-					<button type="button" onclick={() => (picked = nextAfter.id)} class="group flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t pt-3 text-left text-xs text-muted-foreground hover:text-foreground" style="border-color:var(--border)">
+					<button type="button" onclick={() => (picked = nextAfter.id)} class="group mt-5 flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t pt-3 text-left text-xs text-muted-foreground hover:text-foreground" style="border-color:var(--border)">
 						<span>After this</span><span aria-hidden="true">·</span><span class="font-medium text-foreground">{nextAfter.title}</span>{#if nextAfter.minutes}<span>({nextAfter.minutes} min)</span>{/if}<ArrowRight class="size-3.5 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
 					</button>
 				{/if}
@@ -158,7 +151,7 @@
 
 			<!-- every step, by phase -->
 			<nav class="border-t bg-muted/30 p-3 lg:border-t-0 lg:border-l" style="border-color:var(--border)" aria-label="Set-up steps">
-				<ol class="space-y-3">
+				<ol class="space-y-2">
 					{#each PHASES as ph, pi (ph.id)}
 						{@const list = steps.filter((s) => s.phase === ph.id)}
 						{@const left = list.filter((s) => !s.done && !s.optional).length}
@@ -172,7 +165,7 @@
 									{@const st = stateOf(s)}
 									<li>
 										<button type="button" onclick={() => (picked = s.id)} aria-current={s.id === current.id ? 'step' : undefined}
-											class="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-background {s.id === current.id ? 'bg-background shadow-xs ring-1 ring-[color:var(--border)]' : ''}">
+											class="flex w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left text-sm transition-colors hover:bg-background {s.id === current.id ? 'bg-background shadow-xs ring-1 ring-[color:var(--border)]' : ''}">
 											{#if st === 'done'}<span class="grid size-5 shrink-0 place-items-center rounded-full bg-[color:var(--good)] text-white"><Check class="size-3" /></span>
 											{:else if st === 'blocked'}<span class="grid size-5 shrink-0 place-items-center rounded-full border border-[color:var(--warn)] text-warn"><AlertTriangle class="size-3" /></span>
 											{:else if st === 'next'}<span class="grid size-5 shrink-0 place-items-center rounded-full border-2 border-[color:var(--link)]"><span class="size-2 rounded-full bg-[color:var(--link)]"></span></span>

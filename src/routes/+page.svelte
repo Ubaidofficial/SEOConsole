@@ -186,7 +186,19 @@
 
 {#if shownSites.length}
 	{#if attention.length}
-		<Verdict tone={attention.some((c) => c.attention === 'look' || c.blocking) ? 'bad' : 'warn'} detail={dirLine}>{attention.length} of {shownSites.length} site{shownSites.length === 1 ? '' : 's'} need{attention.length === 1 ? 's' : ''} a look; start with <span class="pii">{title(attention[0])}</span>{#if attention[0].blocking}{' '}({attention[0].blocking} blocking issue{attention[0].blocking === 1 ? '' : 's'}){:else if attention[0].alerts}{' '}({attention[0].alerts} open alert{attention[0].alerts === 1 ? '' : 's'}){/if}.</Verdict>
+		<section class="mb-5" aria-labelledby="att-h">
+			<div class="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><h2 id="att-h" class="text-base font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-red mr-1.5 align-[-6px]" aria-hidden="true"><TriangleAlert class="size-3.5" /></span>Needs attention</h2><span class="text-xs text-muted-foreground">{attention.length} of {shownSites.length} site{shownSites.length === 1 ? '' : 's'} with a blocking issue, a real fall in clicks or an open alert, worst first</span><a class="ml-auto text-xs underline underline-offset-2" href="/alerts">All alerts</a></div>
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+				{#each attention.slice(0, 4) as c (c.id)}
+					<a href={c.blocking ? `/sites/${c.id}/actions` : c.alerts ? `/sites/${c.id}/alerts` : `/sites/${c.id}?${periodQuery(page.url, data.days)}`} class="group flex flex-col rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-foreground/30">
+						<span class="flex items-center gap-2"><SiteAvatar name={title(c)} siteId={c.id} class="pii !size-6 !rounded-md !text-[11px]" /><span class="pii min-w-0 flex-1 truncate text-sm font-medium">{title(c)}</span><span class="chip shrink-0 !px-1.5 !py-0 text-[10px] {c.blocking || c.attention === 'look' || c.alerts ? 'text-bad' : 'text-warn'}">{c.blocking ? 'Blocking' : c.attention === 'look' ? 'Needs a look' : c.attention === 'watch' ? 'Watch' : 'Alert'}</span></span>
+						<span class="pii mt-2 line-clamp-2 text-sm font-semibold leading-snug">{(c.blocking ? c.topBlocking : null) ?? c.topAlert ?? (c.clicksDelta != null ? `Clicks fell ${Math.round(Math.abs(c.clicksDelta) * 100)}%` : 'Clicks are falling')}</span>
+						<span class="mt-0.5 text-xs text-muted-foreground">{[c.blocking ? `${c.blocking} blocking issue${c.blocking === 1 ? '' : 's'}` : '', c.alerts ? `${c.alerts} open alert${c.alerts === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `vs previous ${data.days} days`}</span>
+						<span class="mt-2 text-xs font-medium text-foreground/80 group-hover:underline">Open →</span>
+					</a>
+				{/each}
+			</div>
+		</section>
 	{:else if shownSites.some((c) => c.trend)}
 		<Verdict tone="good" text="No site has a blocking issue, a real fall in clicks or an open alert: nothing to chase." detail={dirLine} />
 	{/if}
@@ -238,8 +250,6 @@
 		<section class="mb-4 rounded-2xl border bg-card p-4 shadow-xs" aria-labelledby="all-h">
 			<div class="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
 				<h2 id="all-h" class="text-base font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-blue mr-1.5 align-[-6px]" aria-hidden="true"><Layers class="size-3.5" /></span>All {data.totals.counted} sites</h2>
-				<span class="tnum text-2xl font-semibold tracking-tight"><CountUp value={data.totals.clicks} format={fmtCompact} /></span><span class="text-xs text-muted-foreground">clicks</span>
-				{#if data.totals.clicksDelta != null}<Delta value={data.totals.clicksDelta} {why} /><span class="text-xs text-muted-foreground">vs previous {data.days} days</span>{/if}
 			</div>
 			<nav class="seg mb-2" aria-label="Compare with">
 				<a class="seg-item !py-0.5 !text-xs {data.portfolio.mode === 'prev' ? 'seg-on' : ''}" aria-current={data.portfolio.mode === 'prev' ? 'page' : undefined} href={withParam('cmp', 'prev')} data-sveltekit-noscroll>vs previous period</a>
@@ -250,21 +260,6 @@
 		</section>
 	{/if}
 
-	{#if attention.length}
-		<section class="mb-5" aria-labelledby="att-h">
-			<div class="mb-2 flex items-baseline gap-2"><h2 id="att-h" class="text-base font-semibold tracking-tight"><span class="ibadge ibadge-sm tone-red mr-1.5 align-[-6px]" aria-hidden="true"><TriangleAlert class="size-3.5" /></span>Needs attention</h2><span class="text-xs text-muted-foreground">{attention.length} site{attention.length === 1 ? '' : 's'} with a real fall in clicks or an open alert</span><a class="ml-auto text-xs underline underline-offset-2" href="/alerts">All alerts</a></div>
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-				{#each attention.slice(0, 4) as c (c.id)}
-					<a href={c.blocking ? `/sites/${c.id}/actions` : c.alerts ? `/sites/${c.id}/alerts` : `/sites/${c.id}?${periodQuery(page.url, data.days)}`} class="group flex flex-col rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-foreground/30">
-						<span class="flex items-center gap-2"><SiteAvatar name={title(c)} siteId={c.id} class="pii !size-6 !rounded-md !text-[11px]" /><span class="pii min-w-0 flex-1 truncate text-sm font-medium">{title(c)}</span><span class="chip shrink-0 !px-1.5 !py-0 text-[10px] {c.blocking || c.attention === 'look' || c.alerts ? 'text-bad' : 'text-warn'}">{c.blocking ? 'Blocking' : c.attention === 'look' ? 'Needs a look' : c.attention === 'watch' ? 'Watch' : 'Alert'}</span></span>
-						<span class="pii mt-2 line-clamp-2 text-sm font-semibold leading-snug">{(c.blocking ? c.topBlocking : null) ?? c.topAlert ?? (c.clicksDelta != null ? `Clicks fell ${Math.round(Math.abs(c.clicksDelta) * 100)}%` : 'Clicks are falling')}</span>
-						<span class="mt-0.5 text-xs text-muted-foreground">{[c.blocking ? `${c.blocking} blocking issue${c.blocking === 1 ? '' : 's'}` : '', c.alerts ? `${c.alerts} open alert${c.alerts === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `vs previous ${data.days} days`}</span>
-						<span class="mt-2 text-xs font-medium text-foreground/80 group-hover:underline">Open →</span>
-					</a>
-				{/each}
-			</div>
-		</section>
-	{/if}
 
 	{#if data.duplicates.length}
 		<div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4 text-sm shadow-xs">

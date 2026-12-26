@@ -38,6 +38,32 @@ export interface Digest {
 	sites: SiteDigest[];
 	/** the most important open actions across all the sites, blocking first */
 	top: (Pick<ActionItem, 'key' | 'type' | 'title' | 'blocking' | 'impact' | 'confidence' | 'href'> & { site: string; siteId: number })[];
+	/** what else happened in the 7 days: alerts opened, fixes measured, the agent's notes (absent in digests stored earlier) */
+	week?: DigestWeek;
+}
+
+export interface DigestWeek {
+	/** problems opened (good news left out), newest first, at most ALERTS_SHOWN; `count` is all of them */
+	alerts: { count: number; items: { site: string; title: string }[] };
+	/** "did it work": done findings whose 28 days after were measured this week */
+	outcomes: { improved: number; worse: number; noClearChange: number; tooLittleData: number; items: { site: string; title: string; verdict: string; auto: boolean }[] };
+	/** the newest brief the in-app agent wrote for each site this week, cut short */
+	briefs: { site: string; siteId: number; excerpt: string }[];
+}
+export const ALERTS_SHOWN = 5;
+
+/** The first lines of an agent brief, without its headings or markdown emphasis, cut at `max` characters on a word. */
+export function briefExcerpt(md: string, max = 280): string {
+	const lines = md.split('\n').map((l) => l.trim()).filter(Boolean);
+	// headings ("## Today") would run into the sentence after them; keep them only when there is nothing else
+	const body = lines.some((l) => !l.startsWith('#')) ? lines.filter((l) => !l.startsWith('#')) : lines;
+	const text = body
+		.map((l) => l.replace(/^#+\s*/, '').replace(/^[-*]\s+/, '• ').replace(/\*\*|__|`/g, '').trim())
+		.filter(Boolean)
+		.join(' ');
+	if (text.length <= max) return text;
+	const cut = text.slice(0, max);
+	return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 40)).trimEnd()}…`;
 }
 
 /**
@@ -112,8 +138,33 @@ export function renderText(d: Digest, base = ''): string {
 		lines.push('', '*Do this first*');
 		d.top.slice(0, 8).forEach((t, i) => lines.push(`${i + 1}. ${t.blocking ? '🛑 ' : ''}${chatSafe(t.site)}: ${chatSafe(t.title)}${t.impact != null ? ` (≈${fmtCount(t.impact, 'click')} / 28d, ${t.confidence} confidence)` : ''}${base ? `\n    ${base}${t.href}` : ''}`));
 	}
+	if (d.week) lines.push(...renderWeek(d.week, base));
 	lines.push('', `Estimates come from each site's own data; they are not promises and not additive.${base ? ` Full list: ${base}/actions` : ''}`);
 	return lines.join('\n');
+}
+
+const VERDICT_WORD: Record<string, string> = { improved: 'improved', worse: 'got worse', 'no-clear-change': 'no clear change', 'too-little-data': 'too little data' };
+
+/** The digest's "this week" part: alerts opened, fixes measured, the agent's notes. Sections with nothing to say are left out. */
+export function renderWeek(w: DigestWeek, base = ''): string[] {
+	const lines: string[] = [];
+	if (w.alerts.count) {
+		lines.push('', `*Alerts opened this week (${w.alerts.count})*`);
+		for (const a of w.alerts.items) lines.push(`• ${chatSafe(a.site)}: ${chatSafe(a.title)}`);
+		if (w.alerts.count > w.alerts.items.length) lines.push(`…and ${w.alerts.count - w.alerts.items.length} more${base ? `: ${base}/alerts` : ''}.`);
+	}
+	const o = w.outcomes;
+	const measured = o.improved + o.worse + o.noClearChange + o.tooLittleData;
+	if (measured) {
+		const parts = [o.improved && `${o.improved} improved`, o.worse && `${o.worse} got worse`, o.noClearChange && `${o.noClearChange} no clear change`, o.tooLittleData && `${o.tooLittleData} too little data`].filter(Boolean);
+		lines.push('', `*Did it work? ${measured} fix${measured === 1 ? '' : 'es'} measured, 28 days on*`, parts.join(' · ') + ' (compared with the rest of the site).');
+		for (const x of o.items) lines.push(`• ${chatSafe(x.site)}: ${chatSafe(x.title)}: ${VERDICT_WORD[x.verdict] ?? x.verdict}${x.auto ? ' (fixed without Done)' : ''}`);
+	}
+	if (w.briefs.length) {
+		lines.push('', `*The agent's notes*${base ? ` (${base}/agent)` : ''}`);
+		for (const b of w.briefs) lines.push(`• *${chatSafe(b.site)}*: ${chatSafe(b.excerpt)}`);
+	}
+	return lines;
 }
 
 /** Shorter message for a problem that should not wait for Monday. */

@@ -1,6 +1,6 @@
 import { fmtWhen } from '../format';
 import { randomBytes } from 'node:crypto';
-import { db } from './db';
+import { audit, db } from './db';
 import { env } from './config';
 import type { SiteRow } from './clients';
 import { fetchBytes, hostAllowed } from './onpage';
@@ -29,7 +29,32 @@ export function createKey(siteId: number): string {
 	})();
 	return key;
 }
-export const setAuto = (siteId: number, on: boolean) => void db().prepare('UPDATE indexnow_keys SET auto = ? WHERE site_id = ?').run(on ? 1 : 0, siteId);
+const chosenKey = (siteId: number) => `indexnow_auto_chosen:${siteId}`;
+/** A person's choice of automatic submission. Remembered, so the first verified host never turns it back on. */
+export function setAuto(siteId: number, on: boolean) {
+	const d = db();
+	d.prepare('UPDATE indexnow_keys SET auto = ? WHERE site_id = ?').run(on ? 1 : 0, siteId);
+	d.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(chosenKey(siteId), on ? '1' : '0');
+}
+const anyVerified = (siteId: number) => !!db().prepare('SELECT 1 FROM indexnow_hosts WHERE site_id = ? AND ok = 1 LIMIT 1').get(siteId);
+
+/**
+ * Verify hosts, and when this is the first time any host of the site is verified, switch automatic submission on, unless a
+ * person has already chosen on or off. The key file being uploaded is the sign that IndexNow is wanted; before this a second
+ * toggle was needed. Returns the host results and whether auto was switched on here.
+ */
+export async function verifyHosts(site: SiteRow, hosts: string[], fetchImpl?: typeof fetch): Promise<{ results: HostStatus[]; autoTurnedOn: boolean }> {
+	const before = anyVerified(site.id);
+	const results: HostStatus[] = [];
+	for (const h of hosts) results.push(await verifyHost(site, h, fetchImpl));
+	const d = db();
+	const k = getKey(site.id);
+	const chosen = d.prepare('SELECT 1 FROM kv WHERE key = ?').get(chosenKey(site.id));
+	if (before || !k || k.auto || chosen || !results.some((r) => r.ok)) return { results, autoTurnedOn: false };
+	d.prepare('UPDATE indexnow_keys SET auto = 1 WHERE site_id = ?').run(site.id);
+	audit('indexnow.auto_on', { siteId: site.id, detail: 'first host verified: automatic submission switched on' });
+	return { results, autoTurnedOn: true };
+}
 
 /** Hosts this site's URLs live on: the hosts of its sitemap URLs and of its biggest pages, plus the property's own host. */
 export function candidateHosts(site: SiteRow): string[] {
