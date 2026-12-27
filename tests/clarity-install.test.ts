@@ -11,7 +11,8 @@ import { actionsFor } from '../src/lib/server/actions';
 import { summarizeVersion } from '../src/lib/server/gtm';
 import { buildAuthUrl } from '../src/lib/server/google';
 import { safeReturn } from '../src/lib/server/guard';
-import { clarityInstallFor, homeUrl, pagesToScan, runClarityScan } from '../src/lib/server/clarityscan';
+import { clarityInstallFor, hiddenOnPurpose, homeUrl, pagesToScan, runClarityScan, storedClarityScan } from '../src/lib/server/clarityscan';
+import { normalizeUrl } from '../src/lib/analytics';
 import { ALL_PAGES_TRIGGER, clarityTagBody, GTM_WRITE_SCOPES, hasGtmWrite, installClarityViaGtm, planClarityInstall, type GtmWriter } from '../src/lib/server/gtmwrite';
 import { DEMO_CLARITY_ID, demoInstalled } from '../src/lib/server/demo-channels';
 import { clarityInstall, claritySnippet, parseClarityId, removedOnPurpose, scanHtml, type ClarityInstallInput } from '../src/lib/clarityinstall';
@@ -335,6 +336,64 @@ describe('demo: the check and the install end to end', () => {
 		// the home page answering 410 is never "removed on purpose"
 		expect(removedOnPurpose({ url: before[0], status: 410 }, before[0])).toBe(false);
 		await runClarityScan(id); // leave the demo scan as it was
+	});
+	it('a top page held out of Google on purpose (noindex, not in a complete sitemap read) is not blocking; a placeholder or a listed page still is', async () => {
+		const id = siteId('coffeelab');
+		const home = homeUrl(getSite(id)!.site_url);
+		const before = pagesToScan(id);
+		expect(before.length).toBe(3);
+		const held = before[1];
+		const kept = before[2];
+		const page = (title: string, robots: string) => `<!doctype html><html lang="en"><head><title>${title}</title><meta name="robots" content="${robots}"></head><body><h1>${title}</h1></body></html>`;
+		const answer = (heldTitle: string) => (async (u: string | URL | Request) => {
+			const url = String(u instanceof Request ? u.url : u);
+			return new Response(url === held ? page(heldTitle, 'noindex, follow') : page('Espresso machines, ranked', 'index, follow'), { status: 200, headers: { 'content-type': 'text/html' } });
+		}) as typeof fetch;
+		const d = db();
+		const saved = { sync: d.prepare('SELECT * FROM sitemap_sync WHERE site_id = ?').get(id), urls: d.prepare('SELECT * FROM sitemap_urls WHERE site_id = ?').all(id) };
+		const sitemap = (urls: string[], o: { truncated?: number; error?: string | null } = {}) => {
+			d.prepare('DELETE FROM sitemap_urls WHERE site_id = ?').run(id);
+			const ins = d.prepare("INSERT INTO sitemap_urls (site_id, url, norm, lastmod, sitemap) VALUES (?,?,?,NULL,'sitemap.xml')");
+			for (const u of urls) ins.run(id, u, normalizeUrl(u));
+			d.prepare('INSERT OR REPLACE INTO sitemap_sync (site_id, fetched_at, sitemaps, urls, truncated, error) VALUES (?,?,?,?,?,?)').run(id, Date.now(), 1, urls.length, o.truncated ?? 0, o.error ?? null);
+		};
+		const blocking = () => actionsFor(getSite(id)!).some((a) => a.key.startsWith('unavailable:'));
+		try {
+			// the sitemap lists the home page and the other top page, not the held one: a thin hub kept out on purpose
+			sitemap([home, kept]);
+			const pages = await runClarityScan(id, { fetchImpl: answer('Senior frontend engineer jobs') });
+			expect(pages.find((p) => p.url === held)).toMatchObject({ placeholder: false, problem: expect.stringMatching(/noindex/) });
+			expect(blocking()).toBe(false);
+			expect(pagesToScan(id)).not.toContain(held);
+			expect(pagesToScan(id)[0]).toBe(home);
+			// a partial or truncated sitemap read cannot show the page is left out
+			sitemap([home, kept], { error: 'sitemap-2.xml answered 500' });
+			expect(blocking()).toBe(true);
+			sitemap([home, kept], { truncated: 1 });
+			expect(blocking()).toBe(true);
+			// a page the sitemap lists that says noindex is a real problem
+			sitemap([home, kept, held]);
+			expect(blocking()).toBe(true);
+			// so is a "temporarily unavailable" placeholder with a noindex, listed or not
+			sitemap([home, kept]);
+			await runClarityScan(id, { fetchImpl: answer('Senior frontend engineer jobs') });
+			await runClarityScan(id, { fetchImpl: answer('Jobs temporarily unavailable | Example') });
+			const down = storedClarityScan(id)!.pages.find((p) => p.url === held);
+			expect(down).toMatchObject({ placeholder: true });
+			expect(blocking()).toBe(true);
+			// a scan stored before placeholders were recorded never counts as held out on purpose
+			expect(hiddenOnPurpose(id, { url: held, problem: 'It carries a noindex tag.' }, home)).toBe(false);
+			// nor does the home page
+			expect(hiddenOnPurpose(id, { url: home, problem: 'It carries a noindex tag.', placeholder: false }, home)).toBe(false);
+		} finally {
+			d.prepare('DELETE FROM sitemap_urls WHERE site_id = ?').run(id);
+			d.prepare('DELETE FROM sitemap_sync WHERE site_id = ?').run(id);
+			const s = saved.sync as Record<string, unknown> | undefined;
+			if (s) d.prepare('INSERT INTO sitemap_sync (site_id, fetched_at, sitemaps, urls, truncated, error) VALUES (?,?,?,?,?,?)').run(s.site_id, s.fetched_at, s.sitemaps, s.urls, s.truncated, s.error);
+			const ins = d.prepare('INSERT INTO sitemap_urls (site_id, url, norm, lastmod, lastmod_bad, sitemap) VALUES (?,?,?,?,?,?)');
+			for (const r of saved.urls as Record<string, unknown>[]) ins.run(r.site_id, r.url, r.norm, r.lastmod, r.lastmod_bad, r.sitemap);
+			await runClarityScan(id); // leave the demo scan as it was
+		}
 	});
 	it('a read-only server never plans or makes a change', async () => {
 		process.env.READ_ONLY = '1';

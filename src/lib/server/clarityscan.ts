@@ -2,7 +2,8 @@ import { db, audit } from './db';
 import { getSite } from './clients';
 import { linksFor } from './links';
 import { fetchPage, guardedFetch, pagesToCheck } from './onpage';
-import { pageProblem } from '../onpage';
+import { looksUnavailable, pageProblem, parseOnPage } from '../onpage';
+import { normalizeUrl } from '../analytics';
 import { demoPageFetch } from './demo-channels';
 import { gtmSnapshot } from './tracking';
 import { isDomainProperty } from '../property';
@@ -15,9 +16,25 @@ export function homeUrl(siteUrl: string): string {
 }
 
 /**
+ * A page the site keeps out of Google on purpose, so not an outage: one answering 410 Gone (see removedOnPurpose), or one other than
+ * the home page that carries noindex, is not a "temporarily unavailable" placeholder, and is left out of the site's own sitemap (a thin
+ * hub held back until it has enough listings). Only a complete sitemap read can show a page is left out; an older scan that did not
+ * record whether the page was a placeholder never counts.
+ */
+export function hiddenOnPurpose(siteId: number, p: Pick<ScannedPage, 'url' | 'status' | 'problem' | 'placeholder'>, home: string): boolean {
+	if (removedOnPurpose(p, home)) return true;
+	if (p.url === home || p.placeholder !== false || !/noindex/i.test(p.problem ?? '')) return false;
+	const d = db();
+	const sync = d.prepare('SELECT urls, truncated, error FROM sitemap_sync WHERE site_id = ?').get(siteId) as { urls: number; truncated: number; error: string | null } | undefined;
+	if (!sync || !sync.urls || sync.truncated || sync.error) return false;
+	return !d.prepare('SELECT 1 FROM sitemap_urls WHERE site_id = ? AND norm = ?').get(siteId, normalizeUrl(p.url));
+}
+
+/**
  * The home page and the two pages earning the most clicks: enough to see a site-wide script, cheap enough to run daily. A top page the
  * last check found answering 410 Gone was removed on purpose (an expired job still earning clicks from old results), so the next page
- * takes its place: checking it again every day would only report the same removal as an outage.
+ * takes its place: checking it again every day would only report the same removal as an outage. So does a page kept out of Google on
+ * purpose (see hiddenOnPurpose).
  */
 export function pagesToScan(siteId: number): string[] {
 	const site = getSite(siteId)!;
@@ -28,7 +45,7 @@ export function pagesToScan(siteId: number): string[] {
 	} catch {
 		/* no Search Console data yet: the home page alone */
 	}
-	const gone = new Set((storedClarityScan(siteId)?.pages ?? []).filter((p) => removedOnPurpose(p, home)).map((p) => p.url));
+	const gone = new Set((storedClarityScan(siteId)?.pages ?? []).filter((p) => hiddenOnPurpose(siteId, p, home)).map((p) => p.url));
 	return [...new Set([home, ...top.filter((u) => !gone.has(u))])].slice(0, 3);
 }
 
@@ -42,7 +59,7 @@ export async function runClarityScan(siteId: number, o: { fetchImpl?: typeof fet
 		const f = await fetchPage(url, site.site_url, fetchImpl);
 		// a failed fetch (timeout, blocked) says nothing about the page; a real answer (404, 5xx, noindex, "temporarily unavailable") does
 		const problem = f.status ? pageProblem(f.status, f.html) : null;
-		const answered = { ...(problem ? { problem } : {}), ...(f.status ? { status: f.status } : {}) };
+		const answered = { ...(problem ? { problem } : {}), ...(f.status ? { status: f.status } : {}), ...(f.html ? { placeholder: looksUnavailable(parseOnPage(f.html)) } : {}) };
 		pages.push(f.html ? { url, ok: true, ...scanHtml(f.html), ...answered } : { url, ok: false, error: f.error ?? 'Could not fetch the page.', clarityIds: [], clarityLoader: false, gtmIds: [], ...answered });
 	}
 	db().prepare('INSERT OR REPLACE INTO clarity_scans (site_id, checked_at, payload) VALUES (?,?,?)').run(siteId, Date.now(), JSON.stringify(pages));

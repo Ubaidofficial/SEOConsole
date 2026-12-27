@@ -301,6 +301,20 @@ export function checkPage(parsed: Parsed, queries: { query: string; clicks: numb
 	return { parsed, queries: cov, issues };
 }
 
+/** Whether a page's title or heading says it is a "temporarily unavailable" placeholder (a database reconnecting, maintenance mode). */
+export function looksUnavailable(parsed: { title?: string | null; h1: string[] }): boolean {
+	// What a placeholder says is short and plain, in the first part of its title ("Companies temporarily unavailable | Site") or its heading.
+	// An article about outages ("Why is my site temporarily unavailable? Fixes") is not one: it asks a question or has several words first.
+	const lead = (t: string) => t.split(/\s[|\u2013\u2014\u00b7-]\s/)[0].trim();
+	const looksDown = (t: string) => {
+		const x = lead(t);
+		if (!x || x.includes('?') || x.length > 70) return false;
+		const m = /\b(temporarily|currently)\s+(unavailable|down)\b|\bservice unavailable\b|\bunder maintenance\b|\bmaintenance mode\b|\bbe right back\b/i.exec(x);
+		return !!m && x.slice(0, m.index).trim().split(/\s+/).filter(Boolean).length <= 3;
+	};
+	return looksDown(parsed.title ?? '') || parsed.h1.some(looksDown);
+}
+
 /**
  * Why a page that was just fetched is not fit to be crawled or asked about, or null when it looks fine: it is gone or erroring, it carries
  * a noindex, or it is an "unavailable" placeholder that answers 200 (a database that is reconnecting, maintenance mode). Found on a live
@@ -313,16 +327,7 @@ export function pageProblem(status: number, html: string | null): string | null 
 	if (!html) return null;
 	const parsed = parseOnPage(html);
 	if (parsed.robots && /noindex/i.test(parsed.robots)) return 'It carries a noindex tag.';
-	// What a placeholder says is short and plain, in the first part of its title ("Companies temporarily unavailable | Site") or its heading.
-	// An article about outages ("Why is my site temporarily unavailable? Fixes") is not one: it asks a question or has several words first.
-	const lead = (t: string) => t.split(/\s[|\u2013\u2014\u00b7-]\s/)[0].trim();
-	const looksDown = (t: string) => {
-		const x = lead(t);
-		if (!x || x.includes('?') || x.length > 70) return false;
-		const m = /\b(temporarily|currently)\s+(unavailable|down)\b|\bservice unavailable\b|\bunder maintenance\b|\bmaintenance mode\b|\bbe right back\b/i.exec(x);
-		return !!m && x.slice(0, m.index).trim().split(/\s+/).filter(Boolean).length <= 3;
-	};
-	if (looksDown(parsed.title ?? '') || parsed.h1.some(looksDown)) return 'The page says it is temporarily unavailable.';
+	if (looksUnavailable(parsed)) return 'The page says it is temporarily unavailable.';
 	return null;
 }
 
