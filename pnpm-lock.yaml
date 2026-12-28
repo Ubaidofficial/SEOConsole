@@ -22,7 +22,7 @@ importers:
         version: 13.2.0
       bits-ui:
         specifier: ^2.24.3
-        version: 2.24.4(@internationalized/date@3.12.4)(@sveltejs/kit@2.70.3(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0)))(svelte@5.63.0)
+        version: 2.24.3(@internationalized/date@3.12.4)(@sveltejs/kit@2.70.3(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0)))(svelte@5.63.0)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -619,8 +619,8 @@ packages:
     resolution: {integrity: sha512-Z8Q/9x/uNyKxA1v4FNodyItRVRw1TeKBrmj32JhxhR0ceNcBY+wMobt/Bv7M7TzwPAXjnZRtNaEsATnUZSKWZQ==}
     engines: {node: '>=22'}
 
-  bits-ui@2.24.4:
-    resolution: {integrity: sha512-AYqbpTOMxRPTuxgExCLeVwzJQJTSoiXSqGO6oDpFarc6suKFT0Jc3UngN2tRYfNx8hc/JcAgVicTSCe0/Nf0BQ==}
+  bits-ui@2.24.3:
+    resolution: {integrity: sha512-ReLM8/TJfwDP5fRc0Jtv1BHFSHfVWfGKWeEWEDIGTehneFFN0KH9VmE0nBJic4TeYRykqulGI4Y6ZFbNjgoZRg==}
     engines: {node: '>=20'}
     peerDependencies:
       '@internationalized/date': ^3.8.1
@@ -1506,7 +1506,7 @@ snapshots:
     dependencies:
       node-addon-api: 8.9.2
 
-  bits-ui@2.24.4(@internationalized/date@3.12.4)(@sveltejs/kit@2.70.3(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0)))(svelte@5.63.0):
+  bits-ui@2.24.3(@internationalized/date@3.12.4)(@sveltejs/kit@2.70.3(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0)))(svelte@5.63.0):
     dependencies:
       '@floating-ui/core': 1.8.0
       '@floating-ui/dom': 1.8.0
