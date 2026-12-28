@@ -119,7 +119,10 @@ export async function askClaude(prompt: string, o: { fetchImpl?: typeof fetch } 
 				for (const r of b.content) if (r.type === 'web_search_result') sources.push({ url: r.url, title: r.title });
 			}
 		}
-		if (res.stop_reason === 'refusal') throw new EngineError(`Claude declined to answer this prompt${res.stop_details?.category ? ` (${res.stop_details.category})` : ''}.`);
+		if (res.stop_reason === 'refusal') {
+			const category = res.stop_details?.type === 'refusal' ? res.stop_details.category : null;
+			throw new EngineError(`Claude declined to answer this prompt${category ? ` (${category})` : ''}.`);
+		}
 		if (res.stop_reason !== 'pause_turn') break;
 		messages.push({ role: 'assistant', content: res.content }); // resume the paused turn exactly as it was
 	}
