@@ -6,8 +6,7 @@ import type { SiteRow } from './clients';
 import { displayName } from './clients';
 import { addDays } from './dates';
 import { brandTerms, dailySeries, fittedCurve, pageTotals, periodFor, queryPageRows, summary, strikingQueries } from './queries';
-import { homeUrl, storedClarityScan } from './clarityscan';
-import { removedOnPurpose } from '../clarityinstall';
+import { hiddenOnPurpose, homeUrl, storedClarityScan } from './clarityscan';
 import { countChangeReal } from '../alerts';
 import { computeCannibalization, computeCtrGaps, computeDecay, computeStriking, detectAnomalies, isBranded, normalizeUrl, pctChange } from '../analytics';
 import { keyHash, rankActions, statusOf, SNOOZE_DAYS, DONE_DAYS, type ActionItem, type ActionStatus } from '../actions';
@@ -238,9 +237,9 @@ export function buildActions(site: Site, days = 28): ActionItem[] {
 	// so a site whose pages say "temporarily unavailable" (with a noindex) can sit like that for hours unnoticed.
 	try {
 		const scan = storedClarityScan(id);
-		// a page that answers 410 Gone was removed on purpose (an expired job): not down, nothing to fix
+		// a page removed on purpose (410 Gone) or held out of Google on purpose (noindex, not in the sitemap): not down, nothing to fix
 		const home = homeUrl(site.site_url);
-		const bad = scan && Date.now() - scan.checkedAt < 3 * 86_400_000 ? scan.pages.filter((x) => x.problem && !removedOnPurpose(x, home)) : [];
+		const bad = scan && Date.now() - scan.checkedAt < 3 * 86_400_000 ? scan.pages.filter((x) => x.problem && !hiddenOnPurpose(id, x, home)) : [];
 		if (bad.length) {
 			add({
 				key: `unavailable:${keyHash(bad.map((x) => x.url))}`,

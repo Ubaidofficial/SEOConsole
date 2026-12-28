@@ -65,6 +65,8 @@ export interface ScannedPage {
 	problem?: string;
 	/** The HTTP status the page answered with, when it answered. Absent in older scans and for a failed read. */
 	status?: number;
+	/** Whether the page read as a "temporarily unavailable" placeholder, whatever else it carried. Absent in older scans. */
+	placeholder?: boolean;
 }
 
 /**
