@@ -22,6 +22,8 @@ pnpm test
 pnpm build
 ```
 
+pnpm is pinned by `packageManager` in `package.json` (12.31.0 since 2026-12-30), and CI and the Docker image both use it. Run `corepack enable` (or `corepack pnpm …`) so you use the same version: an older pnpm writes a lockfile the image may refuse. That pnpm refuses packages published less than a day ago, so a dependency bump must resolve to a release at least a day old.
+
 Repository-specific tests that are easy to trip over:
 - **Every new form action needs a role** in `FORM_ACTIONS` (`src/lib/server/roles.ts`), or `tests/team.test.ts` fails.
 - **A new light-theme CSS variable** must also be defined for the dim theme, or be a `var(--…)` alias listed in `tests/theme.test.ts`.
